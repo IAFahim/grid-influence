@@ -284,7 +284,7 @@ public static unsafe partial class World
                 cells = va & Vector256.GreaterThanOrEqual(vb, low) & Vector256.LessThanOrEqual(vb, high);
             }
 
-            differs |= ~Vector256.Equals(Vector256.Load(output + i), cells);
+            differs |= Vector256.Load(output + i) ^ cells;
             cells.Store(output + i);
             any |= cells;
             top = Vector256.Max(top, cells);
@@ -349,7 +349,7 @@ public static unsafe partial class World
                 cells = va & Vector128.GreaterThanOrEqual(vb, low) & Vector128.LessThanOrEqual(vb, high);
             }
 
-            differs |= ~Vector128.Equals(Vector128.Load(output + i), cells);
+            differs |= Vector128.Load(output + i) ^ cells;
             cells.Store(output + i);
             any |= cells;
             top = Vector128.Max(top, cells);

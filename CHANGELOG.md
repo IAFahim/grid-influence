@@ -1,5 +1,17 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+
+* **Change detection under Unity Burst.** Burst compiles vector `~` (`OnesComplement`) on
+  `System.Runtime.Intrinsics` vectors to all bits set (IAFahim/sv#131; `int16` lanes too), so
+  in a Burst job `Publish256`/`Publish128` and `Combine256`/`Combine128` marked every
+  republished or recombined tile as changed: `ChangedTiles`, `Changed`, `ChangedMask` and the
+  epoch pyramid over-reported while cells, sums and maxima stayed exact. The four sites now
+  accumulate `published ^ cells`, the form the whole-row publishers already use. .NET results
+  and pinned hashes are unchanged.
+
 ## 2.0.0-alpha.3 (unreleased)
 
 ### Added

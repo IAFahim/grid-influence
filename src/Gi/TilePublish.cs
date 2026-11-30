@@ -193,7 +193,7 @@ internal static unsafe partial class TileBake
                 var totalB = Load128(iRow + x + 4) + Load128(tentOut + x + 4) + Load128(bellOut + x + 4);
                 var cells = PackCells(totalA, totalB);
                 var published = LoadShorts(pageRow + x);
-                differs |= ~Vector128.Equals(published, cells);
+                differs |= published ^ cells;
                 StoreShorts(pageRow + x, cells);
             }
 
@@ -256,7 +256,7 @@ internal static unsafe partial class TileBake
                     Vector256.Load(iRow + x) + Vector256.Load(tentOut + x) + Vector256.Load(bellOut + x);
                 var cells = SimdOps.PackSaturate(total, total).GetLower();
                 var published = Vector128.Load(pageRow + x);
-                differs |= ~Vector128.Equals(published, cells);
+                differs |= published ^ cells;
                 cells.Store(pageRow + x);
             }
 

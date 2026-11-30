@@ -1,3 +1,12 @@
+## Unreleased
+
+- `Plugins/Gi/coreclr/Gi.dll` rebuilt with the Burst-safe change detection (root changelog,
+  Fixed); the portable build is byte-identical.
+- `GiBurstProcessLawTests` runs `GiProcessSystem.ProcessJob` as Burst next to a managed
+  `World.Process` twin for 67 frames and compares change feeds and tile sums, with a
+  `[BurstDiscard]` witness that fails any frame that ran managed. On the Linux Editor it is
+  Inconclusive while Burst disables the Gi.Entities jobs there (IAFahim/grid-influence#159).
+
 ## 0.1.1
 
 - Field draw: the Refresh, Sources and Bounds jobs no longer carry `[BurstCompile]` — they
