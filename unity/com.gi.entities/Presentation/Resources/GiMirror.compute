@@ -17,22 +17,22 @@ uint _Count;
 
 int CellValue(int x, int y)
 {
-    if (x < 0 || y < 0)
-        return 0;
-
+    int value = 0;
     uint tx = (uint)x >> 5;
     uint ty = (uint)y >> 5;
-    if (tx >= _TilesPerSide || ty >= _TilesPerSide)
-        return 0;
+    if (x >= 0 && y >= 0 && tx < _TilesPerSide && ty < _TilesPerSide)
+    {
+        int entry = _Table[ty * _TilesPerSide + tx];
+        if (entry != 0)
+        {
+            uint slot = (uint)(entry - 1);
+            uint cell = (((uint)y & 31u) << 5) | ((uint)x & 31u);
+            int word = _Pool[slot * 512u + (cell >> 1)];
+            value = (cell & 1u) != 0u ? (word >> 16) : ((word << 16) >> 16);
+        }
+    }
 
-    int entry = _Table[ty * _TilesPerSide + tx];
-    if (entry == 0)
-        return 0;
-
-    uint slot = (uint)(entry - 1);
-    uint cell = (((uint)y & 31u) << 5) | ((uint)x & 31u);
-    int word = _Pool[slot * 512u + (cell >> 1)];
-    return (cell & 1u) != 0u ? (word >> 16) : ((word << 16) >> 16);
+    return value;
 }
 
 [numthreads(8, 8, 1)]
