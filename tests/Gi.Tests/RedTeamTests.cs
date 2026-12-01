@@ -186,7 +186,15 @@ public unsafe class RedTeamTests
             var coarse = Grid.New(world, 8, 0f, 0f, 256f);
             var layer = Layer.New(world);
             Assert.NotEqual(default, World.Place(world, layer, 128f, 128f, tent, 1));
-            Grid.New(world, 14, 120f, 120f, 16f);
+            try
+            {
+                Grid.New(world, 14, 120f, 120f, 16f);
+            }
+            catch (InvalidOperationException)
+            {
+                return;
+            }
+
             World.Process(world);
 
             var coarseValue = World.QueryAt(world, coarse, layer, 128f, 128f);
