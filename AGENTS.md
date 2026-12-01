@@ -19,6 +19,9 @@ only nested additions.
   or exceptions on place, process, or query paths. Unsafe code requires a stated lifetime,
   aliasing, alignment, and concurrency proof in `docs/model.md`.
 - Generated or written files are deterministic and culture-independent.
+- Unity compiles this code with Burst. Never write a vector `!=` or `~` (`OnesComplement`): Burst turns
+  both into constants. Write `!Vector256.EqualsAll(a, b)` and `a ^ Vector256<T>.AllBitsSet` instead.
+  `tests/Gi.Tests/BurstTrapTests` enforces this.
 - Correctness receipts precede timing. Benchmarks consume success and output state; warm process
   and query must allocate 0 B, with and without hardware intrinsics.
 
@@ -27,6 +30,7 @@ only nested additions.
 ```sh
 dotnet build Gi.slnx -c Release -m:1
 dotnet test Gi.slnx -c Release --no-build
+dotnet test tests/Gi.Tests -c Release -p:GiHosted=true
 dotnet run --project samples/world -c Release --no-build
 dotnet run --project benchmarks -c Release --no-build -- --verify
 DOTNET_EnableHWIntrinsic=0 dotnet run --project benchmarks -c Release --no-build -- --verify
@@ -38,7 +42,7 @@ on the host that recorded it.
 
 ## Unity work
 
-**Start here:** read `/home/i/GitHub/unity-cli-skill` (`skills/unity-cli-field-notes/SKILL.md`, `skills/unity-dots/SKILL.md`, `skills/unity-cli/SKILL.md`), keep `/home/i/GitHub/unity-cli-skill` pulled fresh, and follow its hard rules (one scratch project, serialize Unity launches with a lock directory, no `-quit` with `-runTests`, inspect package manifests before guessing types).
+**Start here:** pull your clone of https://github.com/IAFahim/unity-cli-skill (`git -C <clone> pull --ff-only`, clone it if missing) and read `skills/unity-cli-field-notes/SKILL.md` and `skills/unity-dots/SKILL.md`, and follow its hard rules (one scratch project, serialize Unity launches with a lock directory, no `-quit` with `-runTests`, inspect package manifests before guessing types).
 
 Applies to anything under `unity/`.
 

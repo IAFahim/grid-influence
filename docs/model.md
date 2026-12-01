@@ -235,7 +235,8 @@ before reading command payloads, writing
   `clamp(½ − s, 0, 1)` for `s` the signed cell distance to the sector's edge lines. A cell
   deposits `RoundQ24(value · weight_Q16 · coverage_Q8) · gain` into the `I` plane.
   `Stamp.Free(stamp)` returns a stamp's id to the catalog — only while no source in any world
-  uses it, no pending snapshot or journal entry names it — frees its samples, and the next creation
+  uses it, no pending snapshot or journal entry names it and no Cell-precision splat waiting for
+  `Process` was charged to it (IAFahim/grid-influence#169) — frees its samples, and the next creation
   reuses the lowest free id; a freed id places nothing (`Place` returns `-1`) until it is
   reissued. `Stamp.TryGetSpec(stamp, out spec)` returns a live stamp's `Stamp.Spec`
   (`Stamp.Shape`, cell width and height, peak `sbyte` value, and exact `ArcDegrees` 1–360) and
@@ -338,7 +339,9 @@ before reading command payloads, writing
 - **Caps.** A source's stamp footprint after scaling, `ceil(extent · ScaleQ8 · scale / 2^16)` cells on
   every grid, may not exceed 512 cells per axis: `Place` returns `InvalidStamp` (batch placements report
   `InvalidStamp`), `Scale` returns `CapacityReached`, and batch and transform scale writes leave the
-  scale unchanged. A disk read's reach may not exceed 4,096 cells on the grid it would use; a grid whose
+  scale unchanged, and `Grid.New` throws `InvalidOperationException` when a live source's footprint
+  would pass the cap on the new grid, which is what the world answers when that grid exists before
+  the `Place` (#166). A disk read's reach may not exceed 4,096 cells on the grid it would use; a grid whose
   scale puts the reach past that is skipped, so a read nothing else covers returns `false` with zeroed
   outputs. Both caps are in `ValidationRules`, mirrored by `GiValidation.TryFootprint` and `TryReach`,
   and by the interpreter. `ScaleQ8` is still held to `[1, 2^20]` at `AddGrid`.
