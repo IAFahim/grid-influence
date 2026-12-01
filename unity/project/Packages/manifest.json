@@ -1,11 +1,11 @@
 {
   "dependencies": {
     "com.gi.entities": "file:../../com.gi.entities",
-    "com.unity.modules.audio": "1.0.0",
-    "com.unity.sdk.linux-x86_64": "1.1.0",
-    "com.unity.test-framework": "1.4.6",
-    "com.unity.test-framework.performance": "3.6.0",
-    "com.unity.toolchain.linux-x86_64-linux": "1.1.0"
+    "com.unity.sdk.linux-x86_64": "1.1.1",
+    "com.unity.test-framework": "1.9.0",
+    "com.unity.test-framework.performance": "7.0.0",
+    "com.unity.toolchain.linux-x86_64-linux": "1.1.1",
+    "com.unity.modules.audio": "1.0.0"
   },
   "testables": [
     "com.gi.entities"

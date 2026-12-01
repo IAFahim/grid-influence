@@ -3,7 +3,7 @@
     "displayName": "Gi Entities",
     "version": "0.1.1",
     "unity": "7000.0",
-    "unityRelease": "0a21",
+    "unityRelease": "0a22",
     "description": "Sparse tiled integer influence fields for Unity Entities.",
     "license": "MIT",
     "dependencies": {
