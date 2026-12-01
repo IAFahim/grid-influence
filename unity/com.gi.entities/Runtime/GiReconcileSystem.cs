@@ -101,14 +101,7 @@ namespace Gi.Entities
             if (!added && _all.IsEmptyIgnoreFilter && *_pendingPulses == 0)
                 return;
 
-            if (added)
-            {
-                using var fresh = _added.ToEntityArray(Allocator.Temp);
-                state.EntityManager.AddComponent<GiSource>(fresh);
-                state.EntityManager.AddComponent<GiDirty>(fresh);
-                foreach (var entity in fresh)
-                    state.EntityManager.SetComponentEnabled<GiDirty>(entity, true);
-            }
+            if (added) state.EntityManager.AddComponent(_added, new ComponentTypeSet(ComponentType.ReadWrite<GiSource>(), ComponentType.ReadWrite<GiDirty>()));
 
             _view.Entities.Update(ref state);
             _view.Sources.Update(ref state);
