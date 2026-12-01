@@ -70,7 +70,7 @@ public static unsafe partial class World
 
         var g = (byte)Math.Clamp((int)gain, -MaxGain, MaxGain);
         BeforeWrite(root, w, s, i);
-        var gen = s->Gen[i] + 1;
+        var gen = s->GenFloor.Pointer[i] + 1;
         s->Gen[i] = gen;
         s->GenFloor.Pointer[i] = gen;
         s->X[i] = x;
@@ -230,7 +230,7 @@ public static unsafe partial class World
 
         var g = (byte)Math.Clamp((int)gain, -MaxGain, MaxGain);
         BeforeWrite(w, s, i);
-        var gen = s->Gen[i] + 1;
+        var gen = s->GenFloor.Pointer[i] + 1;
         s->Gen[i] = gen;
         s->GenFloor.Pointer[i] = gen;
         s->X[i] = x;

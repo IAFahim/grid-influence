@@ -5,6 +5,39 @@ namespace Gi.Tests;
 public unsafe class RedTeamTests
 {
     [Fact]
+    public void RewoundPlaceIdStaysStaleAfterTheRevivedSourceIsRemoved()
+    {
+        var world = World.New();
+        var stamp = Stamp.Box(2, 2, 10);
+        try
+        {
+            Grid.New(world, 5, 0f, 0f, 32f);
+            var layer = Layer.New(world);
+            var survivor = World.Place(world, layer, 8f, 8f, stamp, 1);
+            World.Process(world);
+
+            World.Record(world);
+            World.Remove(world, survivor);
+            var rolledBack = World.Place(world, layer, 20f, 20f, stamp, 1);
+            World.Process(world);
+            World.Rewind(world);
+            World.Process(world);
+
+            World.Remove(world, survivor);
+            var fresh = World.Place(world, layer, 24f, 24f, stamp, 1);
+            World.Process(world);
+
+            Assert.NotEqual(rolledBack, fresh);
+            Assert.Equal(World.WriteStatus.StaleSource, World.Remove(world, rolledBack));
+        }
+        finally
+        {
+            World.Free(world);
+            Stamp.Free(stamp);
+        }
+    }
+
+    [Fact]
     public void RestoredWorldIssuesTheSameIdsAsTheWorldItWasCapturedFrom()
     {
         var a = World.New();

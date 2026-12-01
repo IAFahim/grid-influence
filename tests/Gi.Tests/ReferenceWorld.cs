@@ -23,6 +23,7 @@ internal sealed unsafe class ReferenceWorld
     private readonly List<Source> _splats = new();
     private Source[] _deposited = new Source[64];
     private Source[] _now = new Source[64];
+    private uint[] _generationFloor = new uint[64];
     private bool[] _pending = new bool[64];
     private Source[] _pendingFrom = new Source[64];
     private sbyte[] _pendingToGain = new sbyte[64];
@@ -153,6 +154,7 @@ internal sealed unsafe class ReferenceWorld
             {
                 var capacity = _now.Length * 2;
                 Array.Resize(ref _now, capacity);
+                Array.Resize(ref _generationFloor, capacity);
                 Array.Resize(ref _deposited, capacity);
                 Array.Resize(ref _pendingFrom, capacity);
                 Array.Resize(ref _pendingToGain, capacity);
@@ -161,7 +163,8 @@ internal sealed unsafe class ReferenceWorld
         }
 
         var g = (sbyte)Math.Clamp((int)gain, -MaxGain, MaxGain);
-        var gen = _now[slot].Gen + 1;
+        var gen = _generationFloor[slot] + 1;
+        _generationFloor[slot] = gen;
         if (_recording && _scheduleJournaled.Add(slot)) _scheduleJournal.Add((slot, ScheduleOf(_now[slot])));
         if (!_pending[slot])
         {
@@ -292,7 +295,7 @@ internal sealed unsafe class ReferenceWorld
         }
 
         s.Alive = false;
-        if (s.Gen != uint.MaxValue) _free.Enqueue(i);
+        if (_generationFloor[i] != uint.MaxValue) _free.Enqueue(i);
     }
 
     public void Fade(World.SourceId source, sbyte gain, int ticks)
@@ -382,7 +385,7 @@ internal sealed unsafe class ReferenceWorld
             {
                 Mutate(i, 0);
                 s.Alive = false;
-                if (s.Gen != uint.MaxValue) _free.Enqueue(i);
+                if (_generationFloor[i] != uint.MaxValue) _free.Enqueue(i);
                 continue;
             }
 
@@ -718,7 +721,7 @@ internal sealed unsafe class ReferenceWorld
         _recording = false;
         _free.Clear();
         for (var i = 0; i < SourceCount; i++)
-            if (!_now[i].Alive && _now[i].Gen != uint.MaxValue)
+            if (!_now[i].Alive && _generationFloor[i] != uint.MaxValue)
                 _free.Enqueue(i);
     }
 
