@@ -23,9 +23,21 @@ internal static class GateRunner
         var host = "";
         var children = Children().ToArray();
         var owner = new Dictionary<string, int>();
+        var emptyChildren = 0;
         for (var index = 0; index < children.Length; index++)
         {
+            var rowsBefore = times.Count;
             host = Measure(children[index], times, checksums, allocations, owner, index, false) ?? host;
+            if (times.Count > rowsBefore) continue;
+
+            Console.WriteLine($"FAIL {children[index].Label}: the child measured 0 rows");
+            emptyChildren++;
+        }
+
+        if (emptyChildren > 0 || host.Length == 0)
+        {
+            Console.WriteLine($"gate: {emptyChildren} of {children.Length} children measured nothing (host '{host}'); nothing compared or written");
+            return 1;
         }
 
         if (update)
@@ -77,20 +89,24 @@ internal static class GateRunner
 
     private static string Spawn(Child child)
     {
-        var dll = Assembly.GetExecutingAssembly().Location;
-        var info = new ProcessStartInfo(Environment.ProcessPath!)
+        var launcher = Environment.ProcessPath!;
+        var info = new ProcessStartInfo(launcher)
         {
             RedirectStandardOutput = true,
             UseShellExecute = false,
         };
-        info.ArgumentList.Add(dll);
+        if (LaunchedThroughDotnetMuxer(launcher)) info.ArgumentList.Add(Assembly.GetExecutingAssembly().Location);
         foreach (var argument in child.Args) info.ArgumentList.Add(argument);
         foreach (var (key, value) in child.Environment) info.Environment[key] = value;
         using var process = Process.Start(info)!;
         var text = process.StandardOutput.ReadToEnd();
         process.WaitForExit();
-        return text;
+        if (process.ExitCode != 0) Console.WriteLine($"FAIL {child.Label}: the child exited with {process.ExitCode}");
+        return process.ExitCode == 0 ? text : "";
     }
+
+    private static bool LaunchedThroughDotnetMuxer(string launcher)
+        => string.Equals(Path.GetFileNameWithoutExtension(launcher), "dotnet", StringComparison.OrdinalIgnoreCase);
 
     private static string? ParseFrames(
         string output, string label, SortedDictionary<string, double> times,
