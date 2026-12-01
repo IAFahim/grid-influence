@@ -9,6 +9,9 @@ sealed unsafe class Twin
     readonly List<byte> _stamps = new();
     readonly List<World.SourceId> _ids = new();
     readonly List<World.SourceId> _twinIds = new();
+    readonly HashSet<int> _retired = new();
+    int _recordStart;
+    public bool RetireRewound;
     byte _a;
     byte _b;
     bool _twin;
@@ -207,6 +210,19 @@ sealed unsafe class Twin
 
     string? RunInner()
     {
+        Setup();
+        return RunFrames();
+    }
+
+    public void Teardown()
+    {
+        World.Free(_a);
+        if (_twin) World.Free(_b);
+        foreach (var s in _stamps) Stamp.Free(s);
+    }
+
+    public void Setup()
+    {
         _a = World.New();
         var gridCount = _rng.Next(1, 4);
         for (var g = 0; g < gridCount; g++) AddGridSpec();
@@ -231,7 +247,10 @@ sealed unsafe class Twin
 
         var stampCount = _rng.Next(3, 8);
         for (var s = 0; s < stampCount; s++) _stamps.Add(NewStamp());
+    }
 
+    public string? RunFrames()
+    {
         for (var frame = 0; frame < Frames; frame++)
         {
             var ops = _rng.Next(1, OpsPerFrame);
@@ -323,6 +342,7 @@ sealed unsafe class Twin
         twinId = default;
         if (_ids.Count == 0) return default;
         var k = _rng.Next(_ids.Count);
+        if (RetireRewound && _retired.Contains(k)) return default;
         twinId = _twin ? _twinIds[k] : default;
         return _ids[k];
     }
@@ -434,6 +454,7 @@ sealed unsafe class Twin
                 Note("record");
                 BothVoid(w => World.Record(w));
                 _recording = true;
+                _recordStart = _ids.Count;
             }
             else if (_rng.Next(3) == 0)
             {
@@ -445,6 +466,7 @@ sealed unsafe class Twin
             {
                 Note("rewind");
                 BothVoid(w => World.Rewind(w));
+                for (var q = _recordStart; q < _ids.Count; q++) _retired.Add(q);
                 _recording = false;
             }
         }
@@ -461,7 +483,14 @@ sealed unsafe class Twin
             Note($"late derived {_layers[^1]}");
             if (_twin) CreateDerived(_b, _layers[^1]);
         }
+        else if (r < 97 && UseClear)
+        {
+            Note("clear");
+            BothVoid(w => World.Clear(w));
+        }
     }
+
+    public bool UseClear;
 
     void BatchUpdate()
     {
@@ -688,7 +717,7 @@ sealed unsafe class Twin
             if (lastA[_ids[k]] != k || (what != "restore" && lastB[_twinIds[k]] != k)) continue;
             var fa = World.TryGetSourceSpec(a, _ids[k], out var sa);
             var fb = World.TryGetSourceSpec(b, what == "restore" ? _ids[k] : _twinIds[k], out var sb);
-            if (fa != fb || (fa && !sa.Equals(sb))) return $"{what} f{_frames} source {_ids[k]} spec differs {fa} {fb}";
+            if (fa != fb || (fa && !sa.Equals(sb))) return $"{what} f{_frames} source k{k} {_ids[k]} / {(what == "restore" ? _ids[k] : _twinIds[k])} spec differs {fa} {fb}: ({sa.X},{sa.Y},{sa.HeadingRadians},{sa.Scale},{sa.Gain},{sa.Layer},{sa.Stamp}) vs ({sb.X},{sb.Y},{sb.HeadingRadians},{sb.Scale},{sb.Gain},{sb.Layer},{sb.Stamp})";
             var ga = World.TryGetSchedule(a, _ids[k], out var g1, out var t1a, out var e1, out var x1, out var y1, out var z1);
             var gb = World.TryGetSchedule(b, what == "restore" ? _ids[k] : _twinIds[k], out var g2, out var t2a, out var e2, out var x2, out var y2, out var z2);
             if (ga != gb || g1 != g2 || t1a != t2a || e1 != e2 || x1 != x2 || y1 != y2 || z1 != z2)

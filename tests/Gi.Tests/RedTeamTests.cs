@@ -72,6 +72,43 @@ public unsafe class RedTeamTests
     }
 
     [Fact]
+    public void PreClearIdStaysStaleInAWorldRestoredFromAClearedSnapshot()
+    {
+        var a = World.New();
+        var b = World.New();
+        var stamp = Stamp.Box(2, 2, 10);
+        try
+        {
+            var grid = Grid.New(a, 5, 0f, 0f, 32f);
+            var layer = Layer.New(a);
+            var beforeClear = World.Place(a, layer, 8f, 8f, stamp, 1);
+            World.Process(a);
+            World.Clear(a);
+            World.Process(a);
+
+            var buffer = new byte[World.SnapshotSize(a)];
+            Assert.True(World.TrySnapshot(a, buffer, out _));
+            Assert.True(World.TryRestore(b, buffer));
+
+            var placedInSource = World.Place(a, layer, 20f, 20f, stamp, 1);
+            var placedInRestored = World.Place(b, layer, 20f, 20f, stamp, 1);
+            World.Process(b);
+
+            Assert.NotEqual(beforeClear, placedInRestored);
+            Assert.Equal(placedInSource, placedInRestored);
+            Assert.Equal(World.WriteStatus.StaleSource, World.Remove(b, beforeClear));
+            World.Process(b);
+            Assert.Equal(10, World.QueryAt(b, grid, layer, 20f, 20f));
+        }
+        finally
+        {
+            World.Free(a);
+            World.Free(b);
+            Stamp.Free(stamp);
+        }
+    }
+
+    [Fact]
     public void GridAddedAfterASourceHoldsWhatItWouldHoldIfItExistedFirst()
     {
         var placeFirst = World.New();

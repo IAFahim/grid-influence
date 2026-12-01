@@ -29,6 +29,59 @@ switch (probe)
     case "late-grid-order":
         LateGridOrder.Run();
         break;
+    case "parallel-digest":
+    {
+        var start = int.Parse(args[1]);
+        var count = int.Parse(args[2]);
+        var batch = 30;
+        var mismatches = 0;
+        for (var first = start; first < start + count; first += batch)
+        {
+            var n = Math.Min(batch, start + count - first);
+            var serial = new ulong[n];
+            var parallel = new ulong[n];
+            for (var i = 0; i < n; i++)
+            {
+                var t = new Twin(first + i) { DigestMode = true, UseSnapshot = false };
+                t.Run();
+                serial[i] = t.Digest ^ (t.FieldDigest * 31);
+            }
+
+            var twins = new Twin[n];
+            for (var i = 0; i < n; i++)
+            {
+                twins[i] = new Twin(first + i) { DigestMode = true, UseSnapshot = false };
+                twins[i].Setup();
+            }
+
+            var threads = new Thread[n];
+            for (var i = 0; i < n; i++)
+            {
+                var index = i;
+                threads[i] = new Thread(() => twins[index].RunFrames());
+            }
+
+            foreach (var th in threads) th.Start();
+            foreach (var th in threads) th.Join();
+            for (var i = 0; i < n; i++)
+            {
+                parallel[i] = twins[i].Digest ^ (twins[i].FieldDigest * 31);
+                twins[i].Teardown();
+                if (parallel[i] == serial[i]) continue;
+                mismatches++;
+                Console.WriteLine($"seed {first + i}: serial {serial[i]:x16} parallel {parallel[i]:x16}");
+            }
+        }
+
+        Console.WriteLine($"parallel digest: {mismatches} mismatches over {count} seeds");
+        break;
+    }
+    case "clear-restore":
+        ClearRestore.Run();
+        break;
+    case "alloc":
+        Alloc.Run();
+        break;
     case "rewind-reissue":
         RewindReissue.Run();
         break;
@@ -50,7 +103,9 @@ switch (probe)
                 UseFadeExpire = !flags.Contains('F'),
                 UseTurnScale = !flags.Contains('T'),
                 UseSync = !flags.Contains('Y'),
-                IgnoreIds = flags.Contains('I')
+                IgnoreIds = flags.Contains('I'),
+                RetireRewound = flags.Contains('X'),
+                UseClear = flags.Contains('C')
             };
             string? error;
             try
