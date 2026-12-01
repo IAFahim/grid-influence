@@ -61,7 +61,7 @@ shims_dir() {
 ref=$(netstandard_ref) || { printf 'netstandard.dll not found; set NETSTANDARD_REF\n' >&2; exit 2; }
 
 for project in $projects; do
-    dotnet build "$root/src/$project/$project.csproj" -c Release -f netstandard2.1 -t:Rebuild -m:1 -nodeReuse:false -p:Deterministic=true -p:ContinuousIntegrationBuild=true -p:IncludeSourceRevisionInInformationalVersion=false -p:DebugType=none -p:EnableSourceLink=false -p:EmbedAllSources=false
+    dotnet build "$root/src/$project/$project.csproj" -c Release -f netstandard2.1 -t:Rebuild -m:1 -nodeReuse:false -p:GiHosted=true -p:Deterministic=true -p:ContinuousIntegrationBuild=true -p:IncludeSourceRevisionInInformationalVersion=false -p:DebugType=none -p:EnableSourceLink=false -p:EmbedAllSources=false
 done
 
 shims=$(shims_dir) || shims=""
@@ -70,7 +70,7 @@ if [ -n "$shims" ]; then
 fi
 
 for project in $projects; do
-    dll=$root/src/$project/bin/Release/netstandard2.1/$project.dll
+    dll=$root/src/$project/bin/hosted/Release/netstandard2.1/$project.dll
     [ -f "$dll" ] || { printf 'missing %s\n' "$dll" >&2; exit 2; }
     sha=$(sha256sum "$dll" | cut -d' ' -f1)
     printf 'portable %s %s\n' "$project.dll" "$sha" >>"$manifest"
@@ -83,8 +83,8 @@ for project in $projects; do
 done
 
 for project in $projects; do
-    dotnet build "$root/src/$project/$project.csproj" -c Release -f net10.0 -t:Rebuild -m:1 -nodeReuse:false -p:Deterministic=true -p:ContinuousIntegrationBuild=true -p:IncludeSourceRevisionInInformationalVersion=false -p:DebugType=none -p:EnableSourceLink=false -p:EmbedAllSources=false
-    input=$root/src/$project/bin/Release/net10.0/$project.dll
+    dotnet build "$root/src/$project/$project.csproj" -c Release -f net10.0 -t:Rebuild -m:1 -nodeReuse:false -p:GiHosted=true -p:Deterministic=true -p:ContinuousIntegrationBuild=true -p:IncludeSourceRevisionInInformationalVersion=false -p:DebugType=none -p:EnableSourceLink=false -p:EmbedAllSources=false
+    input=$root/src/$project/bin/hosted/Release/net10.0/$project.dll
     [ -f "$input" ] || { printf 'missing %s\n' "$input" >&2; exit 2; }
     dotnet "$retarget" "$ref" "$input" "$staging/$project.dll" || exit 1
     sha=$(sha256sum "$staging/$project.dll" | cut -d' ' -f1)

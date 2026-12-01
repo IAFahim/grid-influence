@@ -99,6 +99,13 @@ namespace Gi.Entities
         }
     }
 
+    internal struct GiSplatApplyJobHeardByRecorder : IJob
+    {
+        public GiSplatApplyJob Job;
+
+        public void Execute() => Job.Execute();
+    }
+
 #if !ENABLE_CORECLR || GI_BURST_SPLAT
     [BurstCompile]
 #endif

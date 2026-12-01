@@ -50,6 +50,13 @@ The rest of this file derives from seven statements.
   restores the default allocator under the same rule. An install survives teardowns — it is
   restored only by an explicit two-null call — and the root call counter (read as `NativeHeap.Calls`)
   counts hook calls like default calls, so the teardown receipt (calls back to zero) holds under a hook too.
+  A hosted build (`-p:GiHosted=true`, which defines `GI_HOSTED`; `unity/build-plugins.sh` builds both
+  Unity plugins this way) has no default allocator and no stage clock, so it calls no BCL native code
+  (`NativeMemory`, `Marshal`, `Stopwatch`) and code compiled from it, Burst included, needs no
+  `libSystem.Native` symbol. Its host installs the pair before the first world, stamp or token:
+  until then `World.New`, every `Stamp` constructor and `World.Capture` throw
+  `InvalidOperationException`, and a two-null call returns the build to that state. Its process
+  stage timers read 0. `tests/Gi.Tests` runs whole against it with `-p:GiHosted=true`.
   `World.Memory(world, out storeBytes,
   out liveTiles, out pages, out kernelEntries, out liveSources)` is the tooling read-out: it
   sums, over every (grid, layer) of the world, the retained capacity of the four plane slabs
@@ -1121,7 +1128,7 @@ default persistent frames. `QueryMax`, bulk `QueryRegion` and stamp bake name no
 | 29 | Histogram.cs:545 | portable | `Vector256` zero | process, transient-only | P as row 19 | no |
 | 30 | MaxQueries.cs:152 | portable | `Vector128` dispatch to `SimdOps` | — (`QueryMax` API) | — | no |
 | 31 | MaxQueries.cs:169 | portable | `Vector128/256` dispatch to `SimdOps` | — (`QueryMax` API) | — | no |
-| 32 | NativeHeap.cs:15 | portable BCL | `NativeMemory` alloc/free/aligned | — (setup; not Burst-reachable) | — | no |
+| 32 | NativeHeap.cs:15 | portable BCL | `NativeMemory` alloc/free/aligned | setup and growth inside Process; absent from the hosted build Burst compiles (IAFahim/grid-influence#159) | — | no |
 | 33 | Pyramid.cs:2 | using | `System.Runtime.Intrinsics` | — | — | no |
 | 34 | Pyramid.cs:167 | portable | `Vector256/128` + `HorizontalMax` | — (`QueryMax` API) | — | no |
 | 35 | Schedule.cs:345 | portable BCL | `Span<int>.Sort` | process + changed (timed sweep, dirty and epoch drains) | P as row 16, Ch [3.8, —, —, —, —] | no |
@@ -1322,7 +1329,9 @@ alongside the vector rewrite, not just a class swap.
   serialized points (below), so the pointer fields are never written while any Gi call runs;
   afterwards the fields are read-only. The hook itself runs on the calling thread of each cold-path
   allocation (creation, growth, teardown) and must be safe to call from any thread Gi runs on;
-  warm paths never allocate, so no synchronization is added anywhere.
+  warm paths never allocate, so no synchronization is added anywhere. A hosted build has no default
+  branch: every `NativeHeap` call goes through the hook, which `Runtime.Ensure` proves installed
+  before the first block exists, so a null pointer is never called.
 - **Source columns**: the hot columns (x, y, stamp, layer, gain, angle, scale, liveness,
   generation, mark) live in 16,384-slot chunks. *Lifetime*: each column owns an array of up to 1,024
   chunk pointers, allocated zeroed when the first chunk is added and freed exactly once by

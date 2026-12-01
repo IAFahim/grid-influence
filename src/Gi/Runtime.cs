@@ -51,6 +51,9 @@ internal static unsafe class Runtime
     internal static void Ensure()
     {
         if (Root.Worlds != null) return;
+#if GI_HOSTED
+        if (Root.HookAllocate == null) throw new InvalidOperationException("This Gi build takes its memory from the host: call World.SetAllocator before the first world or stamp.");
+#endif
 
         Root.Worlds = (WorldCtx*)NativeHeap.AllocZeroed((nuint)(World.MaxWorlds * sizeof(WorldCtx)));
         Root.Stamps = (StampVariant*)NativeHeap.AllocZeroed((nuint)(StampCatalog.MaxStamps * sizeof(StampVariant)));

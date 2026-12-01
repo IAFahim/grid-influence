@@ -92,7 +92,7 @@ namespace Gi.Entities
                 Scales = scales.AsDeferredJobArray(),
             }.ScheduleParallel(_placed, handle);
 
-            handle = new GiSyncApplyJob
+            var apply = new GiSyncApplyJob
             {
                 Frame = frameEntity,
                 Frames = _frames,
@@ -106,7 +106,9 @@ namespace Gi.Entities
                 Scales = scales,
                 Invalid = invalid,
                 Root = GiRuntime.RootPtr,
-            }.Schedule(GiRuntime.BeginWrite(handle));
+            };
+            var applyAfter = GiRuntime.BeginWrite(handle);
+            handle = GiRecorderGate.Enabled ? new GiSyncApplyJobHeardByRecorder { Job = apply }.Schedule(applyAfter) : apply.Schedule(applyAfter);
             GiRuntime.EndWrite(handle);
 
             handle = new GiSyncScatterJob

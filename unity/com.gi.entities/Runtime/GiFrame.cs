@@ -13,6 +13,7 @@ namespace Gi.Entities
         public GiPlane Plane;
         public GiTables Tables;
         public GiFaults Faults;
+        public int ProcessRunsWithoutBurst;
 
         public bool Alive => Generation != 0u;
     }

@@ -85,7 +85,7 @@ namespace Gi.Entities
                 Gains = gains.AsDeferredJobArray(),
             }.ScheduleParallel(_splats, handle);
 
-            handle = new GiSplatApplyJob
+            var apply = new GiSplatApplyJob
             {
                 Frame = frameEntity,
                 Frames = _frames,
@@ -96,7 +96,9 @@ namespace Gi.Entities
                 Stamps = stamps,
                 Gains = gains,
                 Root = GiRuntime.RootPtr,
-            }.Schedule(GiRuntime.BeginWrite(handle));
+            };
+            var applyAfter = GiRuntime.BeginWrite(handle);
+            handle = GiRecorderGate.Enabled ? new GiSplatApplyJobHeardByRecorder { Job = apply }.Schedule(applyAfter) : apply.Schedule(applyAfter);
             GiRuntime.EndWrite(handle);
 
             state.Dependency = handle;

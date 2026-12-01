@@ -26,6 +26,7 @@ namespace Gi.Entities
         [OnCodeLoaded]
         private static void Load()
         {
+            GiHostMemory.InstallBeforeGiIsTouched();
             Writers.Data = default;
             All.Data = default;
             GiGuard.Create();

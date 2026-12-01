@@ -77,7 +77,7 @@ internal static unsafe partial class TileBake
         {
             var seen = Vector256<int>.Zero;
             for (; i + 8 <= count; i += 8) seen |= Vector256.Load(values + i);
-            if (seen != Vector256<int>.Zero) return false;
+            if (!Vector256.EqualsAll(seen, Vector256<int>.Zero)) return false;
         }
 #endif
         for (; i < count; i++)
@@ -96,7 +96,7 @@ internal static unsafe partial class TileBake
         {
             var seen = Vector256<long>.Zero;
             for (; i + 4 <= count; i += 4) seen |= Vector256.Load(values + i);
-            if (seen != Vector256<long>.Zero) return false;
+            if (!Vector256.EqualsAll(seen, Vector256<long>.Zero)) return false;
         }
 #endif
         for (; i < count; i++)

@@ -25,8 +25,16 @@ namespace Gi.Entities
         {
             _frames.Update(ref state);
             var job = new ProcessJob { Frame = SystemAPI.GetSingletonEntity<GiFrame>(), Frames = _frames, Root = GiRuntime.RootPtr };
-            state.Dependency = job.Schedule(GiRuntime.BeginWrite(state.Dependency));
+            var dependency = GiRuntime.BeginWrite(state.Dependency);
+            state.Dependency = GiRecorderGate.Enabled ? new ProcessJobHeardByRecorder { Job = job }.Schedule(dependency) : job.Schedule(dependency);
             GiRuntime.EndWrite(state.Dependency);
+        }
+
+        private struct ProcessJobHeardByRecorder : IJob
+        {
+            public ProcessJob Job;
+
+            public void Execute() => Job.Execute();
         }
 
 #if !ENABLE_CORECLR || GI_BURST_PROCESS
@@ -60,6 +68,7 @@ namespace Gi.Entities
 
                 frame.Tick = GiWorld.Tick(root, frame.World);
                 RecordProcessed(frame.World);
+                CountRunWithoutBurst(ref frame);
                 scope.Dispose();
 
                 GuardEnd(frame.World, true);
@@ -81,6 +90,12 @@ namespace Gi.Entities
             private static void GuardEnd(byte world, bool write)
             {
                 GiGuard.End(world, write);
+            }
+
+            [BurstDiscard]
+            private static void CountRunWithoutBurst(ref GiFrame frame)
+            {
+                frame.ProcessRunsWithoutBurst++;
             }
 
             [BurstDiscard]

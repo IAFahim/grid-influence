@@ -1,3 +1,4 @@
+#if !GI_HOSTED
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using Xunit;
@@ -202,3 +203,4 @@ public sealed unsafe class AllocatorHookTests
         Assert.True(NativeHeap.HookFree == null);
     }
 }
+#endif

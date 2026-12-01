@@ -11,4 +11,10 @@
     <RepositoryType>git</RepositoryType>
     <PublishRepositoryUrl>true</PublishRepositoryUrl>
   </PropertyGroup>
+  <PropertyGroup Condition="'$(GiHosted)' == 'true'">
+    <BaseIntermediateOutputPath>obj/hosted/</BaseIntermediateOutputPath>
+    <BaseOutputPath>bin/hosted/</BaseOutputPath>
+    <DefaultItemExcludes>$(DefaultItemExcludes);obj/**;bin/**</DefaultItemExcludes>
+    <DefineConstants>$(DefineConstants);GI_HOSTED</DefineConstants>
+  </PropertyGroup>
 </Project>

@@ -173,6 +173,7 @@ public sealed unsafe class CrossWorldProcessTests
         }
     }
 
+#if !GI_HOSTED
     [Fact]
     public void StageTimers_AccumulateInTheWorldThatProcessed()
     {
@@ -204,7 +205,9 @@ public sealed unsafe class CrossWorldProcessTests
             foreach (var stamp in stamps) Stamp.Free(stamp);
         }
     }
+#endif
 
+#if !GI_HOSTED
     [Fact]
     public void StageTimers_StayExactWhileTwoWorldsMeasureAtOnce()
     {
@@ -230,6 +233,7 @@ public sealed unsafe class CrossWorldProcessTests
             foreach (var stamp in stamps) Stamp.Free(stamp);
         }
     }
+#endif
 
     private sealed class Pair
     {

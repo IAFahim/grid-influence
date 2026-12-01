@@ -111,6 +111,13 @@ namespace Gi.Entities
         }
     }
 
+    internal struct GiSyncApplyJobHeardByRecorder : IJob
+    {
+        public GiSyncApplyJob Job;
+
+        public void Execute() => Job.Execute();
+    }
+
 #if !ENABLE_CORECLR || GI_BURST_SYNC
     [BurstCompile]
 #endif

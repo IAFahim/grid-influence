@@ -173,7 +173,7 @@ namespace Gi.Entities
                 Owners = owners.AsDeferredJobArray(),
             }.ScheduleParallel(_all, handle);
 
-            handle = new GiApplyJob
+            var apply = new GiApplyJob
             {
                 Frame = SystemAPI.GetSingletonEntity<GiFrame>(),
                 Frames = _frames,
@@ -182,7 +182,9 @@ namespace Gi.Entities
                 Scratch = scratch,
                 BatchResults = batchResults,
                 Root = GiRuntime.RootPtr,
-            }.Schedule(GiRuntime.BeginWrite(handle));
+            };
+            var applyAfter = GiRuntime.BeginWrite(handle);
+            handle = GiRecorderGate.Enabled ? new GiApplyJobHeardByRecorder { Job = apply }.Schedule(applyAfter) : apply.Schedule(applyAfter);
             GiRuntime.EndWrite(handle);
 
             handle = new GiWriteBackJob

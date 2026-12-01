@@ -24,6 +24,7 @@ namespace Gi.Entities
 
         public void OnCreate(ref SystemState state)
         {
+            GiHostMemory.InstallBeforeGiIsTouched();
             using (var stale = state.EntityManager.CreateEntityQuery(ComponentType.ReadOnly<GiFrame>()))
             {
                 if (!stale.IsEmptyIgnoreFilter)

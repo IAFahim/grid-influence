@@ -6,7 +6,7 @@ Rewritten 2026-10-18 at the end of the fifth session. Read this first, then `AGE
 
 `src/Gi` is a standalone .NET library for sparse tiled integer influence fields. `unity/com.gi.entities` is a Unity Entities package that runs Gi inside ECS: entities emit influence, splat into transient layers, sense the field, and editor tools show it. The design is `unity/plan.md`; the execution board is `unity/ROADMAP.md` (it wins where the two disagree). Tracking issue: #77.
 
-Rules that never change (`AGENTS.md`): Gi stays standalone and gains no Unity dependency; the public surface is `World`, `Grid`, `Layer`, `Stamp` only; production code has no explanatory comments; the warm path allocates 0 B; written files are deterministic and culture-independent. **Never merge a PR, create or move a tag, or push to `main` or `unity/main`.**
+Rules that never change (`AGENTS.md`): Gi stays standalone and gains no Unity dependency; the public surface is `World`, `Grid`, `Layer`, `Stamp` only; production code has no explanatory comments; the warm path allocates 0 B; written files are deterministic and culture-independent. **Never create or move a tag or cut a release without the owner.** Direct pushes to `main` are authorized (unity-cli-skill owner rule 4: `git pull --rebase origin main`, `git push origin HEAD:main`, never `--force`).
 
 ## 2. The owner's tooling decisions (O-U9 and after)
 
@@ -14,7 +14,8 @@ Rules that never change (`AGENTS.md`): Gi stays standalone and gains no Unity de
 - **`unity test` runs are allowed** (the owner said so): `unity/validate.sh editmode`, `playmode` and `perf` use it. Run them freely.
 - **Player builds are dropped.** The owner said "we don't care of build" (2026-10-18): do not run `unity/validate.sh coreclr` or `il2cpp`. The rows that need a player (L5, the player perf columns, "samples on IL2CPP") are closed as dropped.
 - The `unity` CLI has no connected editor (the host project has no Pipeline package), so `unity recompile` and `unity status` do not work; `compile.sh` launches the editor itself.
-- Pinned editor: **7000.0.0a12** (`8751f7c83ed7`). Working third-party triple: BovineLabs Core `dccb0b5` (2.0.0-pre.7, `unityRelease 0a12`), quill/anchor `eb83b43` through the vex-studio tertle-monorepo mirror, plus builtin `com.unity.modules.audio` 1.0.0 (a12 Entities no longer pulls it in).
+- Pinned editor: **7000.0.0a22** (`dbac4d68c4de`), the newest installed (owner rule 2). BovineLabs packages are no longer dependencies (cc6b8f3); builtin `com.unity.modules.audio` 1.0.0 stays in the host manifest.
+- The Unity plugins are hosted builds (`build-plugins.sh` passes `-p:GiHosted=true`): Gi calls no BCL native code and takes its memory from `GiHostMemory`, Burst function pointers over `UnsafeUtility.Malloc` (Persistent) installed at code load and in `GiBootstrapSystem.OnCreate`. Without that, Burst disabled every Gi job in the Linux Editor (#159). Never write a vector `!=` or `~` in `src/Gi`: Burst compiles them to constants (#162, IAFahim/sv#131); `tests/Gi.Tests/BurstTrapTests` fails the build if one appears, and `GiBurstVectorOpTests` diffs every vector op Gi uses between Burst and the JIT.
 
 ## 3. State of the repository
 
@@ -117,7 +118,7 @@ Engine-neutral logic first, in `unity/com.gi.entities/Runtime/Columns/` (no `Uni
 
 ## 9. Do not
 
-- merge a PR, create or move a tag, or push to `main` or `unity/main`;
+- create or move a tag, cut a release, or force-push;
 - change `src/Gi` for a Unity card (only G-cards do, from `main`, with the full AGENTS.md validation including the pinned gate);
 - leave debug code, probe tests or commented-out code in a commit;
 - mark a card done while any receipt in its row has not run, or while `jb` or `lint.sh` fails;

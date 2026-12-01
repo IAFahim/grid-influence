@@ -161,7 +161,6 @@ namespace Gi.Entities.Tests
             private readonly EcsWorld _ecs;
             private readonly SystemHandle _process;
             private readonly Entity _frame;
-            private readonly GiRecorder _managedRunWitness;
 
             public BurstProcessRunner(byte world)
             {
@@ -170,34 +169,34 @@ namespace Gi.Entities.Tests
                 _process = _ecs.CreateSystem<GiProcessSystem>();
                 _frame = _ecs.EntityManager.CreateEntity(typeof(GiFrame));
                 _ecs.EntityManager.SetComponentData(_frame, new GiFrame { World = world, Token = GiWorld.Capture(world), Generation = 1u });
-                _managedRunWitness = new GiRecorder(world, default, new GiProfileSpec(), 2, 1, null);
-                GiRecorderGate.Attach(_managedRunWitness);
-                _managedRunWitness.Start();
             }
 
             public ProcessRun Process()
             {
                 var tickBefore = GiWorld.Tick(_world);
+                var runsWithoutBurstBefore = RunsWithoutBurst();
                 _process.Update(_ecs.Unmanaged);
                 _ecs.EntityManager.CompleteAllTrackedJobs();
                 GiRuntime.CompleteAll();
                 var tickAfter = GiWorld.Tick(_world);
                 if (tickAfter == tickBefore) return ProcessRun.Skipped;
-                var witnessRecordedThisTick = _managedRunWitness.TryWindow(out _, out var lastRecordedTick) && lastRecordedTick == tickAfter;
-                return witnessRecordedThisTick ? ProcessRun.Managed : ProcessRun.Burst;
+                return RunsWithoutBurst() != runsWithoutBurstBefore ? ProcessRun.Managed : ProcessRun.Burst;
+            }
+
+            private int RunsWithoutBurst()
+            {
+                return _ecs.EntityManager.GetComponentData<GiFrame>(_frame).ProcessRunsWithoutBurst;
             }
 
             public string Describe()
             {
                 var frame = _ecs.EntityManager.GetComponentData<GiFrame>(_frame);
-                _managedRunWitness.TryWindow(out var firstRecordedTick, out var lastRecordedTick);
-                return "gi tick " + GiWorld.Tick(_world) + ", frame tick " + frame.Tick + ", faults " + frame.Faults.Raised + ", witness ticks " + firstRecordedTick + ".." +
-                       lastRecordedTick + ", gate enabled " + GiRecorderGate.Enabled;
+                return "gi tick " + GiWorld.Tick(_world) + ", frame tick " + frame.Tick + ", faults " + frame.Faults.Raised + ", process runs without Burst " +
+                       frame.ProcessRunsWithoutBurst + ", recorder gate enabled " + GiRecorderGate.Enabled;
             }
 
             public void Dispose()
             {
-                GiRecorderGate.Forget(_world);
                 _ecs.Dispose();
             }
         }
@@ -219,9 +218,6 @@ namespace Gi.Entities.Tests
                 {
                     var stillManaged = "GiProcessSystem.ProcessJob still ran as managed code after " + SecondsToWaitForBurst + " s and " + managedRuns + " runs: " +
                                        warmUpProcess.Describe();
-                    if (UnityEngine.Application.platform == UnityEngine.RuntimePlatform.LinuxEditor)
-                        Assert.Inconclusive(stillManaged + ". The Linux Editor disables Burst for Gi.Entities jobs because it cannot load libSystem.Native " +
-                                            "(log: 'Burst is disabled for ... failure to resolve one or more extern methods'), IAFahim/grid-influence#159");
                     Assert.Fail(stillManaged);
                 }
 

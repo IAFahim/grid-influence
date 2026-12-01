@@ -331,7 +331,7 @@ internal static unsafe class FusedBox
             summary->RowMaxima[y] = narrow.ToScalar();
         }
 
-        FinishTile(page, summary, task, tick, hash, seen != Vector256<short>.Zero, difference != Vector256<short>.Zero);
+        FinishTile(page, summary, task, tick, hash, !Vector256.EqualsAll(seen, Vector256<short>.Zero), !Vector256.EqualsAll(difference, Vector256<short>.Zero));
     }
 #endif
 

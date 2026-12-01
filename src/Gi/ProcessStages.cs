@@ -1,5 +1,7 @@
 using System.Runtime.CompilerServices;
+#if !GI_HOSTED
 using System.Diagnostics;
+#endif
 
 namespace Gi;
 
@@ -30,23 +32,31 @@ internal static unsafe class ProcessStages
     [MethodImpl(Jit.Hot)]
     internal static long Mark()
     {
-        return Measuring ? Stopwatch.GetTimestamp() : 0L;
+        return Measuring ? Clock() : 0L;
     }
     [MethodImpl(Jit.Hot)]
     internal static void Measure(ref long stage, long stamp)
     {
-        if (Measuring) stage += Stopwatch.GetTimestamp() - stamp;
+        if (Measuring) stage += Clock() - stamp;
     }
     [MethodImpl(Jit.Hot)]
     internal static long Mark(GiRoot* root)
     {
-        return root->Measuring ? Stopwatch.GetTimestamp() : 0L;
+        return root->Measuring ? Clock() : 0L;
     }
     [MethodImpl(Jit.Hot)]
     internal static void Measure(GiRoot* root, ref long stage, long stamp)
     {
-        if (root->Measuring) stage += Stopwatch.GetTimestamp() - stamp;
+        if (root->Measuring) stage += Clock() - stamp;
     }
+
+#if GI_HOSTED
+    [MethodImpl(Jit.Inline)]
+    private static long Clock() => 0L;
+#else
+    [MethodImpl(Jit.Inline)]
+    private static long Clock() => Stopwatch.GetTimestamp();
+#endif
 
     [MethodImpl(Jit.Hot)]
     private static long Total(int stage)

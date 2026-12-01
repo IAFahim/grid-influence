@@ -1,5 +1,7 @@
 using System.Runtime.CompilerServices;
+#if !GI_HOSTED
 using System.Runtime.InteropServices;
+#endif
 
 namespace Gi;
 
@@ -12,6 +14,67 @@ internal static unsafe class NativeHeap
     internal static delegate* unmanaged[Cdecl]<nuint, nuint, void*> HookAllocate { get => Runtime.Root.HookAllocate; set => Runtime.Root.HookAllocate = value; }
     internal static delegate* unmanaged[Cdecl]<void*, void> HookFree { get => Runtime.Root.HookFree; set => Runtime.Root.HookFree = value; }
 
+#if GI_HOSTED
+    [MethodImpl(Jit.Hot)]
+    internal static void* AllocZeroed(GiRoot* root, nuint bytes)
+    {
+        Interlocked.Increment(ref root->Calls);
+        var pointer = root->HookAllocate(bytes, DefaultAlignment);
+        new Span<byte>(pointer, (int)bytes).Clear();
+        return pointer;
+    }
+
+    [MethodImpl(Jit.Hot)]
+    internal static void Free(GiRoot* root, void* pointer)
+    {
+        Interlocked.Increment(ref root->Calls);
+        root->HookFree(pointer);
+    }
+
+    [MethodImpl(Jit.Hot)]
+    internal static void* AlignedAlloc(GiRoot* root, nuint bytes)
+    {
+        Interlocked.Increment(ref root->Calls);
+        return root->HookAllocate(bytes, VectorAlignment);
+    }
+
+    [MethodImpl(Jit.Hot)]
+    internal static void AlignedFree(GiRoot* root, void* pointer)
+    {
+        Interlocked.Increment(ref root->Calls);
+        root->HookFree(pointer);
+    }
+
+    [MethodImpl(Jit.Hot)]
+    public static void* AllocZeroed(nuint bytes)
+    {
+        Interlocked.Increment(ref Runtime.Root.Calls);
+        var pointer = Runtime.Root.HookAllocate(bytes, DefaultAlignment);
+        new Span<byte>(pointer, (int)bytes).Clear();
+        return pointer;
+    }
+
+    [MethodImpl(Jit.Hot)]
+    public static void Free(void* pointer)
+    {
+        Interlocked.Increment(ref Runtime.Root.Calls);
+        Runtime.Root.HookFree(pointer);
+    }
+
+    [MethodImpl(Jit.Hot)]
+    public static void* AlignedAlloc(nuint bytes)
+    {
+        Interlocked.Increment(ref Runtime.Root.Calls);
+        return Runtime.Root.HookAllocate(bytes, VectorAlignment);
+    }
+
+    [MethodImpl(Jit.Hot)]
+    public static void AlignedFree(void* pointer)
+    {
+        Interlocked.Increment(ref Runtime.Root.Calls);
+        Runtime.Root.HookFree(pointer);
+    }
+#else
     [MethodImpl(Jit.Hot)]
     internal static void* AllocZeroed(GiRoot* root, nuint bytes)
     {
@@ -166,5 +229,6 @@ internal static unsafe class NativeHeap
         if (hook == null) Marshal.FreeHGlobal((nint)((void**)pointer)[-1]);
         else hook(pointer);
     }
+#endif
 #endif
 }
