@@ -26,6 +26,9 @@ switch (probe)
         Console.WriteLine($"digest reads {all:x16} fields {fields:x16} over {count} seeds");
         break;
     }
+    case "late-grid-order":
+        LateGridOrder.Run();
+        break;
     case "rewind-reissue":
         RewindReissue.Run();
         break;
