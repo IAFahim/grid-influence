@@ -79,6 +79,12 @@ switch (probe)
     case "clear-restore":
         ClearRestore.Run();
         break;
+    case "long-schedules":
+        LongSchedules.Run();
+        break;
+    case "splat-free":
+        SplatFree.Run();
+        break;
     case "alloc":
         Alloc.Run();
         break;

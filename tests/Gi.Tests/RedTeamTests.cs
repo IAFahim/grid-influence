@@ -109,6 +109,33 @@ public unsafe class RedTeamTests
     }
 
     [Fact]
+    public void PendingCellSplatKeepsItsStampShapeWhenTheIdIsFreedAndRebaked()
+    {
+        var world = World.New();
+        var small = Stamp.Box(2, 2, 10);
+        byte big = 0;
+        var smallFreed = false;
+        try
+        {
+            var grid = Grid.New(world, 6, 0f, 0f, 64f);
+            var layer = Layer.New(world, Layer.Residency.Transient, Layer.Precision.Cell);
+            Assert.Equal(1, World.Splat(world, layer, new[] { 20f }, new[] { 20f }, small, 1));
+            smallFreed = Stamp.Free(small);
+            big = Stamp.Box(20, 20, 50);
+            World.Process(world);
+
+            Assert.Equal(40, World.Query(world, grid, layer, 0, 0, 64, 64));
+            Assert.Equal(10, World.QueryAt(world, grid, layer, 20f, 20f));
+        }
+        finally
+        {
+            World.Free(world);
+            Stamp.Free(big);
+            if (!smallFreed) Stamp.Free(small);
+        }
+    }
+
+    [Fact]
     public void GridAddedAfterASourceHoldsWhatItWouldHoldIfItExistedFirst()
     {
         var placeFirst = World.New();
