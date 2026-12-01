@@ -65,12 +65,14 @@ public static unsafe partial class World
             if (s->Count >= MaxSourceSlots) return SourceResultStatus.SourceLimitReached;
             if (s->Count == s->Slots) EnsureSourceCapacity(root, s, w, s->Count + 1);
             i = s->Count++;
+            if (s->Count > s->Issued) s->Issued = s->Count;
         }
 
         var g = (byte)Math.Clamp((int)gain, -MaxGain, MaxGain);
         BeforeWrite(root, w, s, i);
         var gen = s->Gen[i] + 1;
         s->Gen[i] = gen;
+        s->GenFloor.Pointer[i] = gen;
         s->X[i] = x;
         s->Y[i] = y;
         s->Stamp[i] = stamp;
@@ -194,7 +196,7 @@ public static unsafe partial class World
         }
 
         s->Alive[i] = 0;
-        if (s->Gen[i] != uint.MaxValue) s->Free.Push(i);
+        if (s->GenFloor.Pointer[i] != uint.MaxValue) s->Free.Push(i);
         MarkChanged(root, w, s, i);
     }
 
@@ -223,12 +225,14 @@ public static unsafe partial class World
             if (s->Count >= MaxSourceSlots) return SourceResultStatus.SourceLimitReached;
             if (s->Count == s->Slots) EnsureSourceCapacity(s, w, s->Count + 1);
             i = s->Count++;
+            if (s->Count > s->Issued) s->Issued = s->Count;
         }
 
         var g = (byte)Math.Clamp((int)gain, -MaxGain, MaxGain);
         BeforeWrite(w, s, i);
         var gen = s->Gen[i] + 1;
         s->Gen[i] = gen;
+        s->GenFloor.Pointer[i] = gen;
         s->X[i] = x;
         s->Y[i] = y;
         s->Stamp[i] = stamp;
@@ -366,7 +370,7 @@ public static unsafe partial class World
         }
 
         s->Alive[i] = 0;
-        if (s->Gen[i] != uint.MaxValue) s->Free.Push(i);
+        if (s->GenFloor.Pointer[i] != uint.MaxValue) s->Free.Push(i);
         MarkChanged(w, s, i);
     }
 }

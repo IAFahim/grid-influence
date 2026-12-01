@@ -9,6 +9,15 @@ internal unsafe struct FreeRing
 
     private int Count { get; set; }
 
+    public readonly int Waiting => Count;
+
+    [MethodImpl(Jit.Inline)]
+    public readonly int At(int position)
+    {
+        var index = _head + position;
+        return _slots.Pointer[index >= _slots.Length ? index - _slots.Length : index];
+    }
+
     public readonly int Capacity => _slots.Capacity;
 
     [MethodImpl(Jit.Inline)]

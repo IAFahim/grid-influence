@@ -527,10 +527,13 @@ before reading command payloads, writing
   quiescent world: no mutation since the last `Process` (the pending list is empty, and no transient
   splat frame is waiting — neither as histogram charge nor as unpublished dirty tiles) and not
   recording, so derived layers are folded and there is no journal to carry; anything else returns 0
-  or `false`. The format (`GISN`, version 2, little-endian) stores the semantic state verbatim:
+  or `false`. The format (`GISN`, version 3, little-endian) stores the semantic state verbatim:
   the tick and mark epoch, the fold limits, the grid specs (power, origin, world size) and the
-  recipe table, every source column up to the slot high-water mark including dead slots — so
-  generations, retired `uint.MaxValue` slots and the free ring's rebuild are exact — the fade and
+  recipe table, every source column up to `Count` including dead slots, then the generation floor
+  of every slot ever issued (`Issued`, which `Clear` keeps although it resets `Count`) and the free
+  ring in its FIFO order — so a restored world issues the same ids in the same order as the world it
+  was captured from, retired `uint.MaxValue` slots stay retired, and an id from before a `Clear`
+  stays stale (IAFahim/grid-influence#165, #167) — the fade and
   expire schedules with their absolute anchors, the per-grid deposit records that make the next
   sweep a pure delta, and for every live tile its bounds, published page, `I`/`T`/`B` planes, wide
   carry planes, summary, epoch, and the transient deferred-clear byte and list. Each layer section
@@ -552,7 +555,9 @@ its serialized page. Caches are
   writes them straight from `Combine` and publish never scans them), both pyramids (leaf-fed
   from summaries and epochs), the histogram state, the kernel cache and the timed list are
   rebuilt on load, and
-  the free ring is rebuilt canonically exactly like `Rewind`'s. `World.TryRestore(world, data)`
+  the free ring is restored in its captured order; validation demands that every waiting slot is in
+  range, dead and listed once, and that every dead slot below the retirement generation waits.
+  `World.TryRestore(world, data)`
   requires an empty world — no grids, no layers, no source chunks — and runs two passes: a
   validation walk that bounds-checks every count and index against the remaining buffer and the
   recomputed grid geometry (strictly ascending live, changed and sparse-epoch tile lists reject

@@ -391,7 +391,7 @@ public unsafe class SnapshotTests
     }
 
     [Fact]
-    public void RestoredFreeRingReusesLowestDeadSlotAndHonorsRetiredSlots()
+    public void RestoredWorldReusesSlotsInItsSourcesOrderAndHonorsRetiredSlots()
     {
         var a = World.New();
         var b = World.New();
@@ -403,20 +403,20 @@ public unsafe class SnapshotTests
             var ids = new List<World.SourceId>();
             for (var i = 0; i < 6; i++) ids.Add(World.Place(a, layer, 4f + i * 4, 16f, stamp, 5));
 
+            World.GetContext(a)->Sources.GenFloor.Pointer[2] = uint.MaxValue;
             foreach (var index in new[] { 4, 1, 3, 2 }) World.Remove(a, ids[index]);
             World.Process(a);
-            var columns = &World.GetContext(a)->Sources;
-            columns->Gen[2] = uint.MaxValue;
-            var expectedGeneration = columns->Gen[1] + 1;
 
             var buffer = Snapshot(a);
             Assert.True(World.TryRestore(b, buffer));
-            var first = World.Place(b, layer, 8f, 8f, stamp, 5);
-            Assert.Equal(1, (int)first.Slot);
-            Assert.Equal(expectedGeneration, first.Generation);
-            Assert.Equal(3, (int)World.Place(b, layer, 8f, 8f, stamp, 5).Slot);
-            Assert.Equal(4, (int)World.Place(b, layer, 8f, 8f, stamp, 5).Slot);
-            Assert.Equal(6, (int)World.Place(b, layer, 8f, 8f, stamp, 5).Slot);
+            var slotsInOrder = new[] { 4, 1, 3, 6 };
+            foreach (var expectedSlot in slotsInOrder)
+            {
+                var placedInSource = World.Place(a, layer, 8f, 8f, stamp, 5);
+                var placedInRestored = World.Place(b, layer, 8f, 8f, stamp, 5);
+                Assert.Equal(expectedSlot, (int)placedInRestored.Slot);
+                Assert.Equal(placedInSource, placedInRestored);
+            }
         }
         finally
         {
@@ -644,7 +644,7 @@ public unsafe class SnapshotTests
         var b = World.New();
         try
         {
-            Rejects(buffer, b, data => data[162] = 1);
+            Rejects(buffer, b, data => data[174] = 1);
             Rejects(buffer, b, data => data[132] = 1);
             Assert.True(World.TryRestore(b, buffer));
         }
@@ -723,7 +723,7 @@ public unsafe class SnapshotTests
         var b = World.New();
         try
         {
-            Rejects(buffer, b, data => data[162] = transient);
+            Rejects(buffer, b, data => data[174] = transient);
             Assert.True(World.TryRestore(b, buffer));
         }
         finally
@@ -947,6 +947,10 @@ public unsafe class SnapshotTests
         reader.Skip(9 * stamps);
         reader.I32(out var slots);
         reader.Skip(35 * slots);
+        reader.I32(out var issued);
+        reader.Skip(4 * issued);
+        reader.I32(out var waiting);
+        reader.Skip(4 * waiting);
         for (var gi = 0; gi < grids; gi++)
         {
             reader.I32(out var records);

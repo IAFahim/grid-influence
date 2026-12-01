@@ -222,7 +222,7 @@ internal unsafe ref struct SnapshotReader
 public static unsafe partial class World
 {
     private const uint SnapshotMagic = 0x4E534947u;
-    private const ushort SnapshotVersion = 2;
+    private const ushort SnapshotVersion = 3;
     private const int SnapshotHeaderBytes = 32;
     private const int SnapshotRecipeBytes = 32;
     private const int SnapshotGridBytes = 13;
@@ -255,6 +255,7 @@ public static unsafe partial class World
         size += 1 + (long)SnapshotStampBytes * SnapshotStampMap(w, usage);
         var s = &w->Sources;
         size += 4 + (long)SnapshotSlotBytes * s->Count;
+        size += 4 + 4L * s->Issued + 4 + 4L * s->Free.Waiting;
         for (var gi = 0; gi < w->GridCount; gi++)
         {
             var g = w->Grids + gi;
@@ -455,6 +456,11 @@ public static unsafe partial class World
             writer.I32(s->ExpireAt.Pointer[i]);
         }
 
+        writer.I32(s->Issued);
+        for (var i = 0; i < s->Issued; i++) writer.U32(s->GenFloor.Pointer[i]);
+        writer.I32(s->Free.Waiting);
+        for (var k = 0; k < s->Free.Waiting; k++) writer.I32(s->Free.At(k));
+
         for (var gi = 0; gi < w->GridCount; gi++)
         {
             var g = w->Grids + gi;
@@ -553,6 +559,64 @@ public static unsafe partial class World
             }
     }
 
+    private const byte DeadSlot = 1;
+    private const byte WaitingSlot = 2;
+    private const byte RetiredSlot = 3;
+
+    [MethodImpl(Jit.Hot)]
+    private static bool SnapshotSlotsValidate(ref SnapshotReader reader, int slots, byte layerCount, byte* transient, byte* derivedLayers, byte* usage,
+        byte* slotStates)
+    {
+        for (var i = 0; i < slots; i++)
+        {
+                if (!reader.F32(out var x) || !float.IsFinite(x)) return false;
+                if (!reader.F32(out var y) || !float.IsFinite(y)) return false;
+                if (!reader.Byte(out var stamp) || !reader.Byte(out var layer) || layer >= layerCount) return false;
+                if (!reader.Byte(out var gain) || !ValidationRules.IsGain((sbyte)gain)) return false;
+                if (!reader.Byte(out var alive)) return false;
+                if (alive > 1) return false;
+                if (!reader.U16(out _) || !reader.U16(out _)) return false;
+                if (!reader.U32(out _)) return false;
+                if (!reader.Byte(out var timed) || timed > 3) return false;
+                if (!reader.I8(out var fadeFrom) || !reader.I8(out var fadeTo)) return false;
+                if (!reader.I32(out _) || !reader.I32(out var fadeTicks) || !reader.I32(out _)) return false;
+                if (alive == 0)
+                {
+                    slotStates[i] = DeadSlot;
+                    continue;
+                }
+
+                if (transient[layer] != 0 || derivedLayers[layer] != 0) return false;
+                if (usage[stamp] == 0) return false;
+                if ((timed & 1) != 0 &&
+                    (!ValidationRules.IsGain(fadeFrom) || !ValidationRules.IsGain(fadeTo) || fadeTicks <= 0)) return false;
+            }
+        return true;
+    }
+
+    [MethodImpl(Jit.Hot)]
+    private static bool SnapshotSlotHistoryValidates(ref SnapshotReader reader, int slots, byte* slotStates)
+    {
+        if (!reader.I32(out var issued) || issued < slots || issued > MaxSourceSlots) return false;
+        var reusable = 0;
+        for (var i = 0; i < issued; i++)
+        {
+            if (!reader.U32(out var floor)) return false;
+            if (i >= slots || slotStates[i] != DeadSlot) continue;
+            if (floor == uint.MaxValue) slotStates[i] = RetiredSlot;
+            else reusable++;
+        }
+
+        if (!reader.I32(out var waiting) || waiting != reusable) return false;
+        for (var k = 0; k < waiting; k++)
+        {
+            if (!reader.I32(out var slot) || (uint)slot >= (uint)slots || slotStates[slot] != DeadSlot) return false;
+            slotStates[slot] = WaitingSlot;
+        }
+
+        return true;
+    }
+
     [MethodImpl(Jit.Hot)]
     private static bool SnapshotValidates(ReadOnlySpan<byte> data)
     {
@@ -626,26 +690,11 @@ public static unsafe partial class World
         }
 
         if (!reader.I32(out var slots) || slots < 0 || slots > MaxSourceSlots) return false;
-        for (var i = 0; i < slots; i++)
-        {
-            if (!reader.F32(out var x) || !float.IsFinite(x)) return false;
-            if (!reader.F32(out var y) || !float.IsFinite(y)) return false;
-            if (!reader.Byte(out var stamp) || !reader.Byte(out var layer) || layer >= layerCount) return false;
-            if (!reader.Byte(out var gain) || !ValidationRules.IsGain((sbyte)gain)) return false;
-            if (!reader.Byte(out var alive)) return false;
-            if (alive > 1) return false;
-            if (!reader.U16(out _) || !reader.U16(out _)) return false;
-            if (!reader.U32(out _)) return false;
-            if (!reader.Byte(out var timed) || timed > 3) return false;
-            if (!reader.I8(out var fadeFrom) || !reader.I8(out var fadeTo)) return false;
-            if (!reader.I32(out _) || !reader.I32(out var fadeTicks) || !reader.I32(out _)) return false;
-            if (alive == 0) continue;
-
-            if (transient[layer] != 0 || derivedLayers[layer] != 0) return false;
-            if (usage[stamp] == 0) return false;
-            if ((timed & 1) != 0 &&
-                (!ValidationRules.IsGain(fadeFrom) || !ValidationRules.IsGain(fadeTo) || fadeTicks <= 0)) return false;
-        }
+        var slotStates = (byte*)NativeHeap.AllocZeroed((nuint)Math.Max(slots, 1));
+        var slotsValid = SnapshotSlotsValidate(ref reader, slots, layerCount, transient, derivedLayers, usage, slotStates) &&
+                         SnapshotSlotHistoryValidates(ref reader, slots, slotStates);
+        NativeHeap.Free(slotStates);
+        if (!slotsValid) return false;
 
         for (var gi = 0; gi < gridCount; gi++)
         {
@@ -899,7 +948,23 @@ public static unsafe partial class World
             s->FadeStart.Pointer[i] = fadeStart;
             s->FadeTicks.Pointer[i] = fadeTicks;
             s->ExpireAt.Pointer[i] = expireAt;
-            if (alive == 0 && generation != uint.MaxValue) s->Free.Push(i);
+        }
+
+        reader.I32(out var issued);
+        if (issued > 0) EnsureSourceCapacity(s, w, issued);
+        s->Issued = issued;
+        for (var i = 0; i < issued; i++)
+        {
+            reader.U32(out var floor);
+            s->GenFloor.Pointer[i] = floor;
+            if (i >= count) s->Gen[i] = floor;
+        }
+
+        reader.I32(out var waiting);
+        for (var k = 0; k < waiting; k++)
+        {
+            reader.I32(out var slot);
+            s->Free.Push(slot);
         }
 
         for (var gi = 0; gi < gridCount; gi++)

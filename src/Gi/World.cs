@@ -43,8 +43,10 @@ internal unsafe struct SourceColumns
     public NativeBuffer<int> FadeTicks;
     public NativeBuffer<int> ExpireAt;
     public NativeBuffer<int> TimedAt;
+    public NativeBuffer<uint> GenFloor;
     public FreeRing Free;
     public int Count;
+    public int Issued;
     public int Chunks;
 
     public readonly int Slots => Chunks << ChunkBits;
@@ -141,6 +143,7 @@ internal unsafe struct SourceColumns
         FadeTicks.Free();
         ExpireAt.Free();
         TimedAt.Free();
+        GenFloor.Free();
         Free.Release();
     }
 
@@ -509,6 +512,24 @@ public static unsafe partial class World
     }
 
     [MethodImpl(Jit.Hot)]
+    private static bool LiveSourcesFitOn(WorldCtx* w, int scaleQ8)
+    {
+        var s = &w->Sources;
+        for (var i = 0; i < s->Count; i++)
+        {
+            if (s->Alive[i] == 0) continue;
+
+            var v = StampCatalog.Get(s->Stamp[i]);
+            var sampling = ((long)scaleQ8 * s->Scale[i]) >> 8;
+            if (!ValidationRules.IsFootprint((v->Width * sampling + 255) >> 8) ||
+                !ValidationRules.IsFootprint((v->Height * sampling + 255) >> 8))
+                return false;
+        }
+
+        return true;
+    }
+
+    [MethodImpl(Jit.Hot)]
     internal static byte AddGrid(byte world, int power, float x, float y, float size)
     {
         if (!ValidationRules.IsPower(power)) throw new ArgumentOutOfRangeException(nameof(power));
@@ -521,6 +542,8 @@ public static unsafe partial class World
         var w = GetContext(world);
         if (w == null) throw new ArgumentOutOfRangeException(nameof(world));
         if (w->GridCount >= MaxGrids) throw new InvalidOperationException("Grid limit reached.");
+        if (!LiveSourcesFitOn(w, scaleQ8))
+            throw new InvalidOperationException("A live source's stamp would cover more cells on this grid than Place allows; remove it or add the grid first.");
 
         var id = (byte)w->GridCount++;
         var g = w->Grids + id;
@@ -829,7 +852,7 @@ public static unsafe partial class World
 
         s->Free.Clear();
         for (var i = 0; i < s->Count; i++)
-            if (s->Alive[i] == 0 && s->Gen[i] != uint.MaxValue)
+            if (s->Alive[i] == 0 && s->GenFloor.Pointer[i] != uint.MaxValue)
                 s->Free.Push(i);
     }
 
@@ -858,7 +881,23 @@ public static unsafe partial class World
             for (var i = 0; i < s->Count; i++)
                 if (s->Alive[i] != 0 && s->Stamp[i] == stamp)
                     return true;
-            if (References(w->Pending, stamp) || References(w->Journal, stamp)) return true;
+            if (References(w->Pending, stamp) || References(w->Journal, stamp) || HasPendingSplats(w, stamp)) return true;
+        }
+
+        return false;
+    }
+
+    [MethodImpl(Jit.Hot)]
+    private static bool HasPendingSplats(WorldCtx* w, byte stamp)
+    {
+        for (var gi = 0; gi < w->GridCount; gi++)
+        {
+            var layers = w->Grids[gi].Layers;
+            for (var layer = 0; layer < w->LayerCount; layer++)
+            {
+                var hist = layers[layer].Hist;
+                if (hist != null && hist->Classes != null && hist->Classes[stamp].Tiles.Length > 0) return true;
+            }
         }
 
         return false;
@@ -1118,6 +1157,7 @@ public static unsafe partial class World
         s->FadeTicks.Resize(capacity);
         s->ExpireAt.Resize(capacity);
         s->TimedAt.Resize(capacity);
+        s->GenFloor.Resize(capacity);
         s->Free.Reserve(capacity);
         for (var gi = 0; gi < w->GridCount; gi++)
             if (w->Grids[gi].Records.Length < capacity)
@@ -1139,6 +1179,7 @@ public static unsafe partial class World
         s->FadeTicks.Resize(root, capacity);
         s->ExpireAt.Resize(root, capacity);
         s->TimedAt.Resize(root, capacity);
+        s->GenFloor.Resize(root, capacity);
         s->Free.Reserve(root, capacity);
         for (var gi = 0; gi < w->GridCount; gi++)
             if (w->Grids[gi].Records.Length < capacity)

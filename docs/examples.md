@@ -11,7 +11,7 @@ byte world = World.New();
 byte grid  = Grid.New(world, power: 8, x: 0f, y: 0f, size: 256f);
 byte food  = Layer.New(world);
 byte dome  = Stamp.Dome(6, 40);
-int  me    = World.Place(world, food, 128.5f, 64f, dome, gain: 8);
+World.SourceId me = World.Place(world, food, 128.5f, 64f, dome, gain: 8);
 World.Process(world);
 ```
 

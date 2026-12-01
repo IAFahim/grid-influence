@@ -26,7 +26,7 @@ byte threat = Layer.New(world);
 byte safety = Layer.Sum(world, food, 1, threat, -2);                // derived: food − 2·threat
 byte cone   = Stamp.Cone(16, 90, arc: 90);                          // Box/Tent/Bell/New/Disk/Cone/Dome
 
-int me = World.Place(world, threat, 128.5f, 64f, cone, gain: 8);    // persistent source
+World.SourceId me = World.Place(world, threat, 128.5f, 64f, cone, gain: 8);    // persistent source
 World.Move(world, me, 130f, 64f);        // queued — nothing touches a tile yet
 World.Turn(world, me, MathF.PI / 4f);    // face north-east (radians)
 World.Scale(world, me, 1.5f);            // grow by half
@@ -311,7 +311,7 @@ World.TrySenseMax(world, grazing, sheepX, sheepY, 30f, out _, out float gx, out 
 
 ```csharp
 // scent trail: drop a crumb each step, let it fade and vanish on its own
-int crumb = World.Place(world, scent, x, y, Stamp.Dome(3, 40), gain: 16);
+World.SourceId crumb = World.Place(world, scent, x, y, Stamp.Dome(3, 40), gain: 16);
 World.Fade(world, crumb, 0, ticks: 300);
 World.Expire(world, crumb, ticks: 300);
 ```
@@ -332,7 +332,7 @@ lowest id — and the `bool` is `true` only when the answer is complete:
 
 ```csharp
 // "how threatened am I" — excluding my own aura, bit-identical to Remove+Process
-int myAura = World.Place(world, herd, x, y, Stamp.Bell(8, 8, 80), gain: 4);
+World.SourceId myAura = World.Place(world, herd, x, y, Stamp.Bell(8, 8, 80), gain: 4);
 if (World.TrySense(world, threat, x, y, exclude: myAura, out short danger))
     Flee(danger);
 
@@ -538,7 +538,7 @@ not the engine's bookkeeping.
 
 **`netstandard2.1` (Unity).** The `netstandard2.1` build compiles only the scalar paths (`#if NET` guards
 every hardware-intrinsic path), so it runs the same engine with the same answers — the test suite
-(1,153 tests, golden corpus included) and `benchmarks --verify` (144 PASS, 0 FAIL) pass against the
+(1,322 tests, golden corpus included) and `benchmarks --verify` (144 PASS, 0 FAIL) pass against the
 `netstandard2.1` `Gi.dll`, and all eight frame checksums of the gate equal the `net10.0` ones — but slower. Rows
 are the `--gate` baselines of both builds, same host, same pinning, run through the `net10.0` runtime
 (`-p:GiNetStandard=true`); this measures the scalar code, not Unity's Mono or IL2CPP back ends, which need
@@ -676,7 +676,7 @@ Full semantics and the unsafe lifetime/aliasing/alignment/concurrency proof live
 ## Receipts
 
 Every claim above is asserted, not documented. `dotnet run --project benchmarks -c Release --
---verify` runs all 64 receipts before printing a single timing — with and without hardware
+--verify` runs all 144 receipts (127 without hardware intrinsics) before printing a single timing — with and without hardware
 intrinsics:
 
 | receipts | what they pin down |
@@ -724,7 +724,7 @@ if (World.TrySenseNearest(world, calm, x, y, 50f, -10, out var v, out var sx, ou
 
 ```csharp
 byte sight = Stamp.Cone(24, 60, arc: 90);
-int eye = World.Place(world, seen, unit.X, unit.Y, sight, 8);
+World.SourceId eye = World.Place(world, seen, unit.X, unit.Y, sight, 8);
 World.Turn(world, eye, MathF.Atan2(unit.Dir.Y, unit.Dir.X));
 ```
 
@@ -803,7 +803,7 @@ dotnet run --project tools/stats -c Release -- stats                 # internals
 - `src/Gi` — the package (`net10.0` + `netstandard2.1`; Unity calls use non-Burst code)
 - `src/Gi.Validation` — optional validation for editors and tools
 - `tests/Gi.Tests` — oracle, crowd, and validation tests
-- `benchmarks` — the 64 receipts and all the numbers above
+- `benchmarks` — the 144 receipts and all the numbers above
 - `samples/world` — console walkthrough; `samples/unity-demo` — sheep/wolf ecosystem on
   `TrySense`, with turned vision cones, a derived comfort layer, and fading paint
 - `viz` — static HTML render (round stamps, derived layers, fades) + live WebSocket ecosystem

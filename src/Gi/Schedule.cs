@@ -384,7 +384,7 @@ public static unsafe partial class World
             {
                 BeforeWrite(w, s, slot);
                 s->Alive[slot] = 0;
-                if (s->Gen[slot] != uint.MaxValue) s->Free.Push(slot);
+                if (s->GenFloor.Pointer[slot] != uint.MaxValue) s->Free.Push(slot);
                 MarkChanged(w, s, slot);
                 Unlist(w, s, index);
                 continue;
@@ -439,7 +439,7 @@ public static unsafe partial class World
             {
                 BeforeWrite(root, w, s, slot);
                 s->Alive[slot] = 0;
-                if (s->Gen[slot] != uint.MaxValue) s->Free.Push(slot);
+                if (s->GenFloor.Pointer[slot] != uint.MaxValue) s->Free.Push(slot);
                 MarkChanged(root, w, s, slot);
                 Unlist(root, w, s, index);
                 continue;

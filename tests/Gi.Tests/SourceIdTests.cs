@@ -67,6 +67,7 @@ public sealed class SourceIdTests : IDisposable
         var a = World.Place(_world, _layer, 10f, 10f, _stamp, 1);
         var s = &World.GetContext(_world)->Sources;
         s->Gen[(int)a.Slot] = uint.MaxValue - 1;
+        s->GenFloor.Pointer[(int)a.Slot] = uint.MaxValue - 1;
         var aged = new World.SourceId(a.Slot, uint.MaxValue - 1);
 
         World.Remove(_world, aged);
@@ -103,6 +104,7 @@ public sealed class SourceIdTests : IDisposable
         var s = &World.GetContext(_world)->Sources;
         var retired = World.Place(_world, _layer, 12f, 12f, _stamp, 1);
         s->Gen[(int)retired.Slot] = uint.MaxValue - 1;
+        s->GenFloor.Pointer[(int)retired.Slot] = uint.MaxValue - 1;
         World.Expire(_world, new World.SourceId(retired.Slot, uint.MaxValue - 1), 1);
         World.Process(_world);
 
