@@ -111,8 +111,14 @@ public sealed unsafe class LayerHashTests
                 var size = grid == 0 ? 128 : 64;
                 byte[] layers = [food, threat, derived, transient];
                 foreach (var layer in layers)
+                {
                     Assert.Equal(Recompute(world, (byte)grid, layer, size, page),
                         World.LayerHash(world, (byte)grid, layer));
+                    var tiles = size >> 5;
+                    for (var tile = 0; tile < tiles * tiles; tile++)
+                        Assert.Equal(TileOracle(tile, page, tile / tiles * 32 * size + tile % tiles * 32, size),
+                            World.TileHash(world, (byte)grid, layer, tile));
+                }
             }
         }
 
@@ -124,6 +130,27 @@ public sealed unsafe class LayerHashTests
         Assert.True(World.Free(world));
         Assert.True(Stamp.Free(box));
         Assert.True(Stamp.Free(cone));
+    }
+
+    [Fact]
+    public void TileHashIsZeroOutsideTheGridAndForAbsentHandles()
+    {
+        var world = World.New();
+        Grid.New(world, 6, 0f, 0f, 64f);
+        var layer = Layer.New(world);
+        var box = Stamp.Box(4, 4, 30);
+        Assert.Equal(0ul, World.TileHash(world, 0, layer, 0));
+        World.Place(world, layer, 10f, 10f, box, 3);
+        World.Process(world);
+        Assert.NotEqual(0ul, World.TileHash(world, 0, layer, 0));
+        Assert.Equal(World.LayerHash(world, 0, layer), World.TileHash(world, 0, layer, 0));
+        Assert.Equal(0ul, World.TileHash(world, 0, layer, -1));
+        Assert.Equal(0ul, World.TileHash(world, 0, layer, 4));
+        Assert.Equal(0ul, World.TileHash(world, 1, layer, 0));
+        Assert.Equal(0ul, World.TileHash(world, 0, (byte)(layer + 1), 0));
+        Assert.Equal(0ul, World.TileHash(250, 0, layer, 0));
+        Assert.True(World.Free(world));
+        Assert.True(Stamp.Free(box));
     }
 
     [Fact]

@@ -48,7 +48,6 @@ namespace Gi.Entities
             var track = GiLockstepGate.Track(frame.World, frame.Generation, frame.Tables);
             _world = frame.World;
             _tracking = true;
-            track.Hashes.Update();
             track.Hashes.Layers(track.Layers);
             track.Lockstep.Record(frame.Tick, track.Layers);
         }

@@ -1078,7 +1078,7 @@ public static unsafe partial class World
             if (!derived) TileBake.UpdateSummaries(ld->Store.Cells(*set), 0, 0, TileBake.TileSize, TileBake.TileSize);
             StampEpoch(g, ld, tile, epoch);
             var page = (short*)ld->Store.Pages.Unit(set->Page);
-            var current = TileBake.PageAny(page) ? TileHash.Of(tile, page) : 0;
+            var current = TileBake.PageAny(page) ? PageHash.Of(tile, page) : 0;
             ld->TileHashes[tile] = current;
             ld->Hash ^= current;
             ld->Max.Update(g->TilesPerSide, tile, target->Max);

@@ -63,7 +63,7 @@ internal static unsafe class StampCatalog
     internal static ulong Fingerprint(byte id)
     {
         var v = Runtime.Stamps + id;
-        var hash = TileHash.Offset;
+        var hash = PageHash.Offset;
         hash = Mix(hash, (byte)v->Kind);
         hash = Mix(hash, v->Width);
         hash = Mix(hash, v->Height);
@@ -76,17 +76,17 @@ internal static unsafe class StampCatalog
 
         var bordered = v->Data - v->Pitch - 1;
         var end = bordered + (long)v->Pitch * (v->Height + 2);
-        for (var p = bordered; p < end; p++) hash = (hash ^ (ulong)*p) * TileHash.Prime;
+        for (var p = bordered; p < end; p++) hash = (hash ^ (ulong)*p) * PageHash.Prime;
         return hash;
     }
 
     [MethodImpl(Jit.Hot)]
     private static ulong Mix(ulong hash, int value)
     {
-        hash = (hash ^ (ulong)(value & 0xFF)) * TileHash.Prime;
-        hash = (hash ^ (ulong)((value >> 8) & 0xFF)) * TileHash.Prime;
-        hash = (hash ^ (ulong)((value >> 16) & 0xFF)) * TileHash.Prime;
-        hash = (hash ^ (ulong)((value >> 24) & 0xFF)) * TileHash.Prime;
+        hash = (hash ^ (ulong)(value & 0xFF)) * PageHash.Prime;
+        hash = (hash ^ (ulong)((value >> 8) & 0xFF)) * PageHash.Prime;
+        hash = (hash ^ (ulong)((value >> 16) & 0xFF)) * PageHash.Prime;
+        hash = (hash ^ (ulong)((value >> 24) & 0xFF)) * PageHash.Prime;
         return hash;
     }
 

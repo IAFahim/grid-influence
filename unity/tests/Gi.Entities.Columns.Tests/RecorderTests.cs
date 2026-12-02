@@ -261,7 +261,7 @@ public sealed class RecorderTests
             {
                 session.Step(t);
                 for (var l = 0; l < session.Setup.Layers.Length; l++)
-                    Assert.Equal(GiTileHashes.Full(session.Setup.World, grids, session.Setup.Layers[l]), recorder.Hashes.Layer(l));
+                    Assert.Equal(GiTileHashes.Of(session.Setup.World, grids, session.Setup.Layers[l]), recorder.Hashes.Layer(l));
             }
         }
     }

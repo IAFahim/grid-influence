@@ -46,7 +46,7 @@ namespace Gi.Entities.Editor.Tests
             {
                 frame.Tables.TryLayer(new GiLayerKey((byte)l), out var layer);
                 Assert.That(track.Lockstep.TryGet(frame.Tick, l, out var recorded), Is.True);
-                Assert.That(recorded, Is.EqualTo(GiTileHashes.Full(frame.World, grids, layer)));
+                Assert.That(recorded, Is.EqualTo(GiTileHashes.Of(frame.World, grids, layer)));
             }
 
             GiNetConfig.Check.Data = 0;

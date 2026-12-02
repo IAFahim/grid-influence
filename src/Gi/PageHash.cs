@@ -1,7 +1,7 @@
 using System.Runtime.CompilerServices;
 namespace Gi;
 
-internal static unsafe class TileHash
+internal static unsafe class PageHash
 {
     internal const ulong Offset = 0xcbf29ce484222325ul;
     internal const ulong Prime = 0x100000001b3ul;

@@ -80,7 +80,10 @@ of the same per-tile function over a `QueryRegion` read-back of every tile — e
 every tick (a fuzz-stream test pins this; the stored hash and the read-back read the same page
 bytes, and the word order is fixed as little-endian so any two little-endian hosts agree). The
 page-hash work runs in `Process` on the owning thread after publish; `Clear` returns the hash to
-0 with everything else. `World.Revision(world)` returns an `int`
+0 with everything else. `World.TileHash(world, grid, layer, tile)` reads one stored per-tile
+term (tile index `ty * tilesPerSide + tx`, 32×32 cells each), 0 for an empty tile, a tile
+outside the grid or an absent handle, so a host can find which tiles of two worlds differ
+without reading cells. `World.Revision(world)` returns an `int`
   that changes whenever queued work could be stale — `World.New` assigns it a fresh value,
   and `Clear`, `Rewind`, `Free`, and slot reuse bump it; mutations, `Process`, and `ProcessAll`
   leave it alone. `World.Capture(world)` seals the id and that revision into a `World.Token`
@@ -1948,7 +1951,7 @@ A tile that reads back all zero returns its pool slot and clears its table entry
 
 ### E-7
 
-The unsafe code in the flight recorder is four small things: the three tap calls from the Gi jobs into `GiRecorderGate`, the `fixed` blocks in `GiTileHashes` and `GiReplay`, and the compression calls in `GiLz4Codec`. The recorder, the ring, the keyframes and the export are managed code in `Runtime/Columns/Recorder` with no pointers of their own. The taps sit in `[BurstDiscard]` wrappers, so the Burst path records nothing and the managed path records everything.
+The unsafe code in the flight recorder is three small things: the three tap calls from the Gi jobs into `GiRecorderGate`, the `fixed` blocks in `GiReplay`, and the compression calls in `GiLz4Codec`. The recorder, the ring, the keyframes and the export are managed code in `Runtime/Columns/Recorder` with no pointers of their own. The taps sit in `[BurstDiscard]` wrappers, so the Burst path records nothing and the managed path records everything.
 
 - **Lifetime.** A tap receives pointers into the job's own columns (the sync rows, the splat rows) for the length of the call and copies every row into managed arrays before it returns; nothing keeps the pointer. `GiTileHashes` pins its own managed `int[]` and `short[]` for the duration of one `ChangedTiles` or `QueryRegion` call. `GiReplay` pins a decoded record's arrays only around the call into the sync or splat pass. `GiLz4Codec` pins the source and destination arrays around one compress or decompress call.
 - **Aliasing.** `ChangedTiles` writes at most one `int` per tile into an array sized to the largest grid's tile count; `QueryRegion` writes one 32 x 32 tile, 1,024 `short` values, into an array of exactly that size. The replay world is its own Gi world with its own stamps (a separate `GiStampRegistry`), so nothing the replay writes aliases the live world.

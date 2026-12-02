@@ -11,11 +11,22 @@ public static unsafe partial class World
 
         return w->Grids[grid].Layers[layer].Hash;
     }
+
+    [MethodImpl(Jit.Hot)]
+    public static ulong TileHash(byte world, byte grid, byte layer, int tile)
+    {
+        var w = GetContext(world);
+        if (w == null || grid >= w->GridCount || layer >= w->LayerCount) return 0;
+
+        var g = &w->Grids[grid];
+        var hashes = g->Layers[layer].TileHashes;
+        return hashes == null || (uint)tile >= (uint)g->TileCount ? 0 : hashes[tile];
+    }
     [MethodImpl(Jit.Hot)]
     private static void RefreshTileHash(GiRoot* root, GridCtx* g, LayerData* ld, int tile)
     {
         var page = ld->PageOf(tile);
-        ApplyTileHash(root, g, ld, tile, page != null && TileBake.PageAny(page) ? TileHash.Of(tile, page) : 0);
+        ApplyTileHash(root, g, ld, tile, page != null && TileBake.PageAny(page) ? PageHash.Of(tile, page) : 0);
     }
 
     [MethodImpl(Jit.Hot)]

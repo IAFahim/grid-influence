@@ -5,7 +5,7 @@ namespace Gi.Entities
 {
     public static class GiRecordingCodec
     {
-        public const int Version = 1;
+        public const int Version = 2;
         public const int Limit = 1 << 26;
         private const int CommandBytes = 28;
         private const int SyncBytes = 10;

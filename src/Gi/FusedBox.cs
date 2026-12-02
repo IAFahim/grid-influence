@@ -281,7 +281,7 @@ internal static unsafe class FusedBox
         var start = Edge - offsetX - width + 1;
         var scale = Vector256.Create(value);
         var seen = Vector256<short>.Zero;
-        var hash = (TileHash.Offset ^ (ulong)task->Tile) * TileHash.Prime;
+        var hash = (PageHash.Offset ^ (ulong)task->Tile) * PageHash.Prime;
         var summary = task->Summary;
         for (var y = 0; y < Size; y++)
         {
@@ -318,7 +318,7 @@ internal static unsafe class FusedBox
             high.Store(target + 16);
             seen |= low | high;
             var words = (ulong*)target;
-            for (var word = 0; word < 8; word++) hash = (hash ^ words[word]) * TileHash.Prime;
+            for (var word = 0; word < 8; word++) hash = (hash ^ words[word]) * PageHash.Prime;
 
             var (low0, low1) = Vector256.Widen(low);
             var (high0, high1) = Vector256.Widen(high);
@@ -377,7 +377,7 @@ internal static unsafe class FusedBox
     {
         var start = Edge - offsetX - width + 1;
         var any = false;
-        var hash = (TileHash.Offset ^ (ulong)task->Tile) * TileHash.Prime;
+        var hash = (PageHash.Offset ^ (ulong)task->Tile) * PageHash.Prime;
         var summary = task->Summary;
         for (var y = 0; y < Size; y++)
         {
@@ -407,7 +407,7 @@ internal static unsafe class FusedBox
                 if (final != 0) any = true;
                 rowSum += final;
                 if (final > best) best = final;
-                if ((x & 3) == 3) hash = (hash ^ *(ulong*)(target + x - 3)) * TileHash.Prime;
+                if ((x & 3) == 3) hash = (hash ^ *(ulong*)(target + x - 3)) * PageHash.Prime;
                 if (++x == Size) break;
 
                 window += source[x + width - 1] - source[x - 1];

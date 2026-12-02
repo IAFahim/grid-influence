@@ -85,7 +85,6 @@ namespace Gi.Entities
             _map.Clear();
             GiRestore.Sources(_world, _tables, keyframe.Sources, _map, () => ApplySplats(keyframe.Splats));
             _token = GiWorld.Capture(_world);
-            _hashes.Update();
             _hashes.Layers(_layerHashes);
             var same = keyframe.Hashes.Length == _layerCount && Equal(keyframe.Hashes, _layerHashes);
             Status = same ? GiReplayStatus.Ready : GiReplayStatus.KeyframeDiffers;
@@ -98,7 +97,6 @@ namespace Gi.Entities
             ApplySync(record);
             ApplySplats(record);
             GiWorld.Process(_world);
-            _hashes.Update();
             _hashes.Layers(_layerHashes);
             var same = record.Hashes.Length == _layerCount && Equal(record.Hashes, _layerHashes);
             if (!same) Status = GiReplayStatus.Diverged;

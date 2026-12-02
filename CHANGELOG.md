@@ -9,6 +9,10 @@
   point, and later steps land on the same ticks. The write journals for `Record`/`Rewind` and
   keeps the `MaxGain` clamp. A finished, empty or flat fade sets the target and clears the fade.
   Restore code no longer has to replay the staircase with `SetGain` (#139).
+* **`World.TileHash(world, grid, layer, tile)`** reads one tile's term of the incremental
+  layer hash: the same FNV-1a 64 page hash that `World.LayerHash` XORs together. It returns 0
+  for an empty tile, a tile outside the grid or an absent handle. Hosts can find which tiles
+  of two worlds differ without reading cells (#139).
 
 ### Fixed
 
