@@ -1,4 +1,4 @@
-## Unreleased
+## 0.2.0
 
 - **Breaking:** `GiRestoreDriver`, `GiRestoreGate` and `GiRestoreStepSystem` are removed.
   Restore installs an in-flight fade with `World.Fade(…, elapsed)`, so it keeps its staircase

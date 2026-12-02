@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 2.0.0-alpha.4 (2026-12-02)
 
 ### Added
 
@@ -24,7 +24,7 @@
   accumulate `published ^ cells`, the form the whole-row publishers already use. .NET results
   and pinned hashes are unchanged.
 
-## 2.0.0-alpha.3 (unreleased)
+## 2.0.0-alpha.3 (2026-10-20)
 
 ### Added
 
