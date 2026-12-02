@@ -216,12 +216,18 @@ public static unsafe partial class World
     [MethodImpl(Jit.Inline)]
     private static short CombineCell(LayerRecipe* r, int a, int b)
     {
-        switch (r->Op)
+        return CombineValue(r->Op, r->WeightA, r->WeightB, r->Shift, r->Low, r->High, a, b);
+    }
+
+    [MethodImpl(Jit.Inline)]
+    internal static short CombineValue(LayerOp op, int weightA, int weightB, int shift, short low, short high, int a, int b)
+    {
+        switch (op)
         {
             case LayerOp.Sum:
             {
-                var v = r->WeightA * a + r->WeightB * b;
-                if (r->Shift != 0) v = (v + (1 << (r->Shift - 1)) + (v >> 31)) >> r->Shift;
+                var v = weightA * a + weightB * b;
+                if (shift != 0) v = (v + (1 << (shift - 1)) + (v >> 31)) >> shift;
                 return (short)Math.Clamp(v, short.MinValue, short.MaxValue);
             }
             case LayerOp.Min:
@@ -229,7 +235,7 @@ public static unsafe partial class World
             case LayerOp.Max:
                 return (short)Math.Max(a, b);
             default:
-                return b >= r->Low && b <= r->High ? (short)a : (short)0;
+                return b >= low && b <= high ? (short)a : (short)0;
         }
     }
 #if NET

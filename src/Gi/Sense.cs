@@ -8,7 +8,6 @@ namespace Gi;
 public static unsafe partial class World
 {
     private const long MaxReachQ8 = 1L << 24;
-    private const float MaxCellQ8 = 1073741824f;
 
     [MethodImpl(Jit.Hot)]
     public static bool Covers(byte world, float x, float y)
@@ -1207,16 +1206,13 @@ public static unsafe partial class World
     [MethodImpl(Jit.Inline)]
     private static long CellQ8(float value, float origin, int scaleQ8)
     {
-        var q = (value - origin) * scaleQ8;
-        if (MathF.Abs(q) <= MaxCellQ8) return (int)MathF.Floor(q);
-
-        return q > 0f ? (long)MaxCellQ8 : -(long)MaxCellQ8;
+        return ValidationRules.CellQ8(value, origin, scaleQ8);
     }
 
     [MethodImpl(Jit.Inline)]
     private static bool Contains(GridCtx* g, long qx, long qy)
     {
-        return qx >= 0 && qy >= 0 && qx >> 8 < g->Size && qy >> 8 < g->Size;
+        return ValidationRules.IsCellInGrid(qx, qy, g->Size);
     }
 
     [MethodImpl(Jit.Hot)]

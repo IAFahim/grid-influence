@@ -89,6 +89,22 @@ public static class GiValidation
         return Accept(out error);
     }
 
+    public static bool TryGridScaleQ8(int power, float size, out int scaleQ8)
+    {
+        return ValidationRules.TryGridScaleQ8(power, size, out scaleQ8);
+    }
+
+    public static bool GridContains(int power, float originX, float originY, float size, float x, float y)
+    {
+        if (!ValidationRules.IsGridOrigin(originX) || !ValidationRules.IsGridOrigin(originY) ||
+            !ValidationRules.TryGridScaleQ8(power, size, out var scaleQ8))
+            return false;
+
+        var qx = ValidationRules.CellQ8(x, originX, scaleQ8);
+        var qy = ValidationRules.CellQ8(y, originY, scaleQ8);
+        return ValidationRules.IsCellInGrid(qx, qy, 1 << power);
+    }
+
     public static bool TryFootprint(int widthCells, int heightCells, out string? error)
     {
         if (!ValidationRules.IsFootprint(widthCells) || !ValidationRules.IsFootprint(heightCells))

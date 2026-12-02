@@ -73,6 +73,14 @@ public static class Layer
         return true;
     }
 
+    [MethodImpl(Jit.Inline)]
+    public static short Combine(in Recipe recipe, int first, int second)
+    {
+        if (recipe.Op == Derivation.Base) return (short)Math.Clamp(first, short.MinValue, short.MaxValue);
+        return World.CombineValue((LayerOp)recipe.Op, recipe.FirstWeight, recipe.SecondWeight, recipe.Shift, recipe.MaskLow,
+            recipe.MaskHigh, first, second);
+    }
+
     [MethodImpl(Jit.Hot)]
     public static byte Sum(byte world, byte a, int weightA, byte b, int weightB, int shift = 0)
     {
@@ -152,7 +160,7 @@ public static class Layer
         public readonly short MaskHigh;
 
         [MethodImpl(Jit.Hot)]
-        internal Recipe(Derivation op, byte firstLayer, byte secondLayer, int firstWeight, int secondWeight, int shift,
+        public Recipe(Derivation op, byte firstLayer, byte secondLayer, int firstWeight, int secondWeight, int shift,
             short maskLow, short maskHigh)
         {
             Op = op;

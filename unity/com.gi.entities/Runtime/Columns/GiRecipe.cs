@@ -29,19 +29,26 @@ namespace Gi.Entities
 
         public static short Combine(in GiLayerSpec spec, int a, int b, out int raw)
         {
-            raw = 0;
-            switch (spec.Kind)
+            raw = spec.Kind == GiLayerKind.Sum ? spec.FirstWeight * a + spec.SecondWeight * b : 0;
+            var recipe = new Layer.Recipe(Derivation(spec.Kind), spec.First, spec.Second, spec.FirstWeight, spec.SecondWeight, spec.Shift,
+                spec.MaskLow, spec.MaskHigh);
+            return Layer.Combine(recipe, a, b);
+        }
+
+        public static Layer.Derivation Derivation(GiLayerKind kind)
+        {
+            switch (kind)
             {
                 case GiLayerKind.Sum:
-                    raw = spec.FirstWeight * a + spec.SecondWeight * b;
-                    var shifted = spec.Shift == 0 ? raw : (raw + (1 << (spec.Shift - 1)) + (raw >> 31)) >> spec.Shift;
-                    return (short)Math.Clamp(shifted, short.MinValue, short.MaxValue);
+                    return Layer.Derivation.Sum;
                 case GiLayerKind.Min:
-                    return (short)Math.Min(a, b);
+                    return Layer.Derivation.Min;
                 case GiLayerKind.Max:
-                    return (short)Math.Max(a, b);
+                    return Layer.Derivation.Max;
+                case GiLayerKind.Mask:
+                    return Layer.Derivation.Mask;
                 default:
-                    return b >= spec.MaskLow && b <= spec.MaskHigh ? (short)a : (short)0;
+                    return Layer.Derivation.Base;
             }
         }
 

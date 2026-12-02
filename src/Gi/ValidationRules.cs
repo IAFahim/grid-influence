@@ -24,6 +24,7 @@ internal static class ValidationRules
     internal const int MaxTurnBits = 16;
     internal const int MaxFootprint = 512;
     internal const int MaxReachCells = 4096;
+    internal const float MaxCellQ8 = 1073741824f;
 
     [MethodImpl(Jit.Hot)]
     internal static bool IsAxis(int axis)
@@ -132,5 +133,20 @@ internal static class ValidationRules
 
         scaleQ8 = (int)scaled;
         return true;
+    }
+
+    [MethodImpl(Jit.Inline)]
+    internal static long CellQ8(float value, float origin, int scaleQ8)
+    {
+        var q = (value - origin) * scaleQ8;
+        if (MathF.Abs(q) <= MaxCellQ8) return (int)MathF.Floor(q);
+
+        return q > 0f ? (long)MaxCellQ8 : -(long)MaxCellQ8;
+    }
+
+    [MethodImpl(Jit.Inline)]
+    internal static bool IsCellInGrid(long qx, long qy, int size)
+    {
+        return qx >= 0 && qy >= 0 && qx >> 8 < size && qy >> 8 < size;
     }
 }

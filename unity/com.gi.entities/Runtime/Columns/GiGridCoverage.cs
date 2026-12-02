@@ -1,31 +1,18 @@
 using System;
+using Gi.Validation;
 
 namespace Gi.Entities
 {
     public static class GiGridCoverage
     {
-        private const float MaxCellQ8 = 1073741824f;
-
         public static bool TryScaleQ8(GiGridSpec grid, out int scaleQ8)
         {
-            scaleQ8 = 0;
-            if (grid.Power < 5 || grid.Power > 14 || !(grid.Size > 0f) || float.IsInfinity(grid.Size)) return false;
-
-            var scaled = (1 << grid.Power) / grid.Size * 256f;
-            if (!(scaled >= 1f && scaled < 1048577f)) return false;
-
-            scaleQ8 = (int)scaled;
-            return true;
+            return GiValidation.TryGridScaleQ8(grid.Power, grid.Size, out scaleQ8);
         }
 
         public static bool Contains(GiGridSpec grid, float x, float y)
         {
-            if (!TryScaleQ8(grid, out var scaleQ8)) return false;
-
-            var qx = CellQ8(x, grid.X, scaleQ8);
-            var qy = CellQ8(y, grid.Y, scaleQ8);
-            var size = 1 << grid.Power;
-            return qx >= 0 && qy >= 0 && (qx >> 8) < size && (qy >> 8) < size;
+            return GiValidation.GridContains(grid.Power, grid.X, grid.Y, grid.Size, x, y);
         }
 
         public static bool Covers(ReadOnlySpan<GiGridSpec> grids, float x, float y)
@@ -65,12 +52,5 @@ namespace Gi.Entities
             }
         }
 
-        private static long CellQ8(float value, float origin, int scaleQ8)
-        {
-            var q = (value - origin) * scaleQ8;
-            if (Math.Abs(q) <= MaxCellQ8) return (int)Math.Floor(q);
-
-            return q > 0f ? (long)MaxCellQ8 : -(long)MaxCellQ8;
-        }
     }
 }

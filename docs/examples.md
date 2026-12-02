@@ -106,12 +106,20 @@ byte grazing = Layer.Mask(world, food, threat, short.MinValue, 40);    // food w
 
 int layers = Layer.Count(world);   // deposited and derived share one id space
 Layer.CopyIds(world, ids);         // fills the allocated ids, returns the count
+
+Layer.TryGetRecipe(world, safety, out Layer.Recipe recipe);
+short cell = Layer.Combine(recipe, 90, 20);                            // 90·1 + 20·-2 = 50, the cell Process derives
+var draft = new Layer.Recipe(Layer.Derivation.Mask, 0, 1, 0, 0, 0, short.MinValue, 40);
+short kept = Layer.Combine(draft, 90, 41);                             // 0: threat 41 is outside the mask
 ```
 
 A derived layer's cells always equal the formula over its inputs — maintained by `Process`
 on the tiles whose inputs changed, readable by every query. Derived layers draw from the
 same 32-layer budget as deposited ones (`World.MaxLayers`). `Layer.Count` and
 `Layer.CopyIds` enumerate them exactly like the grid calls — dense ids `0..count-1`.
+`Layer.Combine` is the engine's own cell formula (rounding, clamping, mask bounds) for a recipe
+read back with `Layer.TryGetRecipe` or built before any world exists, so an editor explaining a
+cell cannot drift from what `Process` writes.
 
 ## Sources
 
