@@ -86,7 +86,7 @@ public sealed unsafe class GiSenseGateTests
             Assert.True(bMinY <= ys[i] - reaches[i] && bMaxY >= ys[i] + reaches[i]);
         }
 
-        Assert.True(aMinX >= bMinX && aMaxX <= bMaxX);
+        Assert.True(aMinX >= bMinX && aMaxX <= bMaxX && aMinY >= bMinY && aMaxY <= bMaxY);
     }
 
     [Fact]
@@ -262,11 +262,11 @@ public sealed unsafe class GiSenseGateTests
                 GiSensePass.GateClosed(setup.World, setup.Layers[0], g, id, setup.Grids.Length, tick - 1, minX, minY, maxX, maxY, s, scratch.Length);
             }
 
-            Assert.Equal(0, (long)(GC.GetAllocatedBytesForCurrentThread() - before));
+            Assert.Equal(0L, GC.GetAllocatedBytesForCurrentThread() - before);
         }
     }
 
-    private sealed unsafe class Stored
+    private sealed class Stored
     {
         private readonly short[] _values;
         private readonly float[] _gx;

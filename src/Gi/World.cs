@@ -1075,11 +1075,11 @@ public static unsafe partial class World
     }
 
     [MethodImpl(Jit.Hot)]
-    private static int DirtyIndex(GridCtx* g, LayerData* ld, int tile)
+    private static void MarkDirty(GridCtx* g, LayerData* ld, int tile)
     {
         EnsureEpochs(g, ld);
         var index = ld->InDirty[tile];
-        if (index != 0) return index - 1;
+        if (index != 0) return;
 
         var n = ld->Dirty.Length;
         ld->Dirty.Resize(n + 1);
@@ -1093,13 +1093,6 @@ public static unsafe partial class World
             Y1 = 0
         };
         ld->InDirty[tile] = n + 1;
-        return n;
-    }
-
-    [MethodImpl(Jit.Hot)]
-    private static void MarkDirty(GridCtx* g, LayerData* ld, int tile)
-    {
-        DirtyIndex(g, ld, tile);
     }
 
     [MethodImpl(Jit.Hot)]

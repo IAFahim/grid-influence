@@ -185,26 +185,6 @@ public static unsafe partial class World
             if (directory[tile] >= 0)
                 MarkDirty(g, target, tile);
     }
-
-    [MethodImpl(Jit.Hot)]
-    private static void MarkAll(GridCtx* g, LayerData* target, LayerData* source)
-    {
-        var tiles = source->Dirty.Pointer;
-        var count = source->Dirty.Length;
-        for (var i = 0; i < count; i++) MarkDirty(g, target, tiles[i]);
-    }
-    [MethodImpl(Jit.Hot)]
-    private static void MarkLive(GiRoot* root, GridCtx* g, byte layer, LayerData* source)
-    {
-        if (source->LivePages == 0) return;
-
-        var target = EnsureDirty(root, g, layer);
-        var directory = source->Directory;
-        for (var tile = 0; tile < g->TileCount; tile++)
-            if (directory[tile] >= 0)
-                MarkDirty(root, g, target, tile);
-    }
-
     [MethodImpl(Jit.Hot)]
     private static void MarkAll(GiRoot* root, GridCtx* g, LayerData* target, LayerData* source)
     {

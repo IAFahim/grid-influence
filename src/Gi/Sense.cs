@@ -42,12 +42,6 @@ public static unsafe partial class World
             (int)(CellQ8(x, g->OriginX, g->ScaleQ8) >> 8), (int)(CellQ8(y, g->OriginY, g->ScaleQ8) >> 8));
         return complete;
     }
-
-    [MethodImpl(Jit.Hot)]
-    private static bool Own(WorldCtx* w, GridCtx* g, SourceId id, in SplatOwn own, byte layer, out Placed source)
-    {
-        fixed (GiRoot* root = &Runtime.Root) return Own(root, w, g, id, in own, layer, out source);
-    }
     [MethodImpl(Jit.Hot)]
     private static bool Own(GiRoot* root, WorldCtx* w, GridCtx* g, SourceId id, in SplatOwn own, byte layer, out Placed source)
     {

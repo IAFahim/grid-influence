@@ -5,7 +5,6 @@ namespace Gi.Tests;
 public sealed unsafe class RootEntriesTests : IDisposable
 {
     private readonly byte _world;
-    private readonly byte _grid;
     private readonly byte _layer;
     private readonly byte _transient;
     private readonly byte _box;
@@ -14,14 +13,14 @@ public sealed unsafe class RootEntriesTests : IDisposable
     public RootEntriesTests()
     {
         _world = World.New();
-        _grid = Grid.New(_world, 6, 0f, 0f, 64f);
+        Grid.New(_world, 6, 0f, 0f, 64f);
         _layer = Layer.New(_world);
         _transient = Layer.New(_world, Layer.Residency.Transient, Layer.Precision.Exact);
         _box = Stamp.Box(1, 1, 1);
         _source = World.Place(_world, _layer, 10.5f, 10.5f, _box, 4);
         World.Process(_world);
-        var xs = new float[] { 5f, 15f };
-        var ys = new float[] { 5f, 15f };
+        var xs = new[] { 5f, 15f };
+        var ys = new[] { 5f, 15f };
         World.Splat(_world, _transient, xs, ys, _box, 4);
         World.Process(_world);
     }
@@ -32,16 +31,12 @@ public sealed unsafe class RootEntriesTests : IDisposable
         Assert.True(Stamp.Free(_box));
     }
 
-    private GiRoot _captured;
-
     [Fact]
     public void EntriesMatchPublicWithoutTouchingStatic()
     {
         var token = World.Capture(_world);
         var beforeTick = World.Tick(_world);
-        var beforeCalls = Runtime.Root.Calls;
         var captured = Runtime.Root;
-        _captured = captured;
         Runtime.Root = default;
         try
         {
@@ -51,7 +46,7 @@ public sealed unsafe class RootEntriesTests : IDisposable
                 var beforeRootCalls = captured.Calls;
                 var status = World.ApplyBatch(root, token, ReadOnlySpan<World.SourceCommand>.Empty, Span<World.SourceResult>.Empty);
                 Assert.Equal(World.BatchStatus.Applied, status);
-                var move = new World.SourceCommand[] { World.SourceCommand.Move(World.SourceTarget.Existing(_source), 20.5f, 20.5f) };
+                var move = new[] { World.SourceCommand.Move(World.SourceTarget.Existing(_source), 20.5f, 20.5f) };
                 var results = new World.SourceResult[1];
                 status = World.ApplyBatch(root, token, move, results);
                 Assert.Equal(World.BatchStatus.Applied, status);
@@ -66,8 +61,8 @@ public sealed unsafe class RootEntriesTests : IDisposable
                 ranges[0] = new World.TransformRange { Sources = rangeSources, Xs = rangeXs, Ys = rangeYs, Invalid = rangeInvalid, InvalidWords = 1, Count = 1 };
                 status = World.SyncTransforms(root, token, new ReadOnlySpan<World.TransformRange>(ranges, 1));
                 Assert.Equal(World.BatchStatus.Applied, status);
-                var sx = new float[] { 8f, 18f };
-                var sy = new float[] { 8f, 18f };
+                var sx = new[] { 8f, 18f };
+                var sy = new[] { 8f, 18f };
                 var applied = World.Splat(root, _world, _transient, sx, sy, _box, 4);
                 Assert.Equal(2, applied);
                 status = World.Process(root, token);

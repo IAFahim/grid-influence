@@ -94,11 +94,6 @@ public static unsafe partial class World
         return ColumnStatus(root, world, layer, count, xs == null || ys == null || reaches == null || thresholds == null || values == null || nearestXs == null || nearestYs == null, SenseNearestColumnCore(root, world, layer, xs, ys, reaches, thresholds, count, values, nearestXs, nearestYs, found), null);
     }
     [MethodImpl(Jit.Hot)]
-    private static ReadStatus ColumnStatus(byte world, byte layer, int count, bool missing, bool complete, ulong* whole)
-    {
-        fixed (GiRoot* root = &Runtime.Root) return ColumnStatus(root, world, layer, count, missing, complete, whole);
-    }
-    [MethodImpl(Jit.Hot)]
     internal static ReadStatus ColumnStatus(GiRoot* root, byte world, byte layer, int count, bool missing, bool complete, ulong* whole)
     {
         var w = GetContext(root, world);

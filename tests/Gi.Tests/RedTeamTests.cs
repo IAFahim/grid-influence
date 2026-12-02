@@ -2,7 +2,7 @@ using Xunit;
 
 namespace Gi.Tests;
 
-public unsafe class RedTeamTests
+public class RedTeamTests
 {
     [Fact]
     public void RewoundPlaceIdStaysStaleAfterTheRevivedSourceIsRemoved()

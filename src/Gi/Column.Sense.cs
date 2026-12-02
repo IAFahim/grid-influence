@@ -4,11 +4,6 @@ namespace Gi;
 public static unsafe partial class World
 {
     [MethodImpl(Jit.Hot)]
-    private static bool SenseColumnCore(byte world, byte layer, float* xs, float* ys, SourceId* excludes, int count, short* values, ulong* whole)
-    {
-        fixed (GiRoot* root = &Runtime.Root) return SenseColumnCore(root, world, layer, xs, ys, excludes, count, values, whole);
-    }
-    [MethodImpl(Jit.Hot)]
     internal static bool SenseColumnCore(GiRoot* root, byte world, byte layer, float* xs, float* ys, SourceId* excludes, int count, short* values, ulong* whole)
     {
         var w = GetContext(root, world);
@@ -27,11 +22,6 @@ public static unsafe partial class World
             if (filled && whole != null) whole[i >> 6] |= 1ul << (i & 63);
         }
         return complete;
-    }
-    [MethodImpl(Jit.Hot)]
-    private static bool SenseGradientColumnCore(byte world, byte layer, float* xs, float* ys, SourceId* excludes, int count, float* gradientXs, float* gradientYs, ulong* whole)
-    {
-        fixed (GiRoot* root = &Runtime.Root) return SenseGradientColumnCore(root, world, layer, xs, ys, excludes, count, gradientXs, gradientYs, whole);
     }
     [MethodImpl(Jit.Hot)]
     internal static bool SenseGradientColumnCore(GiRoot* root, byte world, byte layer, float* xs, float* ys, SourceId* excludes, int count, float* gradientXs, float* gradientYs, ulong* whole)
@@ -54,11 +44,6 @@ public static unsafe partial class World
             if (filled && whole != null) whole[i >> 6] |= 1ul << (i & 63);
         }
         return complete;
-    }
-    [MethodImpl(Jit.Hot)]
-    private static bool SenseGradientColumnCore(byte world, byte layer, float* xs, float* ys, SourceId* excludes, int count, short* values, float* gradientXs, float* gradientYs, ulong* whole)
-    {
-        fixed (GiRoot* root = &Runtime.Root) return SenseGradientColumnCore(root, world, layer, xs, ys, excludes, count, values, gradientXs, gradientYs, whole);
     }
     [MethodImpl(Jit.Hot)]
     internal static bool SenseGradientColumnCore(GiRoot* root, byte world, byte layer, float* xs, float* ys, SourceId* excludes, int count, short* values, float* gradientXs, float* gradientYs, ulong* whole)
@@ -117,11 +102,6 @@ public static unsafe partial class World
         return complete;
     }
     [MethodImpl(Jit.Hot)]
-    private static bool SenseAreaColumnCore(byte world, byte layer, float* xs, float* ys, float* reaches, SourceId* excludes, int count, long* totals, ulong* whole)
-    {
-        fixed (GiRoot* root = &Runtime.Root) return SenseAreaColumnCore(root, world, layer, xs, ys, reaches, excludes, count, totals, whole);
-    }
-    [MethodImpl(Jit.Hot)]
     internal static bool SenseAreaColumnCore(GiRoot* root, byte world, byte layer, float* xs, float* ys, float* reaches, SourceId* excludes, int count, long* totals, ulong* whole)
     {
         var w = GetContext(root, world);
@@ -143,11 +123,6 @@ public static unsafe partial class World
         return complete;
     }
     [MethodImpl(Jit.Hot)]
-    private static bool SenseMaxColumnCore(byte world, byte layer, float* xs, float* ys, float* reaches, int count, short* values, float* bestXs, float* bestYs, ulong* whole)
-    {
-        fixed (GiRoot* root = &Runtime.Root) return SenseMaxColumnCore(root, world, layer, xs, ys, reaches, count, values, bestXs, bestYs, whole);
-    }
-    [MethodImpl(Jit.Hot)]
     internal static bool SenseMaxColumnCore(GiRoot* root, byte world, byte layer, float* xs, float* ys, float* reaches, int count, short* values, float* bestXs, float* bestYs, ulong* whole)
     {
         var w = GetContext(root, world);
@@ -163,11 +138,6 @@ public static unsafe partial class World
             if (filled && whole != null) whole[i >> 6] |= 1ul << (i & 63);
         }
         return complete;
-    }
-    [MethodImpl(Jit.Hot)]
-    private static bool SenseNearestColumnCore(byte world, byte layer, float* xs, float* ys, float* reaches, short* thresholds, int count, short* values, float* nearestXs, float* nearestYs, ulong* found)
-    {
-        fixed (GiRoot* root = &Runtime.Root) return SenseNearestColumnCore(root, world, layer, xs, ys, reaches, thresholds, count, values, nearestXs, nearestYs, found);
     }
     [MethodImpl(Jit.Hot)]
     internal static bool SenseNearestColumnCore(GiRoot* root, byte world, byte layer, float* xs, float* ys, float* reaches, short* thresholds, int count, short* values, float* nearestXs, float* nearestYs, ulong* found)

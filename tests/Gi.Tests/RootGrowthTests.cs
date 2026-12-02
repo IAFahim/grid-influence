@@ -40,7 +40,7 @@ public sealed unsafe class RootGrowthTests : IDisposable
 
             var commands = new World.SourceCommand[count];
             for (var i = 0; i < count; i++)
-                commands[i] = World.SourceCommand.Place(_layer, (i % 64) + 0.5f, ((i / 64) % 64) + 0.5f, _box, 4,
+                commands[i] = World.SourceCommand.Place(_layer, (i % 64) + 0.5f, (i >> 6 & 63) + 0.5f, _box, 4,
                     scale: 2f);
             var results = new World.SourceResult[count];
             Assert.Equal(World.BatchStatus.Applied, World.ApplyBatch(root, token, commands, results));
@@ -52,7 +52,7 @@ public sealed unsafe class RootGrowthTests : IDisposable
                 var target = World.SourceTarget.Existing(results[i].SourceId);
                 commands[i] = (i % 5) switch
                 {
-                    0 => World.SourceCommand.Move(target, (i % 64) + 1.5f, ((i / 64) % 64) + 1.5f),
+                    0 => World.SourceCommand.Move(target, (i % 64) + 1.5f, (i >> 6 & 63) + 1.5f),
                     1 => World.SourceCommand.Turn(target, 0.5f),
                     2 => World.SourceCommand.Scale(target, 2f),
                     3 => World.SourceCommand.Fade(target, 2, 4),
@@ -71,7 +71,7 @@ public sealed unsafe class RootGrowthTests : IDisposable
             {
                 sources[i] = results[i].SourceId;
                 xs[i] = (i % 64) + 2.5f;
-                ys[i] = ((i / 64) % 64) + 2.5f;
+                ys[i] = (i >> 6 & 63) + 2.5f;
             }
 
             Assert.Equal(World.BatchStatus.Applied, World.Sync(root, token, sources, xs, ys, count));
@@ -106,7 +106,7 @@ public sealed unsafe class RootGrowthTests : IDisposable
             for (var i = 0; i < count; i++)
             {
                 sx[i] = (i % 64) + 0.5f;
-                sy[i] = ((i / 64) % 64) + 0.5f;
+                sy[i] = (i >> 6 & 63) + 0.5f;
             }
 
             Assert.Equal(count, World.Splat(root, _world, _transient, sx, sy, _box, 4));

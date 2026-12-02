@@ -298,28 +298,6 @@ public static unsafe partial class World
     }
 
     [MethodImpl(Jit.Inline)]
-    private static void WriteMoveExact(WorldCtx* w, SourceColumns* s, int i, float x, float y)
-    {
-        var oldX = s->X[i];
-        var oldY = s->Y[i];
-        if (*(int*)&x == *(int*)&oldX && *(int*)&y == *(int*)&oldY) return;
-
-        bool changed;
-        if (w->GridCount == 1 && w->Grids->ScaleQ8 != 0)
-        {
-            var only = w->Grids;
-            changed = TileBake.AnchorsChanged(oldX, oldY, x, y,
-                only->OriginX, only->OriginY, only->ScaleQ8, w->Recipes[s->Layer[i]].AnchorMask);
-        }
-        else changed = PositionChanged(w, s->Layer[i], oldX, oldY, x, y);
-        if (changed) BeforeWrite(w, s, i);
-        else JournalUnsnapshotted(w, s, i);
-        s->X[i] = x;
-        s->Y[i] = y;
-        if (changed) MarkChanged(w, s, i);
-    }
-
-    [MethodImpl(Jit.Inline)]
     private static void WriteTurn(WorldCtx* w, SourceColumns* s, int i, ushort next)
     {
         var old = s->Angle[i];

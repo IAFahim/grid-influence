@@ -5,12 +5,6 @@ namespace Gi;
 public static unsafe partial class World
 {
     [MethodImpl(Jit.Hot)]
-    private static bool SenseColumnCore(byte world, byte layer, float* xs, float* ys, int count, short* values,
-        ulong* whole)
-    {
-        fixed (GiRoot* root = &Runtime.Root) return SenseColumnCore(root, world, layer, xs, ys, count, values, whole);
-    }
-    [MethodImpl(Jit.Hot)]
     internal static bool SenseColumnCore(GiRoot* root, byte world, byte layer, float* xs, float* ys, int count, short* values,
         ulong* whole)
     {

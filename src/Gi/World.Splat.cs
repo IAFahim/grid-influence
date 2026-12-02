@@ -168,12 +168,6 @@ public static unsafe partial class World
             return w == null || layer >= w->LayerCount || !IsTransient(w, layer) ? default : new SplatWriter(root, w, layer);
         }
     }
-
-    [MethodImpl(Jit.Hot)]
-    private static bool CanSplat(WorldCtx* w, byte layer, byte stamp)
-    {
-        fixed (GiRoot* root = &Runtime.Root) return CanSplat(root, w, layer, stamp);
-    }
     [MethodImpl(Jit.Hot)]
     private static bool CanSplat(GiRoot* root, WorldCtx* w, byte layer, byte stamp)
     {

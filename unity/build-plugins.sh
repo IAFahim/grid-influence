@@ -58,11 +58,11 @@ shims_dir() {
     return 1
 }
 
-ref=$(netstandard_ref) || { printf 'netstandard.dll not found; set NETSTANDARD_REF\n' >&2; exit 2; }
-
 for project in $projects; do
     dotnet build "$root/src/$project/$project.csproj" -c Release -f netstandard2.1 -t:Rebuild -m:1 -nodeReuse:false -p:GiHosted=true -p:Deterministic=true -p:ContinuousIntegrationBuild=true -p:IncludeSourceRevisionInInformationalVersion=false -p:DebugType=none -p:EnableSourceLink=false -p:EmbedAllSources=false
 done
+
+ref=$(netstandard_ref) || { printf 'netstandard.dll not found; set NETSTANDARD_REF\n' >&2; exit 2; }
 
 shims=$(shims_dir) || shims=""
 if [ -n "$shims" ]; then

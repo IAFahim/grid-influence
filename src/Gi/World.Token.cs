@@ -49,12 +49,6 @@ public static unsafe partial class World
         SyncColumns(root, context, sources, xs, ys, count);
         return BatchStatus.Applied;
     }
-
-    [MethodImpl(Jit.Hot)]
-    private static BatchStatus ValidateToken(Token token, out WorldCtx* context)
-    {
-        fixed (GiRoot* root = &Runtime.Root) return ValidateToken(root, token, out context);
-    }
     [MethodImpl(Jit.Hot)]
     internal static BatchStatus ValidateToken(GiRoot* root, Token token, out WorldCtx* context)
     {

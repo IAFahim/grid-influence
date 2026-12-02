@@ -288,18 +288,6 @@ public static unsafe partial class World
     }
 
     [MethodImpl(Jit.Hot)]
-    private static void ResetHistogram(GiRoot* root, LayerData* ld)
-    {
-        var hist = ld->Hist;
-        if (hist == null) return;
-
-        for (var a = 0; a < hist->Active.Length; a++) ReleaseClass(root, hist, hist->Classes + hist->Active.Pointer[a]);
-
-        hist->Active.Resize(root, 0);
-        hist->Total = 0;
-    }
-
-    [MethodImpl(Jit.Hot)]
     private static bool BoxKernel(GiRoot* root,
         WorldCtx* w, int gi, GridCtx* g, byte layer, byte stamp,
         out int value, out int ox, out int oy, out int width, out int height)
