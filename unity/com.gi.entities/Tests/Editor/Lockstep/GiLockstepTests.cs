@@ -8,6 +8,60 @@ namespace Gi.Entities.Editor.Tests
 {
     public sealed class GiLockstepTests
     {
+        private static ulong OracleTile(short[] page, int size, int tile)
+        {
+            var tiles = size >> 5;
+            var offset = tile / tiles * 32 * size + tile % tiles * 32;
+            var any = false;
+            for (var y = 0; y < 32 && !any; y++)
+            for (var x = 0; x < 32; x++)
+                if (page[offset + y * size + x] != 0)
+                {
+                    any = true;
+                    break;
+                }
+
+            if (!any) return 0;
+
+            unchecked
+            {
+                var hash = (0xcbf29ce484222325ul ^ (ulong)tile) * 0x100000001b3ul;
+                for (var y = 0; y < 32; y++)
+                for (var x = 0; x < 32; x += 4)
+                {
+                    var row = offset + y * size + x;
+                    var low = (uint)((ushort)page[row] | ((ushort)page[row + 1] << 16));
+                    var high = (uint)((ushort)page[row + 2] | ((ushort)page[row + 3] << 16));
+                    hash = (hash ^ (low | ((ulong)high << 32))) * 0x100000001b3ul;
+                }
+
+                return hash;
+            }
+        }
+
+        private static unsafe short[] OraclePage(byte world, byte grid, byte layer, out int size)
+        {
+            global::Gi.Grid.TryGetSpec(world, grid, out var power, out _, out _, out _);
+            size = 1 << power;
+            var page = new short[size * size];
+            fixed (short* destination = page) global::Gi.World.QueryRegion(world, grid, layer, 0, 0, size, size, destination);
+            return page;
+        }
+
+        private static ulong OracleLayer(byte world, byte[] grids, byte layer)
+        {
+            var hash = GiContentHash.Start();
+            for (var g = 0; g < grids.Length; g++)
+            {
+                var page = OraclePage(world, grids[g], layer, out var size);
+                var grid = 0ul;
+                for (var tile = 0; tile < (size >> 5) * (size >> 5); tile++) grid ^= OracleTile(page, size, tile);
+                hash.Add(grid);
+            }
+
+            return hash.Finish();
+        }
+
         private int _check;
 
         [SetUp]
@@ -46,7 +100,7 @@ namespace Gi.Entities.Editor.Tests
             {
                 frame.Tables.TryLayer(new GiLayerKey((byte)l), out var layer);
                 Assert.That(track.Lockstep.TryGet(frame.Tick, l, out var recorded), Is.True);
-                Assert.That(recorded, Is.EqualTo(GiTileHashes.Of(frame.World, grids, layer)));
+                Assert.That(recorded, Is.EqualTo(OracleLayer(frame.World, grids, layer)));
             }
 
             GiNetConfig.Check.Data = 0;

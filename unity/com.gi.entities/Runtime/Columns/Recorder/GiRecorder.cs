@@ -120,6 +120,7 @@ namespace Gi.Entities
             if (_started) return;
 
             _started = true;
+            _hashes.Update();
             CaptureKeyframe(null);
         }
 
@@ -191,6 +192,7 @@ namespace Gi.Entities
         {
             if (!_started) return;
 
+            _hashes.Update();
             _hashes.Layers(_layerHashes);
             _current.Tick = GiWorld.Tick(_world);
             _current.Hashes = _layerHashes;
