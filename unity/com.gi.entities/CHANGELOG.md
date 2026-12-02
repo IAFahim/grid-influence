@@ -16,8 +16,8 @@
   restore path wait for the job that appends to it.
 - `GiMirror` checks whether a tile is empty 8 bytes at a time. That check cost 0.103 ms per
   512 uploaded tiles and is now below Stopwatch resolution. The L8 perf test now really uploads
-  512 tiles and steps real frames with the heatmap drawn. The batch editor cannot settle the
-  main-thread figure; it needs a real player run (#180).
+  512 tiles and steps real frames with the heatmap drawn: 0.32–0.84 ms in the CoreCLR and
+  IL2CPP players on an RTX 3060, against the 0.5 ms budget (#180).
 - Red-team fixes #171–#178: pulse lifetimes, job pulse writers, save, restore and snapshot
   edge cases, generation reuse, the guard under Burst, and hostile `.girec` input.
 - `Plugins/Gi/coreclr/Gi.dll` rebuilt with the Burst-safe change detection (root changelog,
