@@ -159,10 +159,12 @@ namespace Gi.Entities
             return (int)Zigzag();
         }
 
-        public int Count(int limit)
+        public int Remaining => _end - _position;
+
+        public int Count(int limit, int bytesEach = 1)
         {
             var value = Varint();
-            if (value > (ulong)limit)
+            if (value > (ulong)limit || value * (ulong)bytesEach > (ulong)Remaining)
             {
                 Failed = true;
                 return 0;

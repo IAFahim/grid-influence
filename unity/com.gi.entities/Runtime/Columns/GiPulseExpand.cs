@@ -9,6 +9,11 @@ namespace Gi.Entities
             return pulse.FadeOut ? 3 : 2;
         }
 
+        public static ushort Lifetime(in GiPulse pulse)
+        {
+            return pulse.Ticks == 0 ? (ushort)1 : pulse.Ticks;
+        }
+
         public static GiPlan Plan(in GiPulse pulse, in GiTables tables, int firstIndex)
         {
             var plan = default(GiPlan);
@@ -47,14 +52,14 @@ namespace Gi.Entities
                 {
                     Kind = GiCommandKind.Fade,
                     Gain = 0,
-                    Ticks = pulse.Ticks,
+                    Ticks = Lifetime(pulse),
                     Target = firstIndex,
                     Owner = GiCommand.NoOwner,
                 };
                 plan.Third = new GiCommand
                 {
                     Kind = GiCommandKind.Expire,
-                    Ticks = pulse.Ticks,
+                    Ticks = Lifetime(pulse),
                     Target = firstIndex,
                     Owner = GiCommand.NoOwner,
                 };
@@ -65,7 +70,7 @@ namespace Gi.Entities
             plan.Second = new GiCommand
             {
                 Kind = GiCommandKind.Expire,
-                Ticks = pulse.Ticks,
+                Ticks = Lifetime(pulse),
                 Target = firstIndex,
                 Owner = GiCommand.NoOwner,
             };

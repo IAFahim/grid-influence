@@ -261,11 +261,11 @@ namespace Gi.Entities
                 PrevXs.Length >= total && PrevYs.Length >= total &&
                 context.Tables.TryLayer(Layer, out var layer))
             {
-                GiGuard.Begin(context.World, GiGuard.Sense, false);
+                GiGuardSlots.Begin(context.World, GiGuard.Sense, false);
                 var scope = GiMarkers.Sense.Auto();
                 state.Skip = Decide(context, layer, prior, total) ? 1 : 0;
                 scope.Dispose();
-                GiGuard.End(context.World, false);
+                GiGuardSlots.End(context.World, false);
             }
 
             Gate.Value = state;
@@ -393,16 +393,14 @@ namespace Gi.Entities
             }
         }
 
-        [BurstDiscard]
         private static void GuardBegin(byte world, int tag, bool write)
         {
-            GiGuard.Begin(world, tag, write);
+            GiGuardSlots.Begin(world, tag, write);
         }
 
-        [BurstDiscard]
         private static void GuardEnd(byte world, bool write)
         {
-            GiGuard.End(world, write);
+            GiGuardSlots.End(world, write);
         }
     }
 

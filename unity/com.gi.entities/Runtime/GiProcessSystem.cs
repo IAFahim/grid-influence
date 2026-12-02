@@ -80,16 +80,14 @@ namespace Gi.Entities
                 return new GiWorld.Token(world, GiWorld.GetContext(root, world) == null ? 0 : root->WorldRevisions[world]);
             }
 
-            [BurstDiscard]
             private static void GuardBegin(byte world, int tag, bool write)
             {
-                GiGuard.Begin(world, tag, write);
+                GiGuardSlots.Begin(world, tag, write);
             }
 
-            [BurstDiscard]
             private static void GuardEnd(byte world, bool write)
             {
-                GiGuard.End(world, write);
+                GiGuardSlots.End(world, write);
             }
 
             [BurstDiscard]

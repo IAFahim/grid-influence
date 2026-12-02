@@ -7,6 +7,14 @@ namespace Gi.Entities
     {
         public const int Version = 1;
         public const int Limit = 1 << 26;
+        private const int CommandBytes = 28;
+        private const int SyncBytes = 10;
+        private const int SplatBytes = 10;
+        private const int SourceBytes = 26;
+        private const int GridBytes = 13;
+        private const int LayerBytes = 10;
+        private const int StampBytes = 8;
+        private const int HashBytes = 8;
         private static readonly byte[] Magic = { (byte)'G', (byte)'I', (byte)'R', (byte)'C' };
 
         public static void WriteTick(GiByteWriter writer, GiTickRecord record)
@@ -72,7 +80,7 @@ namespace Gi.Entities
         {
             record.Clear();
             record.Tick = (int)reader.Varint();
-            var commands = reader.Count(Limit);
+            var commands = reader.Count(Limit, CommandBytes);
             if (reader.Failed) return false;
 
             record.SizeCommands(commands);
@@ -104,9 +112,9 @@ namespace Gi.Entities
             for (var k = 0; k < GiTickRecord.SyncCategories; k++)
             {
                 record.SyncStart[k] = syncTotal;
-                record.SyncCount[k] = reader.Count(Limit);
+                record.SyncCount[k] = reader.Count(Limit, SyncBytes);
                 syncTotal += record.SyncCount[k];
-                if (syncTotal > Limit) return false;
+                if (syncTotal > Limit || (long)syncTotal * SyncBytes > reader.Remaining) return false;
             }
 
             if (reader.Failed) return false;
@@ -127,7 +135,7 @@ namespace Gi.Entities
 
             if (!ReadSplats(reader, record)) return false;
 
-            var hashes = reader.Count(GiTables.MaxLayers);
+            var hashes = reader.Count(GiTables.MaxLayers, HashBytes);
             record.Hashes = new ulong[hashes];
             for (var i = 0; i < hashes; i++) record.Hashes[i] = reader.Fixed64();
             return !reader.Failed;
@@ -139,9 +147,9 @@ namespace Gi.Entities
             for (var k = 0; k < GiTickRecord.SplatKeys; k++)
             {
                 record.SplatStart[k] = splatTotal;
-                record.SplatCount[k] = reader.Count(Limit);
+                record.SplatCount[k] = reader.Count(Limit, SplatBytes);
                 splatTotal += record.SplatCount[k];
-                if (splatTotal > Limit) return false;
+                if (splatTotal > Limit || (long)splatTotal * SplatBytes > reader.Remaining) return false;
             }
 
             if (reader.Failed) return false;
@@ -190,7 +198,7 @@ namespace Gi.Entities
         public static bool ReadKeyframe(GiByteReader reader, out GiKeyframe keyframe)
         {
             keyframe = new GiKeyframe { Tick = (int)reader.Varint() };
-            var count = reader.Count(Limit);
+            var count = reader.Count(Limit, SourceBytes);
             if (reader.Failed) return false;
 
             keyframe.Sources = new GiSourceState[count];
@@ -218,7 +226,7 @@ namespace Gi.Entities
 
             if (!ReadSplats(reader, keyframe.Splats)) return false;
 
-            var hashes = reader.Count(GiTables.MaxLayers);
+            var hashes = reader.Count(GiTables.MaxLayers, HashBytes);
             keyframe.Hashes = new ulong[hashes];
             for (var i = 0; i < hashes; i++) keyframe.Hashes[i] = reader.Fixed64();
             return !reader.Failed;
@@ -274,14 +282,14 @@ namespace Gi.Entities
         {
             profile = new GiProfileSpec();
             profile.Plane = new GiPlaneSpec { Axes = (GiPlaneAxes)reader.Byte(), OriginX = reader.Float(), OriginY = reader.Float() };
-            var grids = reader.Count(GiTables.MaxGrids);
+            var grids = reader.Count(GiTables.MaxGrids, GridBytes);
             if (reader.Failed) return false;
 
             profile.Grids = new GiGridSpec[grids];
             for (var i = 0; i < grids; i++)
                 profile.Grids[i] = new GiGridSpec { Power = reader.Int(), X = reader.Float(), Y = reader.Float(), Size = reader.Float() };
 
-            var layers = reader.Count(GiTables.MaxLayers);
+            var layers = reader.Count(GiTables.MaxLayers, LayerBytes);
             if (reader.Failed) return false;
 
             profile.Layers = new GiLayerSpec[layers];
@@ -300,7 +308,7 @@ namespace Gi.Entities
                     MaskHigh = (short)reader.Int(),
                 };
 
-            var stamps = reader.Count(GiTables.MaxStamps);
+            var stamps = reader.Count(GiTables.MaxStamps, StampBytes);
             if (reader.Failed) return false;
 
             profile.Stamps = new GiStampSpec[stamps];

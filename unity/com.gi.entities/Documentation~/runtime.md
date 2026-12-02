@@ -40,8 +40,9 @@ wrap `GiBakerCommands` around `GetEntity(...)` — the Stealth sample's player b
 
 ## Pulses
 
-A pulse is a one-shot deposit that lives `Ticks` fixed ticks, optionally fading out. Write it into
-the pulse queue from a system that runs before the Gi group:
+A pulse is a one-shot deposit that lives `Ticks` fixed ticks (at least one: `Ticks = 0` lives one
+tick), optionally fading out. Write it into the pulse queue from a system that runs before the Gi
+group, on the main thread or from a job:
 
 ```csharp
 var query = state.GetEntityQuery(new EntityQueryDesc
@@ -52,6 +53,10 @@ var query = state.GetEntityQuery(new EntityQueryDesc
 var writer = query.GetSingleton<GiPulseSingleton>().CreateWriter();
 writer.Enqueue(new GiPulse { Layer = layer, Stamp = stamp, X = x, Y = y, Gain = 8, Ticks = 2 });
 ```
+
+A job that enqueues must be scheduled on the writing system's `state.Dependency` and that system's
+query must name `GiPulseSingleton` as above: the reconcile system then waits for the job before it
+drains the queue.
 
 ## Reading through bindings
 

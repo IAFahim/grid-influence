@@ -45,7 +45,8 @@ namespace Gi.Entities
             _frame = state.EntityManager.CreateEntity(typeof(GiFrame), typeof(GiStats), typeof(GiPulseMirror));
             state.EntityManager.SetComponentData(_frame, new GiPulseMirror { Entries = Unity.Collections.LowLevel.Unsafe.UnsafeList<GiPulseEntry>.Create(16, Unity.Collections.Allocator.Persistent) });
             _profiles = state.GetEntityQuery(ComponentType.ReadOnly<GiProfileReference>());
-            _sources = state.GetEntityQuery(ComponentType.ReadWrite<GiSource>());
+            _sources = new EntityQueryBuilder(Unity.Collections.Allocator.Temp).WithAllRW<GiSource>()
+                .WithOptions(EntityQueryOptions.IncludeDisabledEntities | EntityQueryOptions.IncludePrefab).Build(ref state);
             _suppress = state.GetEntityQuery(ComponentType.ReadOnly<GiSuppress>());
             _sourceHandle = state.GetComponentTypeHandle<GiSource>();
         }
@@ -129,6 +130,7 @@ namespace Gi.Entities
             state.EntityManager.CompleteAllTrackedJobs();
             var frame = state.EntityManager.GetComponentData<GiFrame>(_frame);
             if (frame.Alive) GiWorldBuilder.Release(frame.World, frame.Tables, GiRuntime.Stamps);
+            _generation = Math.Max(_generation, frame.Generation);
             frame.Generation = 0u;
             _builtHash = 0ul;
             state.EntityManager.GetComponentData<GiPulseMirror>(_frame).Entries->Clear();
@@ -179,7 +181,7 @@ namespace Gi.Entities
             _builtHash = blob.Hash;
             _builtStates = states;
             _builtBindings = bindings;
-            _generation++;
+            _generation = Math.Max(_generation, frame.Generation) + 1u;
             frame.Token = GiWorld.Capture(frame.World);
             frame.Tick = GiWorld.Tick(frame.World);
             frame.Generation = _generation;
@@ -192,6 +194,7 @@ namespace Gi.Entities
         {
             var frame = state.EntityManager.GetComponentData<GiFrame>(_frame);
             if (frame.Alive) GiWorldBuilder.Release(frame.World, frame.Tables, GiRuntime.Stamps);
+            _generation = Math.Max(_generation, frame.Generation);
             frame.Generation = 0u;
             frame.ProfileHash = 0ul;
             state.EntityManager.SetComponentData(_frame, frame);

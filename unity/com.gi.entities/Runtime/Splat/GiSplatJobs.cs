@@ -169,16 +169,14 @@ namespace Gi.Entities
             return applied;
         }
 
-        [BurstDiscard]
         private static void GuardBegin(byte world, int tag, bool write)
         {
-            GiGuard.Begin(world, tag, write);
+            GiGuardSlots.Begin(world, tag, write);
         }
 
-        [BurstDiscard]
         private static void GuardEnd(byte world, bool write)
         {
-            GiGuard.End(world, write);
+            GiGuardSlots.End(world, write);
         }
 
         [BurstDiscard]

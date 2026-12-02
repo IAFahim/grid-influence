@@ -36,16 +36,19 @@ namespace Gi.Entities
                 return;
             }
 
-            if (frame.Generation == _generation) return;
+            var rebuilt = frame.Generation != _generation;
+            if (rebuilt)
+            {
+                _generation = frame.Generation;
+                _world = frame.World;
+            }
 
-            _generation = frame.Generation;
-            _world = frame.World;
             if (_saved.IsEmptyIgnoreFilter && !HasPulses(ref state)) return;
 
             state.CompleteDependency();
             GiRuntime.CompleteAll();
             var driver = GiRestoreGate.For(frame.World);
-            driver.Clear();
+            if (rebuilt) driver.Clear();
             Sources(ref state, frame, driver);
             Pulses(ref state, frame, frameEntity, driver);
         }
@@ -62,7 +65,7 @@ namespace Gi.Entities
 
         private bool HasPulses(ref SystemState state)
         {
-            return !_holders.IsEmptyIgnoreFilter && state.EntityManager.GetBuffer<GiSavedPulse>(_holders.GetSingletonEntity()).Length > 0;
+            return !_holders.IsEmptyIgnoreFilter && state.EntityManager.GetBuffer<GiSavedPulse>(_holders.GetSingletonEntity(), true).Length > 0;
         }
 
         private void Sources(ref SystemState state, in GiFrame frame, GiRestoreDriver driver)
@@ -71,6 +74,7 @@ namespace Gi.Entities
 
             using var entities = _saved.ToEntityArray(Allocator.Temp);
             using var saved = _saved.ToComponentDataArray<GiSavedSource>(Allocator.Temp);
+            state.EntityManager.RemoveComponent<GiSavedSource>(_saved);
             for (var i = 0; i < entities.Length; i++)
             {
                 var source = saved[i];
@@ -84,8 +88,6 @@ namespace Gi.Entities
                     Gain = source.AppliedGain,
                 });
             }
-
-            state.EntityManager.RemoveComponent<GiSavedSource>(_saved);
         }
 
         private void Pulses(ref SystemState state, in GiFrame frame, Entity frameEntity, GiRestoreDriver driver)

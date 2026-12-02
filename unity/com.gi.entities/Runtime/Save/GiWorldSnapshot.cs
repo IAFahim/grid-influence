@@ -207,8 +207,12 @@ namespace Gi.Entities
                 for (var i = 0; i < header.SourceCount; i++)
                 {
                     var entity = sourcePtr[i].Entity;
-                    if (savedMap.ContainsKey(entity) && manager.Exists(entity))
+                    if (!savedMap.ContainsKey(entity)) continue;
+
+                    if (manager.Exists(entity))
                         manager.AddComponentData(entity, sourcePtr[i].Source);
+                    else if (sourcePtr[i].Source.Placed)
+                        GiWorld.Remove(restoredWorld, sourcePtr[i].Source.Id);
                 }
             }
             finally

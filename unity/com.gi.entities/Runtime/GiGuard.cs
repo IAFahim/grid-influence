@@ -1,5 +1,7 @@
+using System;
 using System.Collections.Generic;
 using System.Diagnostics;
+using Unity.Burst;
 using Unity.Collections;
 using Unity.Collections.LowLevel.Unsafe;
 using Unity.Scripting.LifecycleManagement;
@@ -20,20 +22,21 @@ namespace Gi.Entities
 
         private static readonly string[] Known = { "unknown", "GiProcessSystem", "GiReconcileSystem", "GiSyncSystem", "GiSplatSystem", "GiSenseSystem" };
         private static readonly List<string> Custom = new List<string>();
-        private static GiGuardTable* _table;
 
         internal static void Create()
         {
-            if (_table != null) return;
-            _table = (GiGuardTable*)UnsafeUtility.Malloc(UnsafeUtility.SizeOf<GiGuardTable>(), 64, Allocator.Persistent);
-            _table->Reset();
+            if (GiGuardSlots.Table != null) return;
+            var table = (GiGuardTable*)UnsafeUtility.Malloc(UnsafeUtility.SizeOf<GiGuardTable>(), 64, Allocator.Persistent);
+            table->Reset();
+            GiGuardSlots.Table = table;
         }
 
         internal static void Destroy()
         {
-            if (_table == null) return;
-            UnsafeUtility.Free(_table, Allocator.Persistent);
-            _table = null;
+            var table = GiGuardSlots.Table;
+            if (table == null) return;
+            GiGuardSlots.Table = null;
+            UnsafeUtility.Free(table, Allocator.Persistent);
             Custom.Clear();
         }
 
@@ -60,20 +63,21 @@ namespace Gi.Entities
         [Conditional(Checks)]
         public static void Begin(byte world, int tag, bool write)
         {
-            if (_table != null && GiDebugConfig.Guard.Data) _table->Begin(world, tag, write);
+            GiGuardSlots.Begin(world, tag, write);
         }
 
         [Conditional(Checks)]
         public static void End(byte world, bool write)
         {
-            if (_table != null && GiDebugConfig.Guard.Data) _table->End(world, write);
+            GiGuardSlots.End(world, write);
         }
 
-        public static int Violations => _table != null ? _table->Total() : 0;
+        public static int Violations => GiGuardSlots.Table != null ? GiGuardSlots.Table->Total() : 0;
 
         public static bool TryTake(out GiGuardReport report)
         {
-            if (_table != null) return _table->Take(out report);
+            var table = GiGuardSlots.Table;
+            if (table != null) return table->Take(out report);
             report = default;
             return false;
         }
@@ -82,6 +86,38 @@ namespace Gi.Entities
         {
             return "Gi guard: " + Name(report.Intruder) + (report.IntruderWrites ? " wrote" : " read") + " Gi world " + report.World +
                    " while " + Name(report.Holder) + " held it (" + report.Count + " overlaps)";
+        }
+    }
+
+    [NoAutoStaticsCleanup]
+    internal static unsafe class GiGuardSlots
+    {
+        private const string Checks = "ENABLE_UNITY_COLLECTIONS_CHECKS";
+
+        private struct TableKey
+        {
+        }
+
+        private static readonly SharedStatic<IntPtr> Shared = SharedStatic<IntPtr>.GetOrCreate<TableKey>();
+
+        internal static GiGuardTable* Table
+        {
+            get => (GiGuardTable*)Shared.Data;
+            set => Shared.Data = (IntPtr)value;
+        }
+
+        [Conditional(Checks)]
+        internal static void Begin(byte world, int tag, bool write)
+        {
+            var table = (GiGuardTable*)Shared.Data;
+            if (table != null && GiDebugConfig.Guard.Data) table->Begin(world, tag, write);
+        }
+
+        [Conditional(Checks)]
+        internal static void End(byte world, bool write)
+        {
+            var table = (GiGuardTable*)Shared.Data;
+            if (table != null && GiDebugConfig.Guard.Data) table->End(world, write);
         }
     }
 }

@@ -35,6 +35,7 @@ namespace Gi.Entities
             _pendingPulses = (int*)UnsafeUtility.Malloc(sizeof(int), 4, Allocator.Persistent);
             *_pendingPulses = 0;
             state.EntityManager.AddComponentData(state.SystemHandle, new GiPulseSingleton { Queue = _pulses, Pending = _pendingPulses });
+            new EntityQueryBuilder(Allocator.Temp).WithAllRW<GiPulseSingleton>().WithOptions(EntityQueryOptions.IncludeSystems).Build(ref state);
 
             const EntityQueryOptions every = EntityQueryOptions.IncludeDisabledEntities | EntityQueryOptions.IncludePrefab;
             _all = new EntityQueryBuilder(Allocator.Temp).WithAll<GiSource>().WithOptions(every).Build(ref state);
