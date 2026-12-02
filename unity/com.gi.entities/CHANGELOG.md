@@ -1,5 +1,21 @@
 ## Unreleased
 
+- **Breaking:** `GiRestoreDriver`, `GiRestoreGate` and `GiRestoreStepSystem` are removed.
+  Restore installs an in-flight fade with `World.Fade(…, elapsed)`, so it keeps its staircase
+  with no per-tick `SetGain` replay. `GiRestore.Place(world, tables, state, out id)`,
+  `GiRestore.Schedule(world, id, state)` and `GiRestore.Sources(world, tables, sources, map,
+  beforeProcess)` lose their driver and tag parameters. `GiSaveRestoreSystem.Tag` and
+  `FromTag` are gone (#139).
+- **Breaking:** `GiRecordingCodec.Version` is 2. Recorder and lockstep hashes now come from
+  Gi (`World.TileHash`, `World.LayerHash`), so version-1 `.girec` files are rejected; record
+  them again (#139).
+- `GiPulseSingleton.CreateWriter` waits for the previous frame's drain job. Call it on the
+  main thread each frame you write, and hand the writer to jobs. Before this, a main-thread
+  `Enqueue` could throw while the drain job ran, and a pulse could be skipped for a frame.
+- The reconcile registers itself as the writer of `GiPulseMirror`, so `GiSave.Entries` and the
+  restore path wait for the job that appends to it.
+- Red-team fixes #171–#178: pulse lifetimes, job pulse writers, save, restore and snapshot
+  edge cases, generation reuse, the guard under Burst, and hostile `.girec` input.
 - `Plugins/Gi/coreclr/Gi.dll` rebuilt with the Burst-safe change detection (root changelog,
   Fixed); the portable build is byte-identical.
 - `GiBurstProcessLawTests` runs `GiProcessSystem.ProcessJob` as Burst next to a managed
