@@ -53,6 +53,14 @@ namespace Gi.Entities.Tests
             }
 
             Assert.That(GiAllocation.Available, Is.True);
+            TestContext.Out.WriteLine("allocation| counter=" + (GiAllocation.Counts ? "exact" : "heap"));
+            if (!GiAllocation.Counts)
+            {
+                foreach (var size in new[] { 24, 256 })
+                    TestContext.Out.WriteLine("allocation| heap growth for 1024 x " + size + " B = " + GiAllocation.HeapGrowth(() => System.GC.KeepAlive(new byte[size]), 1024));
+                Assert.That(GiAllocation.HeapGrowth(() => System.GC.KeepAlive(new byte[256]), 1024), Is.GreaterThan(0L), "the heap check does not see allocations on this backend");
+            }
+
             Assert.That(GiAllocation.SteadyZero(Step, 16, 5), Is.True);
 
             var stats = fixture.Manager.GetComponentData<GiStats>(fixture.FrameEntity);
