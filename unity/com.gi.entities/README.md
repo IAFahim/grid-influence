@@ -34,9 +34,9 @@ anything first.
 
 ## Quick start
 
-1. Create the assets: **Gi ▸ Profile**, **Gi ▸ Layer**, **Gi ▸ Stamp** (menu: Assets ▸ Create ▸ Gi).
-   Give the profile one grid, one persistent layer, one stamp, and add the layer and stamp to the
-   profile's lists.
+1. Create the assets: **Gi ▸ Profile** and **Gi ▸ Stamp** (menu: Assets ▸ Create ▸ Gi). Give the
+   profile one grid, click **Add Persistent** in its Inspector for a layer, and drag the stamp into
+   its **Stamps** list. Layers live inside the profile; there is no layer asset to create.
 2. Create a SubScene and put a GameObject with **Gi Profile Authoring** in it, the profile assigned.
 3. In the same SubScene, add GameObjects with **Gi Emitter Authoring**: assign the profile, layer and
    stamp, set a gain. `Moves` off means the emitter never needs a transform sync.

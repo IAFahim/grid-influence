@@ -3,7 +3,10 @@
 All authoring is assets plus MonoBehaviours in SubScenes. Baking turns them into the profile blob
 and entity components through one construction path; runtime spawners use the same builders.
 
-## Assets (Assets ▸ Create ▸ Gi)
+## Assets (Assets ▸ Create ▸ Gi ▸ Profile, Gi ▸ Stamp)
+
+Layers are made inside the profile with its **Add Persistent**, **Add Transient**, **Add Sum** … buttons;
+they are sub-assets of the profile, named after their kind (`Persistent 1`, `Sum 1`).
 
 ### Profile
 

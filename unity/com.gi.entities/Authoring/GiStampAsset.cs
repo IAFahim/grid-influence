@@ -3,6 +3,7 @@ using UnityEngine;
 
 namespace Gi.Entities.Authoring
 {
+    [CreateAssetMenu(menuName = "Gi/Stamp", fileName = "GiStamp")]
     public sealed class GiStampAsset : ScriptableObject
     {
         public GiStampShape Shape;
