@@ -1,6 +1,6 @@
 ## Unreleased
 
-- **Behaviour change:** a Gi Sensor Authoring whose ticked sense has no binding row that writes it,
+- **Breaking:** a Gi Sensor Authoring whose ticked sense has no binding row that writes it,
   or a row that reads another layer, has another Exclude Self, or ignores the sensor's Reach,
   Threshold or found tag, now logs an error naming the row to add or mend, and bakes nothing.
   Before, it baked and read 0 or the wrong layer without a word (#183).

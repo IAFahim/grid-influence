@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using System.Text.RegularExpressions;
 using Gi.Entities.Authoring;
 using Gi.Entities.Editor;
+using Gi.Entities.Tests;
 using Gi.Entities.Tests.Authored;
 using Gi.Entities.Tests.Support;
 using NUnit.Framework;
@@ -254,6 +255,77 @@ namespace Gi.Entities.Editor.Tests
             Assert.That(GiSensorResolve.Sensor(authoring, out _, errors), Is.True, string.Join("\n", errors));
             var nearest = profile.Bindings[GiSensorResolve.Writer(profile, GiSense.Nearest)];
             Assert.That(System.Type.GetType(nearest.Coverage.Type), Is.EqualTo(typeof(GiSensorFound)), "the found tag is switched on by the Nearest row");
+        }
+
+        private Entity SensedEntity(GiEcsFixture fixture, GiSensorSettings settings, float x, float z)
+        {
+            var entity = fixture.Manager.CreateEntity(typeof(LocalTransform));
+            fixture.Manager.SetComponentData(entity, LocalTransform.FromPosition(x, 0f, z));
+            var commands = new GiEntityManagerCommands(fixture.Manager, entity);
+            GiSensorBuilder.Apply(ref commands, settings);
+            return entity;
+        }
+
+        [Test]
+        public void TheRowsFixBindingsWritesMakeEverySenseReadTheFieldAtRunTime()
+        {
+            GiRuntime.CompleteAll();
+            var profile = ScriptableObject.CreateInstance<GiProfile>();
+            _made.Add(profile);
+            profile.Axes = GiPlaneAxes.Xz;
+            profile.Grids.Add(new GiGridEntry { Power = 6, Origin = Vector2.zero, Size = 64f });
+            var layer = ScriptableObject.CreateInstance<GiLayerAsset>();
+            _made.Add(layer);
+            layer.Owner = profile;
+            layer.Kind = GiLayerKind.Persistent;
+            profile.Layers.Add(layer);
+            var cone = ScriptableObject.CreateInstance<GiStampAsset>();
+            _made.Add(cone);
+            cone.Shape = GiStampShape.Cone;
+            cone.Radius = 10;
+            cone.Value = 100;
+            profile.Stamps.Add(cone);
+
+            var authoring = Sensor("Scout", profile, 0);
+            authoring.Value = true;
+            authoring.Gradient = true;
+            authoring.Area = true;
+            authoring.AreaReach = 6f;
+            authoring.Max = true;
+            authoring.MaxReach = 12f;
+            authoring.Nearest = true;
+            authoring.NearestReach = 12f;
+            authoring.NearestThreshold = 1;
+            Assert.That(GiSensorBindings.Fix(authoring), Is.True);
+            var errors = new List<string>();
+            Assert.That(GiSensorResolve.Sensor(authoring, out var settings, errors), Is.True, string.Join("\n", errors));
+            var issues = new List<GiProfileIssue>();
+            var spec = profile.ToSpec(issues);
+            Assert.That(issues, Is.Empty);
+
+            using var fixture = new GiEcsFixture("FixBindingsAtRunTime");
+            fixture.SetProfile(spec);
+            var wide = SensedEntity(fixture, settings, 25f, 32f);
+            var narrowSettings = settings;
+            narrowSettings.AreaReach = 2f;
+            var narrow = SensedEntity(fixture, narrowSettings, 25f, 32f);
+            fixture.CreateEmitter(0, 0, 8, 30f, 32f);
+            fixture.Tick(2);
+            fixture.Complete();
+
+            var manager = fixture.Manager;
+            Assert.That(manager.GetComponentData<GiSensorValue>(wide).Value, Is.GreaterThan(0), "Value reads the cone 5 m away");
+            var gradient = manager.GetComponentData<GiSensorGradient>(wide).Gradient;
+            Assert.That(gradient.x, Is.GreaterThan(0f), "Gradient points uphill, towards the emitter at +x");
+            Assert.That(Unity.Mathematics.math.abs(gradient.y), Is.LessThan(gradient.x));
+            var wideTotal = manager.GetComponentData<GiSensorArea>(wide).Total;
+            var narrowTotal = manager.GetComponentData<GiSensorArea>(narrow).Total;
+            Assert.That(narrowTotal, Is.GreaterThan(0));
+            Assert.That(wideTotal, Is.GreaterThan(narrowTotal), "each sensor's own Area Reach is read through the row's Reach Field");
+            var max = manager.GetComponentData<GiSensorMax>(wide);
+            Assert.That(Unity.Mathematics.math.distance(max.Position, new Unity.Mathematics.float2(30f, 32f)), Is.LessThan(1.5f), "Max finds the cone's peak");
+            Assert.That(manager.IsComponentEnabled<GiSensorFound>(wide), Is.True, "the row's Coverage switches Found on");
+            Assert.That(manager.GetComponentData<GiSensorNearest>(wide).Value, Is.GreaterThanOrEqualTo((short)1));
         }
     }
 }

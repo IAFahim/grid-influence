@@ -60,19 +60,20 @@ that hear footsteps), **Read** (a game job that reads the field).
 5. In the **Hierarchy** (top left), right-click on empty space and pick
    **New Sub Scene > Empty Scene...**. Inside it, right-click > **Create Empty**, click
    **Add Component** and add **Gi Profile Authoring**. Set **Profile** to your profile.
-6. Still in the SubScene, right-click > **3D Object > Cube** and add **Gi Emitter Authoring**. Set
-   **Profile**, then pick **Layer** and **Stamp** from their lists, and set **Gain** to 8.
+6. Still in the SubScene, right-click > **3D Object > Cube**, set its **Position** to (0, 0, 0) and add
+   **Gi Emitter Authoring**. Set **Profile**, then pick **Layer** and **Stamp** from their lists, and
+   set **Gain** to 8.
 7. Press **Play** and open **Gi > Field Window**: a cone of Smell sits round the cube.
 
 ### 3. Read it: a sensor
 
-1. In the SubScene, right-click > **3D Object > Sphere** and add **Gi Sensor Authoring**. Set
-   **Profile** and **Layer**, and tick **Gradient**.
+1. In the SubScene, right-click > **3D Object > Sphere**, set its **Position** to (5, 0, 0), and add
+   **Gi Sensor Authoring**. Set **Profile** and **Layer**, and tick **Gradient**.
 2. A red box says the profile has no binding that writes the gradient. Click **Fix bindings**: the
    profile gets the row it needs, and the box goes away.
 3. Press **Play**. Open **Window > Entities > Hierarchy**, select the sphere, and look at
-   **Gi Sensor Gradient** in the Inspector: it points from the sphere towards the cube. A game system
-   reads it from there.
+   **Gi Sensor Gradient** in the Inspector: its x is above 0, because it points uphill, towards the
+   cube. A game system reads it from there.
 
 Each sense you tick (Value, Gradient, Area, Max, Nearest) needs its own row in the profile's
 **Bindings**. **Fix bindings** adds or mends them, and the red box says when one is missing or
