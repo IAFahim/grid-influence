@@ -134,7 +134,6 @@ namespace Gi.Entities
         {
             private readonly StringBuilder _builder;
             private readonly Dictionary<GiWorld.SourceId, int> _handles = new Dictionary<GiWorld.SourceId, int>();
-            private readonly GiRestoreDriver _driver = new GiRestoreDriver();
             private int _places;
 
             public Commands(StringBuilder builder)
@@ -158,7 +157,9 @@ namespace Gi.Entities
                 {
                     var state = keyframe.Sources[i];
                     if (state.Expiring) Emit("Op = StreamOp.Expire, Handle = " + Number(created[i]) + ", Int0 = " + Number(state.ExpireTicksLeft));
-                    if (state.Fading) _driver.Add(HandleId(created[i]), state.FadeFrom, state.FadeTo, state.FadeTicks, state.FadeTicksLeft);
+                    if (state.Fading)
+                        Emit("Op = StreamOp.FadeResume, Handle = " + Number(created[i]) + ", Gain = " + Number(state.FadeTo) + ", Int0 = " + Number(state.FadeTicks) +
+                             ", Aux = StreamCommand.Resume(" + Number(state.FadeFrom) + ", " + Number(state.FadeTicks - state.FadeTicksLeft) + ")");
                 }
 
                 foreach (var tick in ticks) Tick(tick);
@@ -197,11 +198,6 @@ namespace Gi.Entities
                 }
 
                 Splats(record);
-                _driver.Step(0, (id, gain) =>
-                {
-                    Emit("Op = StreamOp.SetGain, Handle = " + Number((int)id.Slot) + ", Gain = " + Number(gain));
-                    return true;
-                });
                 Emit("Op = StreamOp.Process");
             }
 
@@ -224,26 +220,18 @@ namespace Gi.Entities
                 switch (command.Kind)
                 {
                     case GiCommandKind.Remove:
-                        _driver.Cancel(HandleId(handle));
                         Emit("Op = StreamOp.Remove, Handle = " + h);
                         break;
                     case GiCommandKind.SetGain:
-                        _driver.Cancel(HandleId(handle));
                         Emit("Op = StreamOp.SetGain, Handle = " + h + ", Gain = " + Number(command.Gain));
                         break;
                     case GiCommandKind.Fade:
-                        _driver.Cancel(HandleId(handle));
                         Emit("Op = StreamOp.Fade, Handle = " + h + ", Gain = " + Number(command.Gain) + ", Int0 = " + Number(command.Ticks));
                         break;
                     default:
                         Emit("Op = StreamOp.Expire, Handle = " + h + ", Int0 = " + Number(command.Ticks));
                         break;
                 }
-            }
-
-            private static GiWorld.SourceId HandleId(int handle)
-            {
-                return new GiWorld.SourceId((uint)handle, 1u);
             }
 
             private int PlaceOp(byte layer, byte stamp, sbyte gain, float x, float y, float heading, float scale)

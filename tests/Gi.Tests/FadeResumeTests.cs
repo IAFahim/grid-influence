@@ -125,4 +125,54 @@ public sealed class FadeResumeTests
         Assert.Equal((sbyte)4, GainOf(pair.A, id));
         Assert.Equal(before, World.LayerHash(pair.A, 0, pair.LayerA));
     }
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(2)]
+    [InlineData(3)]
+    public void ResumedFadesMatchTheReferenceModelThroughRecordAndRewind(int seed)
+    {
+        var rng = new Random(seed);
+        var setup = new StreamSetup
+        {
+            Seed = seed,
+            Grids = [new GridSpec { Power = 6, X = 0f, Y = 0f, Size = 64f }],
+            Layers = [new LayerSpec { Precision = Layer.Precision.Cell }, new LayerSpec { Precision = Layer.Precision.Exact }],
+            Stamps = [new StampSpec { Kind = StampKind.Box, Width = 3, Height = 3, Value = 30 }, new StampSpec { Kind = StampKind.Tent, Width = 5, Height = 5, Value = 40 }],
+        };
+        var commands = new List<StreamCommand>();
+        const int Sources = 12;
+        for (var i = 0; i < Sources; i++)
+            commands.Add(new StreamCommand
+            {
+                Op = StreamOp.Place, Layer = (byte)(i % 2), Stamp = (byte)(i % 2), Gain = (sbyte)rng.Next(-16, 17),
+                X = 4f + rng.Next(56), Y = 4f + rng.Next(56),
+            });
+        commands.Add(new StreamCommand { Op = StreamOp.Process });
+        for (var frame = 0; frame < 80; frame++)
+        {
+            if (frame == 20) commands.Add(new StreamCommand { Op = StreamOp.Record });
+            if (frame == 35) commands.Add(new StreamCommand { Op = StreamOp.Rewind });
+            for (var k = rng.Next(4); k > 0; k--)
+            {
+                var handle = rng.Next(Sources);
+                commands.Add(rng.Next(5) switch
+                {
+                    0 => new StreamCommand { Op = StreamOp.Fade, Handle = handle, Gain = (sbyte)rng.Next(-20, 21), Int0 = rng.Next(0, 20) },
+                    1 => new StreamCommand { Op = StreamOp.SetGain, Handle = handle, Gain = (sbyte)rng.Next(-16, 17) },
+                    2 => new StreamCommand { Op = StreamOp.Expire, Handle = handle, Int0 = rng.Next(0, 40) },
+                    _ => new StreamCommand
+                    {
+                        Op = StreamOp.FadeResume, Handle = handle, Gain = (sbyte)rng.Next(-20, 21), Int0 = rng.Next(0, 24),
+                        Aux = StreamCommand.Resume((sbyte)rng.Next(-20, 21), rng.Next(-2, 26)),
+                    },
+                });
+            }
+
+            commands.Add(new StreamCommand { Op = StreamOp.Process });
+        }
+
+        setup.Commands = commands;
+        Assert.Null(StreamRunner.TryRun(setup, commands));
+    }
 }

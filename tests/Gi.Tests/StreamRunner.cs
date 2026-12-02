@@ -223,6 +223,10 @@ internal sealed unsafe class StreamRunner
                         World.Fade(_world, Id(command.Handle), command.Gain, command.Int0);
                         _rw.Fade(Id(command.Handle), command.Gain, command.Int0);
                         break;
+                    case StreamOp.FadeResume:
+                        World.Fade(_world, Id(command.Handle), StreamCommand.ResumeFrom(command), command.Gain, command.Int0, StreamCommand.ResumeElapsed(command));
+                        _rw.Fade(Id(command.Handle), StreamCommand.ResumeFrom(command), command.Gain, command.Int0, StreamCommand.ResumeElapsed(command));
+                        break;
                     case StreamOp.Expire:
                         World.Expire(_world, Id(command.Handle), command.Int0);
                         _rw.Expire(Id(command.Handle), command.Int0);

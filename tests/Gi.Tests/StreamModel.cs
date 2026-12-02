@@ -17,7 +17,8 @@ internal enum StreamOp : byte
     Clear,
     Process,
     Read,
-    Splat
+    Splat,
+    FadeResume
 }
 
 internal enum ReadKind : byte
@@ -72,6 +73,21 @@ internal struct StreamCommand
     public float X;
     public float Y;
     public ulong Aux;
+
+    public static ulong Resume(sbyte from, int elapsed)
+    {
+        return (byte)from | (ulong)(uint)elapsed << 8;
+    }
+
+    public static sbyte ResumeFrom(in StreamCommand command)
+    {
+        return unchecked((sbyte)(byte)command.Aux);
+    }
+
+    public static int ResumeElapsed(in StreamCommand command)
+    {
+        return unchecked((int)(uint)(command.Aux >> 8));
+    }
 }
 
 internal struct GridSpec

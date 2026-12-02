@@ -11,8 +11,6 @@ namespace Gi.Entities
     {
         private EntityQuery _saved;
         private EntityQuery _holders;
-        private uint _generation;
-        private byte _world;
 
         public void OnCreate(ref SystemState state)
         {
@@ -21,46 +19,17 @@ namespace Gi.Entities
             _holders = state.GetEntityQuery(ComponentType.ReadOnly<GiSaveHolder>());
         }
 
-        public void OnDestroy(ref SystemState state)
-        {
-            if (_generation != 0u) GiRestoreGate.Forget(_world);
-        }
-
         public void OnUpdate(ref SystemState state)
         {
             var frameEntity = SystemAPI.GetSingletonEntity<GiFrame>();
             var frame = state.EntityManager.GetComponentData<GiFrame>(frameEntity);
-            if (!frame.Alive)
-            {
-                _generation = 0u;
-                return;
-            }
-
-            var rebuilt = frame.Generation != _generation;
-            if (rebuilt)
-            {
-                _generation = frame.Generation;
-                _world = frame.World;
-            }
-
+            if (!frame.Alive) return;
             if (_saved.IsEmptyIgnoreFilter && !HasPulses(ref state)) return;
 
             state.CompleteDependency();
             GiRuntime.CompleteAll();
-            var driver = GiRestoreGate.For(frame.World);
-            if (rebuilt) driver.Clear();
-            Sources(ref state, frame, driver);
-            Pulses(ref state, frame, frameEntity, driver);
-        }
-
-        public static long Tag(Entity entity)
-        {
-            return (long)entity.Index << 32 | (uint)entity.Version;
-        }
-
-        public static Entity FromTag(long tag)
-        {
-            return new Entity { Index = (int)(tag >> 32), Version = (int)(uint)tag };
+            Sources(ref state, frame);
+            Pulses(ref state, frame, frameEntity);
         }
 
         private bool HasPulses(ref SystemState state)
@@ -68,7 +37,7 @@ namespace Gi.Entities
             return !_holders.IsEmptyIgnoreFilter && state.EntityManager.GetBuffer<GiSavedPulse>(_holders.GetSingletonEntity(), true).Length > 0;
         }
 
-        private void Sources(ref SystemState state, in GiFrame frame, GiRestoreDriver driver)
+        private void Sources(ref SystemState state, in GiFrame frame)
         {
             if (_saved.IsEmptyIgnoreFilter) return;
 
@@ -78,7 +47,7 @@ namespace Gi.Entities
             for (var i = 0; i < entities.Length; i++)
             {
                 var source = saved[i];
-                if (!GiRestore.Place(frame.World, frame.Tables, source.ToState(), driver, out var id, Tag(entities[i]), source.AppliedGain)) continue;
+                if (!GiRestore.Place(frame.World, frame.Tables, source.ToState(), out var id)) continue;
 
                 state.EntityManager.AddComponentData(entities[i], new GiSource
                 {
@@ -90,7 +59,7 @@ namespace Gi.Entities
             }
         }
 
-        private void Pulses(ref SystemState state, in GiFrame frame, Entity frameEntity, GiRestoreDriver driver)
+        private void Pulses(ref SystemState state, in GiFrame frame, Entity frameEntity)
         {
             if (_holders.IsEmptyIgnoreFilter) return;
 
@@ -100,7 +69,7 @@ namespace Gi.Entities
             var mirror = state.EntityManager.GetComponentData<GiPulseMirror>(frameEntity);
             for (var i = 0; i < buffer.Length; i++)
             {
-                if (!GiRestore.Place(frame.World, frame.Tables, buffer[i].ToState(), driver, out var id)) continue;
+                if (!GiRestore.Place(frame.World, frame.Tables, buffer[i].ToState(), out var id)) continue;
 
                 mirror.Place(id);
                 mirror.Expire(id, frame.Tick + buffer[i].ExpireTicksLeft);

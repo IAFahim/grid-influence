@@ -323,6 +323,35 @@ internal sealed unsafe class ReferenceWorld
         }
     }
 
+    public void Fade(World.SourceId source, sbyte from, sbyte gain, int ticks, int elapsed)
+    {
+        if (!TrySource(source, out var i)) return;
+        var start = (sbyte)Math.Clamp((int)from, -MaxGain, MaxGain);
+        var target = (sbyte)Math.Clamp((int)gain, -MaxGain, MaxGain);
+        ref var s = ref _now[i];
+        if (_recording && _scheduleJournaled.Add(i)) _scheduleJournal.Add((i, ScheduleOf(s)));
+        var now = target;
+        if (ticks <= 0 || start == target || elapsed >= ticks)
+        {
+            s.Timed &= unchecked((byte)~Fading);
+        }
+        else
+        {
+            s.FadeFrom = start;
+            s.FadeTo = target;
+            s.FadeStart = Tick - Math.Max(elapsed, 0);
+            s.FadeTicks = ticks;
+            s.Timed |= Fading;
+            var delta = target - start;
+            var step = (int)(((long)Math.Abs(delta) * Math.Max(elapsed, 0) + ticks / 2) / ticks);
+            now = (sbyte)(start + (delta < 0 ? -step : step));
+        }
+
+        if (now == s.Gain) return;
+        Mutate(i, now);
+        s.Gain = now;
+    }
+
     public void Expire(World.SourceId source, int ticks)
     {
         if (!TrySource(source, out var i)) return;

@@ -30,7 +30,6 @@ namespace Gi.Entities
     {
         private readonly GiStampRegistry _registry;
         private readonly Dictionary<GiWorld.SourceId, GiWorld.SourceId> _map = new Dictionary<GiWorld.SourceId, GiWorld.SourceId>();
-        private readonly GiRestoreDriver _driver = new GiRestoreDriver();
         private readonly GiTileHashes _hashes;
         private readonly byte _world;
         private readonly GiTables _tables;
@@ -84,8 +83,7 @@ namespace Gi.Entities
         public bool Restore(GiKeyframe keyframe)
         {
             _map.Clear();
-            _driver.Clear();
-            GiRestore.Sources(_world, _tables, keyframe.Sources, _map, _driver, () => ApplySplats(keyframe.Splats));
+            GiRestore.Sources(_world, _tables, keyframe.Sources, _map, () => ApplySplats(keyframe.Splats));
             _token = GiWorld.Capture(_world);
             _hashes.Update();
             _hashes.Layers(_layerHashes);
@@ -99,7 +97,6 @@ namespace Gi.Entities
             CommandMismatches += ApplyCommands(record);
             ApplySync(record);
             ApplySplats(record);
-            _driver.Step(_world);
             GiWorld.Process(_world);
             _hashes.Update();
             _hashes.Layers(_layerHashes);
@@ -161,9 +158,6 @@ namespace Gi.Entities
                     command.Source = _map.TryGetValue(command.Source, out var mapped) ? mapped : default;
 
                 _commands[i] = command;
-                if (command.Kind == GiCommandKind.SetGain || command.Kind == GiCommandKind.Fade || command.Kind == GiCommandKind.Remove)
-                    if (command.Target < 0)
-                        _driver.Cancel(command.Source);
             }
 
             GiApplyPass.Apply(ref _token, _world, new ReadOnlySpan<GiCommand>(_commands, 0, count),

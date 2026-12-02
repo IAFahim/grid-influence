@@ -19,7 +19,7 @@ public sealed class RestoreTests
         return hashes;
     }
 
-    private static void Restore(GiScenarioWorld source, GiScenarioWorld target, IEnumerable<GiWorld.SourceId> ids, GiRestoreDriver driver,
+    private static void Restore(GiScenarioWorld source, GiScenarioWorld target, IEnumerable<GiWorld.SourceId> ids,
         Dictionary<GiWorld.SourceId, GiWorld.SourceId> map)
     {
         var tables = GiColumnsExecutor.TablesOf(source, Profile());
@@ -31,7 +31,7 @@ public sealed class RestoreTests
         }
 
         var targetTables = GiColumnsExecutor.TablesOf(target, Profile());
-        GiRestore.Sources(target.World, targetTables, states.ToArray(), map, driver);
+        GiRestore.Sources(target.World, targetTables, states.ToArray(), map);
     }
 
     [Fact]
@@ -51,7 +51,7 @@ public sealed class RestoreTests
         }
 
         GiWorld.Process(original.World);
-        Restore(original, copy, ids, new GiRestoreDriver(), new Dictionary<GiWorld.SourceId, GiWorld.SourceId>());
+        Restore(original, copy, ids, new Dictionary<GiWorld.SourceId, GiWorld.SourceId>());
         Assert.Equal(Hash(original), Hash(copy));
     }
 
@@ -70,7 +70,7 @@ public sealed class RestoreTests
 
         GiWorld.Process(original.World);
         GiWorld.Process(original.World);
-        Restore(original, copy, ids, new GiRestoreDriver(), new Dictionary<GiWorld.SourceId, GiWorld.SourceId>());
+        Restore(original, copy, ids, new Dictionary<GiWorld.SourceId, GiWorld.SourceId>());
         Assert.Equal(Hash(original), Hash(copy));
         for (var t = 0; t < 12; t++)
         {
@@ -99,13 +99,11 @@ public sealed class RestoreTests
 
             for (var t = 0; t < elapsed; t++) GiWorld.Process(original.World);
 
-            var driver = new GiRestoreDriver();
-                Restore(original, copy, ids, driver, new Dictionary<GiWorld.SourceId, GiWorld.SourceId>());
+            Restore(original, copy, ids, new Dictionary<GiWorld.SourceId, GiWorld.SourceId>());
             Assert.Equal(Hash(original), Hash(copy));
             for (var t = 0; t < 14; t++)
             {
                 GiWorld.Process(original.World);
-                driver.Step(copy.World);
                 GiWorld.Process(copy.World);
                 Assert.Equal(Hash(original), Hash(copy));
             }
@@ -113,68 +111,25 @@ public sealed class RestoreTests
     }
 
     [Fact]
-    public void TheEngineFadeGainEqualsTheRestoreStaircaseOverTheWholeGainRange()
+    public void ASetGainAfterARestoredFadeStopsItInTheCopy()
     {
-        foreach (var ticks in new[] { 1, 2, 3, 5, 8, 13, 64 })
-        {
-            using var setup = GiScenarioWorld.Create(Profile());
-            var world = setup.World;
-            var ids = new List<GiWorld.SourceId>();
-            var plans = new (sbyte From, sbyte To)[33 * 33];
-            var index = 0;
-            for (var from = -16; from <= 16; from++)
-            for (var to = -16; to <= 16; to++)
-            {
-                var row = index / 33;
-                var column = index % 33;
-                ids.Add(GiWorld.Place(world, setup.Layers[0], 4f + column * 1.75f, 4f + row * 1.75f, setup.Stamps[0], (sbyte)from));
-                plans[index] = ((sbyte)from, (sbyte)to);
-                index++;
-            }
+        using var original = GiScenarioWorld.Create(Profile());
+        using var copy = GiScenarioWorld.Create(Profile());
+        var id = GiWorld.Place(original.World, original.Layers[0], 20f, 20f, original.Stamps[0], 2);
+        GiWorld.Process(original.World);
+        GiWorld.Fade(original.World, id, 10, 8);
+        GiWorld.Process(original.World);
+        var map = new Dictionary<GiWorld.SourceId, GiWorld.SourceId>();
+        Restore(original, copy, new[] { id }, map);
 
-            for (var i = 0; i < ids.Count; i++)
-                Assert.Equal(GiWorld.WriteStatus.Applied, GiWorld.Fade(world, ids[i], plans[i].To, ticks));
-
-            for (var elapsed = 0; elapsed <= ticks; elapsed++)
-            {
-                for (var i = 0; i < ids.Count; i++)
-                {
-                    Assert.True(GiWorld.TryGetSourceSpec(world, ids[i], out var spec));
-                    var staircase = GiRestoreDriver.Staircase(plans[i].From, plans[i].To, ticks, elapsed);
-                    Assert.True(staircase == spec.Gain,
-                        $"ticks {ticks} from {plans[i].From} to {plans[i].To} elapsed {elapsed} engine {spec.Gain} staircase {staircase}");
-                }
-
-                if (elapsed < ticks) GiWorld.Process(world);
-            }
-        }
-    }
-
-    [Fact]
-    public void TheStaircaseMatchesTheDocumentedRounding()
-    {
-        Assert.Equal((sbyte)0, GiRestoreDriver.Staircase(0, 0, 5, 3));
-        Assert.Equal((sbyte)10, GiRestoreDriver.Staircase(0, 10, 4, 4));
-        Assert.Equal((sbyte)-3, GiRestoreDriver.Staircase(0, -10, 6, 2));
-        Assert.Equal((sbyte)3, GiRestoreDriver.Staircase(0, 10, 6, 2));
-        Assert.Equal((sbyte)7, GiRestoreDriver.Staircase(5, 9, 4, 2));
-        Assert.Equal((sbyte)9, GiRestoreDriver.Staircase(5, 9, 0, 2));
-    }
-
-    [Fact]
-    public void ACancelledEntryNeverWritesAgain()
-    {
-        using var world = GiScenarioWorld.Create(Profile());
-        var id = GiWorld.Place(world.World, world.Layers[0], 20f, 20f, world.Stamps[0], 2);
-        GiWorld.Process(world.World);
-        var driver = new GiRestoreDriver();
-        driver.Add(id, 2, 10, 4, 1);
-        Assert.Equal(1, driver.Count);
-        driver.Cancel(id);
-        Assert.Equal(0, driver.Count);
-        driver.Step(world.World);
-        GiWorld.Process(world.World);
-        Assert.True(GiWorld.TryGetSourceSpec(world.World, id, out var spec));
+        Assert.True(GiWorld.TryGetSchedule(copy.World, map[id], out _, out var from, out var to, out var ticks, out var left, out _));
+        Assert.Equal((sbyte)2, from);
+        Assert.Equal((sbyte)10, to);
+        Assert.Equal(8, ticks);
+        Assert.Equal(7, left);
+        GiWorld.SetGain(copy.World, map[id], 2);
+        for (var t = 0; t < 10; t++) GiWorld.Process(copy.World);
+        Assert.True(GiWorld.TryGetSourceSpec(copy.World, map[id], out var spec));
         Assert.Equal((sbyte)2, spec.Gain);
     }
 }

@@ -34,7 +34,7 @@ namespace Gi.Entities.Netcode.Tests
         private static readonly Type[] Core =
         {
             typeof(GiSystemGroup), typeof(GiBootstrapSystem), typeof(GiReconcileSystem), typeof(GiSyncSystem), typeof(GiSplatSystem), typeof(GiSenseSystem),
-            typeof(GiProcessSystem), typeof(GiSaveRestoreSystem), typeof(GiRestoreStepSystem), typeof(GiRecorderSystem),
+            typeof(GiProcessSystem), typeof(GiSaveRestoreSystem), typeof(GiRecorderSystem),
             typeof(GiGhostServerSystem), typeof(GiGhostClientSystem), typeof(GiProfileHandshakeServerSystem), typeof(GiProfileHandshakeClientSystem),
             typeof(GiLockstepSystem), typeof(GiLockstepServerSystem), typeof(GiLockstepClientSystem),
         };

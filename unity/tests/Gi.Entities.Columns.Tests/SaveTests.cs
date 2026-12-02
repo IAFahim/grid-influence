@@ -62,12 +62,11 @@ public sealed class SaveTests
             }
 
             var states = Capture(original, ids);
-            var driver = new GiRestoreDriver();
             var tables = GiColumnsExecutor.TablesOf(copy, Profile());
             var restored = new List<(GiSourceState State, GiWorld.SourceId Id)>();
             foreach (var state in states)
             {
-                Assert.True(GiRestore.Place(copy.World, tables, state, driver, out var id));
+                Assert.True(GiRestore.Place(copy.World, tables, state, out var id));
                 restored.Add((state, id));
             }
 
@@ -84,7 +83,6 @@ public sealed class SaveTests
             for (var t = 0; t < 16; t++)
             {
                 GiWorld.Process(original.World);
-                driver.Step(copy.World);
                 GiWorld.Process(copy.World);
                 Assert.Equal(Hash(original), Hash(copy));
             }
@@ -107,8 +105,7 @@ public sealed class SaveTests
             var state = Capture(original, new List<GiWorld.SourceId> { id })[0];
             var fresh = GiWorld.Place(copy.World, copy.Layers[0], 30f, 30f, copy.Stamps[0], 0);
             GiWorld.Fade(copy.World, fresh, 12, 8);
-            var driver = new GiRestoreDriver();
-            GiRestore.Schedule(copy.World, fresh, state, driver);
+            GiRestore.Schedule(copy.World, fresh, state);
 
             var again = GiWorld.Place(restarted.World, restarted.Layers[0], 30f, 30f, restarted.Stamps[0], 0);
             GiWorld.Fade(restarted.World, again, 12, 8);
@@ -116,7 +113,6 @@ public sealed class SaveTests
             for (var t = 0; t < 10; t++)
             {
                 GiWorld.Process(original.World);
-                driver.Step(copy.World);
                 GiWorld.Process(copy.World);
                 GiWorld.Process(restarted.World);
                 Assert.Equal(Hash(original), Hash(copy));
@@ -125,62 +121,5 @@ public sealed class SaveTests
         }
 
         Assert.True(differs > 10);
-    }
-
-    [Fact]
-    public void AForeignWriteCancelsTheRedriveOfThatSource()
-    {
-        using var world = GiScenarioWorld.Create(Profile());
-        var id = GiWorld.Place(world.World, world.Layers[0], 30f, 30f, world.Stamps[0], 4);
-        var other = GiWorld.Place(world.World, world.Layers[0], 40f, 30f, world.Stamps[0], 4);
-        GiWorld.Process(world.World);
-        var driver = new GiRestoreDriver();
-        driver.Add(id, 4, 12, 8, 8);
-        driver.Add(other, 4, 12, 8, 8);
-        driver.Step(world.World);
-        GiWorld.Process(world.World);
-        GiWorld.TryGetSourceSpec(world.World, other, out var stepped);
-        Assert.Equal(GiRestoreDriver.Staircase(4, 12, 8, 1), stepped.Gain);
-
-        GiWorld.SetGain(world.World, id, 9);
-        driver.Step(world.World);
-        GiWorld.Process(world.World);
-        Assert.Equal(1, driver.Count);
-        GiWorld.TryGetSourceSpec(world.World, id, out var kept);
-        Assert.Equal((sbyte)9, kept.Gain);
-
-        GiWorld.Fade(world.World, other, 0, 5);
-        driver.Step(world.World);
-        Assert.Equal(0, driver.Count);
-        GiWorld.Remove(world.World, other);
-        driver.Add(other, 1, 2, 3, 3);
-        driver.Step(world.World);
-        Assert.Equal(0, driver.Count);
-    }
-
-    [Fact]
-    public void AnOwnerWhoseAppliedGainChangedLosesItsEntryAndOthersKeepTheirs()
-    {
-        using var world = GiScenarioWorld.Create(Profile());
-        var first = GiWorld.Place(world.World, world.Layers[0], 20f, 20f, world.Stamps[0], 2);
-        var second = GiWorld.Place(world.World, world.Layers[0], 40f, 20f, world.Stamps[0], 2);
-        var pulse = GiWorld.Place(world.World, world.Layers[0], 20f, 40f, world.Stamps[0], 2);
-        GiWorld.Process(world.World);
-        var driver = new GiRestoreDriver();
-        driver.Add(first, 2, 10, 8, 8, 11, 10);
-        driver.Add(second, 2, 10, 8, 8, 12, 10);
-        driver.Add(pulse, 2, 10, 8, 8);
-        Assert.Equal(3, driver.Count);
-
-        driver.CancelWhere((tag, applied) => tag == 11 && applied == 10);
-        Assert.Equal(2, driver.Count);
-        driver.CancelWhere((_, _) => false);
-        Assert.Equal(2, driver.Count);
-        driver.CancelWhere((_, _) => true);
-        Assert.Equal(1, driver.Count);
-        driver.Step(world.World);
-        GiWorld.Process(world.World);
-        GiWorld.TryGetSourceSpec(world.World, pulse, out var stepped);
-        Assert.Equal(GiRestoreDriver.Staircase(2, 10, 8, 1), stepped.Gain);
     }
 }

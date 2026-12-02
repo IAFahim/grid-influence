@@ -151,6 +151,9 @@ internal sealed unsafe class CorpusRunner
                     case StreamOp.Fade:
                         World.Fade(_world, Id(command.Handle), command.Gain, command.Int0);
                         break;
+                    case StreamOp.FadeResume:
+                        World.Fade(_world, Id(command.Handle), StreamCommand.ResumeFrom(command), command.Gain, command.Int0, StreamCommand.ResumeElapsed(command));
+                        break;
                     case StreamOp.Expire:
                         World.Expire(_world, Id(command.Handle), command.Int0);
                         break;
