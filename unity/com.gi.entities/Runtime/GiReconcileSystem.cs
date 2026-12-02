@@ -193,7 +193,7 @@ namespace Gi.Entities
 
             handle = new GiWriteBackJob
             {
-                Mirror = SystemAPI.GetSingleton<GiPulseMirror>(),
+                Mirror = SystemAPI.GetSingletonRW<GiPulseMirror>().ValueRO,
                 Context = context,
                 Commands = commands,
                 Results = results,
