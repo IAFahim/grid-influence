@@ -55,9 +55,9 @@ case $suite in
         for pair in 'libncurses.so.6:^libncursesw[.]so[.]6$' 'libxml2.so.2:^libxml2[.]so[.][0-9]+$'; do
             wanted=${pair%%:*}
             provider=${pair#*:}
-            present=$(awk -v w="$wanted" '$1 == w { n++ } END { print n + 0 }' <<<"$libraries")
+            present=$(awk -v w="$wanted" '$1 == w && /x86-64/ { n++ } END { print n + 0 }' <<<"$libraries")
             if [ "$present" -eq 0 ]; then
-                target=$(awk -v p="$provider" '$1 ~ p { t = $NF } END { print t }' <<<"$libraries")
+                target=$(awk -v p="$provider" '$1 ~ p && /x86-64/ { t = $NF } END { print t }' <<<"$libraries")
                 [ -z "$target" ] || ln -sf "$target" "$shim/$wanted"
             fi
         done

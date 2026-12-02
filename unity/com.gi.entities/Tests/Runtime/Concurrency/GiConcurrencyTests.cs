@@ -127,6 +127,9 @@ namespace Gi.Entities.Tests
         [Test]
         public void AMisorderedSystemTripsTheGuardAndTheFaultNamesBothSystems()
         {
+#if !ENABLE_UNITY_COLLECTIONS_CHECKS
+            Assert.Ignore("GiGuard runs only in checked builds, where ENABLE_UNITY_COLLECTIONS_CHECKS is defined");
+#endif
             using var fixture = new GiEcsFixture();
             fixture.SetStandardProfile();
             fixture.Tick();

@@ -37,6 +37,9 @@ namespace Gi.Entities.Tests
         [SetUp]
         public void SetUp()
         {
+#if !ENABLE_UNITY_COLLECTIONS_CHECKS
+            Assert.Ignore("GiGuard runs only in checked builds, where ENABLE_UNITY_COLLECTIONS_CHECKS is defined");
+#endif
             GiRuntime.CompleteAll();
             GiOrphans.Reclaim(GiRuntime.Stamps);
         }

@@ -33,7 +33,11 @@ namespace Gi.Entities.Tests
 #endif
             TestContext.Out.WriteLine("parity| Vector128.IsHardwareAccelerated=" + flag?.GetValue(null));
             TestContext.Out.WriteLine("parity| gi=" + assembly.GetName().Version);
+#if UNITY_EDITOR
             Assert.That(location, Does.Contain("/Plugins/Gi/"));
+#else
+            Assert.That(location, Does.EndWith("/Gi.dll"));
+#endif
         }
 
         [Test]
