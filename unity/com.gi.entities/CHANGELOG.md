@@ -14,6 +14,9 @@
   `Enqueue` could throw while the drain job ran, and a pulse could be skipped for a frame.
 - The reconcile registers itself as the writer of `GiPulseMirror`, so `GiSave.Entries` and the
   restore path wait for the job that appends to it.
+- `GiMirror` checks whether a tile is empty 8 bytes at a time. That check cost 0.103 ms per
+  512 uploaded tiles and is now below Stopwatch resolution. The L8 perf test now really uploads
+  512 tiles; it measures 0.27–0.56 ms on an RTX 3060 against the 0.5 ms budget (#180).
 - Red-team fixes #171–#178: pulse lifetimes, job pulse writers, save, restore and snapshot
   edge cases, generation reuse, the guard under Burst, and hostile `.girec` input.
 - `Plugins/Gi/coreclr/Gi.dll` rebuilt with the Burst-safe change detection (root changelog,
