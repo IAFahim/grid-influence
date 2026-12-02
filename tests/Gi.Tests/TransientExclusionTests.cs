@@ -99,7 +99,7 @@ public class TransientExclusionTests
             World.TrySense(world, transient, 20.5f, 20.5f, out plain);
             World.TrySense(world, transient, 20.5f, 20.5f, stamp, 0, out same);
             Assert.Equal(plain, same);
-            World.TrySense(world, transient, 20.5f, 20.5f, 200, 2, out same);
+            World.TrySense(world, transient, 20.5f, 20.5f, 0, 2, out same);
             Assert.Equal(plain, same);
             World.TrySense(world, transient, 20.5f, 20.5f, stamp, 2, out var excluded);
             Assert.Equal(0, excluded);

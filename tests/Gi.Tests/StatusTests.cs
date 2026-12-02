@@ -27,7 +27,7 @@ public unsafe class StatusTests
             Assert.Equal(World.WriteStatus.InvalidLayer, status);
             World.Place(world, transient, 8f, 8f, stamp, 1, out status);
             Assert.Equal(World.WriteStatus.WrongResidency, status);
-            World.Place(world, persistent, 8f, 8f, 250, 1, out status);
+            World.Place(world, persistent, 8f, 8f, 0, 1, out status);
             Assert.Equal(World.WriteStatus.InvalidStamp, status);
             World.Place(world, persistent, float.NaN, 8f, stamp, 1, out status);
             Assert.Equal(World.WriteStatus.NonFinite, status);
