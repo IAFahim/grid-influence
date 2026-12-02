@@ -3,6 +3,13 @@ using Xunit;
 
 namespace Gi.Tests;
 
+[CollectionDefinition(Name, DisableParallelization = true)]
+public sealed class ResidentSetCollection
+{
+    public const string Name = "ResidentSet";
+}
+
+[Collection(ResidentSetCollection.Name)]
 public sealed unsafe class TeardownTests
 {
     private const int OpenReadOnly = 0;
