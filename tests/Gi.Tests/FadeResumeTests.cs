@@ -141,8 +141,8 @@ public sealed class FadeResumeTests
             Stamps = [new StampSpec { Kind = StampKind.Box, Width = 3, Height = 3, Value = 30 }, new StampSpec { Kind = StampKind.Tent, Width = 5, Height = 5, Value = 40 }],
         };
         var commands = new List<StreamCommand>();
-        const int Sources = 12;
-        for (var i = 0; i < Sources; i++)
+        const int sourceCount = 12;
+        for (var i = 0; i < sourceCount; i++)
             commands.Add(new StreamCommand
             {
                 Op = StreamOp.Place, Layer = (byte)(i % 2), Stamp = (byte)(i % 2), Gain = (sbyte)rng.Next(-16, 17),
@@ -155,7 +155,7 @@ public sealed class FadeResumeTests
             if (frame == 35) commands.Add(new StreamCommand { Op = StreamOp.Rewind });
             for (var k = rng.Next(4); k > 0; k--)
             {
-                var handle = rng.Next(Sources);
+                var handle = rng.Next(sourceCount);
                 commands.Add(rng.Next(5) switch
                 {
                     0 => new StreamCommand { Op = StreamOp.Fade, Handle = handle, Gain = (sbyte)rng.Next(-20, 21), Int0 = rng.Next(0, 20) },
