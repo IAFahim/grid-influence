@@ -192,8 +192,8 @@ namespace Gi.Entities.Performance
             Measure.Custom(new SampleGroup("profile edit rebuild", SampleUnit.Millisecond), System.Math.Min(first, second));
         }
 
-        [Test, Performance]
-        public void MirrorUploadOfFiveHundredAndTwelveChangedTiles()
+        [UnityTest, Performance]
+        public IEnumerator MirrorUploadOfFiveHundredAndTwelveChangedTiles()
         {
             Assume.That(GiMirror.Supported, "needs compute shaders");
             var standard = GiScenarioProfile.Standard();
@@ -206,8 +206,13 @@ namespace Gi.Entities.Performance
             for (var ty = 0; ty < 32; ty++)
             for (var tx = 0; tx < 32; tx++)
                 ids.Add(Gi.World.Place(setup.World, layer, 16f + 32 * tx, 16f + 32 * ty, setup.Stamps[0], 3));
+            var region = new RectInt(0, 0, 1024, 1024);
+            var texture = new RenderTexture(region.width, region.height, 0, RenderTextureFormat.ARGB32) { enableRandomWrite = true };
+            texture.Create();
             Gi.World.Process(setup.World);
             mirror.Update(1 << 20);
+            mirror.Draw(texture, region, 1f / 64f);
+            yield return null;
 
             var samples = new double[30];
             for (var s = 0; s < samples.Length; s++)
@@ -217,9 +222,13 @@ namespace Gi.Entities.Performance
                 var sw = Stopwatch.StartNew();
                 var uploaded = mirror.Update(512);
                 samples[s] = sw.Elapsed.TotalMilliseconds;
+                mirror.Draw(texture, region, 1f / 64f);
                 Assert.That(uploaded, Is.EqualTo(512), "sample " + s);
+                yield return null;
             }
 
+            texture.Release();
+            Object.DestroyImmediate(texture);
             var median = Median(samples);
             GiPerfLog.Record("mirror.upload_512_tiles_ms", median);
             Measure.Custom(new SampleGroup("mirror upload 512 tiles", SampleUnit.Millisecond), median);
