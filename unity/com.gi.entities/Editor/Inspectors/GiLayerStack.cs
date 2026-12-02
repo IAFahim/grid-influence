@@ -32,6 +32,22 @@ namespace Gi.Entities.Editor
             return layer;
         }
 
+        public static bool Rename(GiLayerAsset layer, string name)
+        {
+            name = name == null ? string.Empty : name.Trim();
+            if (layer == null || name.Length == 0 || layer.name == name) return false;
+            if (layer.Owner != null)
+                foreach (var other in layer.Owner.Layers)
+                    if (other != null && other != layer && other.name == name)
+                        return false;
+
+            Undo.RecordObject(layer, "Rename Gi layer");
+            layer.name = name;
+            EditorUtility.SetDirty(layer);
+            if (!string.IsNullOrEmpty(AssetDatabase.GetAssetPath(layer))) AssetDatabase.SaveAssetIfDirty(layer);
+            return true;
+        }
+
         public static bool Move(SerializedObject profile, int from, int to)
         {
             var owner = (GiProfile)profile.targetObject;

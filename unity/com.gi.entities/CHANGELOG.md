@@ -1,5 +1,20 @@
 ## Unreleased
 
+- **Behaviour change:** a Gi Sensor Authoring whose ticked sense has no binding row that writes it,
+  or a row that reads another layer, has another Exclude Self, or ignores the sensor's Reach,
+  Threshold or found tag, now logs an error naming the row to add or mend, and bakes nothing.
+  Before, it baked and read 0 or the wrong layer without a word (#183).
+- **Fix bindings** on the sensor Inspector adds or mends those rows in one Undo step
+  (`GiSensorBindings.Fix`). The check is `GiSensorResolve.Sensor`, shared by the baker and the
+  Inspector.
+- The Emitter, Splat and Sensor authoring components have Inspectors: **Layer** and **Stamp** are
+  picked from the assigned profile, and the baker's errors show before any bake.
+- Every authoring field has a tooltip with its unit (metres, ticks, -16..16).
+- A layer is renamed with **Name** at the top of its Inspector (`GiLayerStack.Rename`, undoable;
+  no blank or taken names).
+- **Assets > Create > Gi > Stamp** (#184).
+- The README starts with a designer walk-through: a sample, a field, a sensor, and what to check
+  when nothing shows.
 - `GiMirrorTests.TheHeatmapPaintsEveryCellWithThePaletteOfItsValue` reads the heatmap back on
   the GPU. Every pixel matches the palette within 2/255, including negative, partial and
   saturated cells, in the project's linear colour space.

@@ -68,6 +68,18 @@ YAML; every edit is undoable.
   `ThresholdField` — and the nearest found tag `GiSensorFound`, parked disabled until the sense pass
   finds a hit; a miss disables it again on the next tick.
 
+  The sensor and the profile's binding rows must agree, and the sensor checks that they do. For each
+  ticked sense there must be a row that writes its `GiSensor*` output, reads the sensor's layer, has
+  the same Exclude Self, takes its reach from the component's `Reach` (and, for Nearest, its threshold
+  from `Threshold` and its coverage from `GiSensorFound`). If one does not, the Inspector shows why in a
+  red box and baking logs the same text and bakes nothing. **Fix bindings** adds or mends the rows in
+  one Undo step.
+
+The Emitter, Splat and Sensor Inspectors pick **Layer** and **Stamp** from the assigned profile's
+lists and show the baker's errors before any bake. Every authoring field has a tooltip with its unit.
+A layer is renamed with **Name** at the top of its Inspector; two layers of one profile cannot share a
+name.
+
 ## Bindings
 
 A binding is a profile row: a kind, a layer, and `GiFieldRef` targets — the component type name

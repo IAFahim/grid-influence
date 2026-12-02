@@ -32,15 +32,64 @@ For deterministic unmanaged capture/restore (including ECS rollback/rewind witho
 The package ships its Gi plugin DLLs committed, so a git or file install works without building
 anything first.
 
-## Quick start
+## Designers: start here (no code)
 
-1. Create the assets: **Gi ▸ Profile** and **Gi ▸ Stamp** (menu: Assets ▸ Create ▸ Gi). Give the
-   profile one grid, click **Add Persistent** in its Inspector for a layer, and drag the stamp into
-   its **Stamps** list. Layers live inside the profile; there is no layer asset to create.
-2. Create a SubScene and put a GameObject with **Gi Profile Authoring** in it, the profile assigned.
-3. In the same SubScene, add GameObjects with **Gi Emitter Authoring**: assign the profile, layer and
-   stamp, set a gain. `Moves` off means the emitter never needs a transform sync.
-4. Press Play. The field exists once per fixed tick; open **Gi ▸ Field Window** to look at it.
+Every field in Gi's Inspectors has a tooltip: hover a name to see what it does and its unit. Sizes
+are in world units (metres), and times are in ticks (fixed steps, 60 a second by default).
+
+### 1. See it run
+
+1. Open **Window > Package Manager**, select **Gi Entities**, open **Samples** and import **Crowd**.
+2. Open `Crowd.unity` from the imported folder and press **Play** (top middle). Thousands of agents
+   walk to their goals and steer round each other.
+3. Choose **Gi > Field Window** from the menu bar and pick a layer to see the field.
+   **Gi > Toggle Scene Overlay Heatmap** draws it in the Scene view.
+
+The other samples work the same way: **Territory** (two teams and their border), **Stealth** (guards
+that hear footsteps), **Read** (a game job that reads the field).
+
+### 2. Make a field
+
+1. In the **Project** window (bottom), right-click and pick **Create > Gi > Profile**.
+2. In its **Inspector** (right side), click **+** under **Grids** and set **Power** 7, **Origin**
+   (-64, -64) and **Size** 128: a 128 m square with 128 cells a side.
+3. Click **Add Persistent**. Open the new layer, and type a name for it in **Name**, for example
+   **Smell**.
+4. Right-click in the **Project** window and pick **Create > Gi > Stamp**. Set **Shape** to Cone,
+   **Radius** 10 and **Value** 100. Drag it into the profile's **Stamps** list.
+5. In the **Hierarchy** (top left), right-click on empty space and pick
+   **New Sub Scene > Empty Scene...**. Inside it, right-click > **Create Empty**, click
+   **Add Component** and add **Gi Profile Authoring**. Set **Profile** to your profile.
+6. Still in the SubScene, right-click > **3D Object > Cube** and add **Gi Emitter Authoring**. Set
+   **Profile**, then pick **Layer** and **Stamp** from their lists, and set **Gain** to 8.
+7. Press **Play** and open **Gi > Field Window**: a cone of Smell sits round the cube.
+
+### 3. Read it: a sensor
+
+1. In the SubScene, right-click > **3D Object > Sphere** and add **Gi Sensor Authoring**. Set
+   **Profile** and **Layer**, and tick **Gradient**.
+2. A red box says the profile has no binding that writes the gradient. Click **Fix bindings**: the
+   profile gets the row it needs, and the box goes away.
+3. Press **Play**. Open **Window > Entities > Hierarchy**, select the sphere, and look at
+   **Gi Sensor Gradient** in the Inspector: it points from the sphere towards the cube. A game system
+   reads it from there.
+
+Each sense you tick (Value, Gradient, Area, Max, Nearest) needs its own row in the profile's
+**Bindings**. **Fix bindings** adds or mends them, and the red box says when one is missing or
+disagrees with the sensor.
+
+### 4. Nothing shows? Check these
+
+- **A red box on the component.** It says what to fix. The same text is in the Console when the
+  SubScene bakes, and that object bakes nothing until it is fixed.
+- **The Field Window is empty.** Press Play, and check that **Gi Profile Authoring** is inside the
+  SubScene.
+- **A sensor always reads 0.** Its sense has no binding row: click **Fix bindings** on the sensor.
+- **The cube and sphere do not draw.** Entities Graphics needs URP: start from the
+  **Universal 3D (URP)** template.
+- **A Gain above 16 does nothing more.** Gi stops at ±16. Raise the stamp's **Value** instead.
+- **An emitter on a Transient layer, or a splat on a Persistent one.** The red box says so: emitters
+  stay, splats are written again every tick.
 
 The [manual](Documentation~/manual.md) continues from here; [authoring](Documentation~/authoring.md)
 covers every asset field, [runtime](Documentation~/runtime.md) the components and systems,

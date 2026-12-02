@@ -7,38 +7,61 @@ namespace Gi.Entities.Authoring
     [Serializable]
     public struct GiGridEntry
     {
+        [Tooltip("Cells per side are 2 to this power: 5 is 32, 7 is 128, 10 is 1024. More cells cost more memory and time.")]
         public int Power;
+        [Tooltip("The grid's lower-left corner on the plane, in world units (metres).")]
         public Vector2 Origin;
+        [Tooltip("The grid's side, in world units (metres). One cell is Size / 2^Power wide.")]
         public float Size;
     }
 
     [Serializable]
     public struct GiBindingEntry
     {
+        [Tooltip("What is read. Value: the field here. Gradient: the slope here, pointing uphill. Area: the sum within Reach. Max: the highest cell within Reach. Nearest: the closest cell at or above Threshold. Changed: whether the field near the entity changed in the last Since ticks.")]
         public GiBindingKind Kind;
+        [Tooltip("The layer this row reads.")]
         public GiLayerAsset Layer;
+        [Tooltip("Leave out the entity's own source, so an emitter does not sense itself. Persistent layers only.")]
         public bool ExcludeSelf;
+        [Tooltip("Read each entity once every this many ticks and keep its last result in between. 0 and 1 read every tick.")]
         public ushort Period;
+        [Tooltip("Changed only: how many ticks back a change still counts.")]
         public ushort Since;
+        [Tooltip("Area, Max and Nearest: how far to look, in world units (metres). Used when Reach Field is empty.")]
         public float Reach;
+        [Tooltip("Nearest: the lowest cell value that counts as found. Used when Threshold Field is empty.")]
         public short Threshold;
+        [Tooltip("The component field the value is written into (a short).")]
         public GiFieldRef Value;
+        [Tooltip("The component field the slope is written into (a float2 that points uphill).")]
         public GiFieldRef Gradient;
+        [Tooltip("Area: the component field the sum is written into (a long).")]
         public GiFieldRef Total;
+        [Tooltip("Max and Nearest: the component field the cell's position is written into (a float2 on the plane, in world units).")]
         public GiFieldRef Position;
+        [Tooltip("An enableable component, switched on while Nearest finds a cell or Changed sees a change, and off otherwise.")]
         public GiFieldRef Coverage;
+        [Tooltip("Read the reach per entity from this float field (in world units) instead of Reach. The Gi Sensor components carry one.")]
         public GiFieldRef ReachField;
+        [Tooltip("Nearest: read the threshold per entity from this short field instead of Threshold.")]
         public GiFieldRef ThresholdField;
     }
 
     [CreateAssetMenu(menuName = "Gi/Profile", fileName = "GiProfile")]
     public sealed class GiProfile : ScriptableObject
     {
+        [Tooltip("Which world plane the field lies on: Xz for ground in 3D (top-down), Xy for 2D.")]
         public GiPlaneAxes Axes;
+        [Tooltip("Subtracted from world positions before they reach the grids, in world units (metres). Leave it at 0 unless the world's zero is far from the play area.")]
         public Vector2 Origin;
+        [Tooltip("The grids that cover the play area. One is enough; more mix resolutions over different areas.")]
         public List<GiGridEntry> Grids = new List<GiGridEntry>();
+        [Tooltip("The layer stack, in recipe order. Add layers with the Add buttons; a derived layer reads only layers above it.")]
         public List<GiLayerAsset> Layers = new List<GiLayerAsset>();
+        [Tooltip("The stamps emitters and splats may use. A stamp that is not on this list cannot be used.")]
         public List<GiStampAsset> Stamps = new List<GiStampAsset>();
+        [Tooltip("Rows that write what the field holds into entity components every tick. A Gi Sensor needs a row for each sense it ticks: its Fix bindings button adds them.")]
         public List<GiBindingEntry> Bindings = new List<GiBindingEntry>();
 
         public int LayerIndex(GiLayerAsset layer)

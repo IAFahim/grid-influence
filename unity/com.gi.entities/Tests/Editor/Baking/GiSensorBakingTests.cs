@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using System.Text.RegularExpressions;
 using Gi.Entities.Authoring;
+using Gi.Entities.Editor;
 using Gi.Entities.Tests.Authored;
 using Gi.Entities.Tests.Support;
 using NUnit.Framework;
@@ -67,6 +68,7 @@ namespace Gi.Entities.Editor.Tests
             authoring.Nearest = true;
             authoring.NearestReach = 21.5f;
             authoring.NearestThreshold = 40;
+            Assert.That(GiSensorBindings.Fix(authoring), Is.True);
 
             var world = GiBaking.Bake(authoring.gameObject);
             try
@@ -123,6 +125,7 @@ namespace Gi.Entities.Editor.Tests
             var authoring = Sensor("Static", profile, 0);
             authoring.Moves = false;
             authoring.Value = true;
+            GiSensorBindings.Fix(authoring);
 
             var world = GiBaking.Bake(authoring.gameObject);
             try
@@ -178,6 +181,79 @@ namespace Gi.Entities.Editor.Tests
             {
                 GiBaking.Dispose(world);
             }
+        }
+
+        [Test]
+        public void ASenseWithNoBindingNamesTheRowToAddAndBakesNothing()
+        {
+            var profile = Profile();
+            var authoring = Sensor("Follower", profile, 0);
+            authoring.Gradient = true;
+
+            LogAssert.Expect(LogType.Error, new Regex("Gi sensor 'Follower': Gradient is ticked, but the profile '.*' has no Gradient binding that writes GiSensorGradient.Gradient, so it would always read 0"));
+            var world = GiBaking.Bake(authoring.gameObject);
+            try
+            {
+                Assert.That(All<GiSensorGradient>(world), Is.Empty);
+            }
+            finally
+            {
+                GiBaking.Dispose(world);
+            }
+        }
+
+        [Test]
+        public void ABindingThatDisagreesWithTheSensorIsAnErrorAndFixBindingsMakesThemAgree()
+        {
+            var profile = Profile();
+            var authoring = Sensor("Guard", profile, 0);
+            authoring.Area = true;
+            authoring.AreaReach = 6f;
+            authoring.AreaExcludeSelf = true;
+            profile.Bindings.Add(new GiBindingEntry
+            {
+                Kind = GiBindingKind.Area,
+                Layer = profile.Layers[1],
+                Reach = 3f,
+                Total = GiFieldRef.Of(typeof(GiSensorArea), nameof(GiSensorArea.Total)),
+            });
+
+            var errors = new List<string>();
+            Assert.That(GiSensorResolve.Sensor(authoring, out _, errors), Is.False);
+            Assert.That(errors, Has.Some.Contains("reads layer '" + profile.Layers[1].name + "', not this sensor's layer '" + profile.Layers[0].name + "'"));
+            Assert.That(errors, Has.Some.Contains("Area Exclude Self is on here but off on the profile's binding"));
+            Assert.That(errors, Has.Some.Contains("Area Reach is not used: the profile's binding reads a fixed Reach of 3 m"));
+            Assert.That(errors.Count, Is.EqualTo(3));
+
+            Assert.That(GiSensorBindings.Fix(authoring), Is.True);
+            Assert.That(profile.Bindings.Count, Is.EqualTo(1), "Fix bindings mends the row that writes the sense instead of adding a second writer");
+            errors.Clear();
+            Assert.That(GiSensorResolve.Sensor(authoring, out _, errors), Is.True, string.Join("\n", errors));
+            Assert.That(profile.Check(), Is.Empty, "the mended row passes the profile check");
+            Assert.That(GiSensorBindings.Fix(authoring), Is.False, "a second Fix bindings has nothing to change");
+
+            Undo.PerformUndo();
+            Assert.That(profile.Bindings[0].Layer, Is.EqualTo(profile.Layers[1]), "Fix bindings is one Undo step");
+        }
+
+        [Test]
+        public void FixBindingsGivesEverySenseARowThatPassesTheProfileCheck()
+        {
+            var profile = Profile();
+            var authoring = Sensor("Scout", profile, 0);
+            authoring.Value = true;
+            authoring.Gradient = true;
+            authoring.Area = true;
+            authoring.Max = true;
+            authoring.Nearest = true;
+
+            Assert.That(GiSensorBindings.Fix(authoring), Is.True);
+            Assert.That(profile.Bindings.Count, Is.EqualTo(5));
+            Assert.That(profile.Check(), Is.Empty);
+            var errors = new List<string>();
+            Assert.That(GiSensorResolve.Sensor(authoring, out _, errors), Is.True, string.Join("\n", errors));
+            var nearest = profile.Bindings[GiSensorResolve.Writer(profile, GiSense.Nearest)];
+            Assert.That(System.Type.GetType(nearest.Coverage.Type), Is.EqualTo(typeof(GiSensorFound)), "the found tag is switched on by the Nearest row");
         }
     }
 }

@@ -18,6 +18,18 @@ namespace Gi.Entities.Editor
             var derivedSection = new VisualElement();
             var issues = new GiIssueBox();
 
+            var name = new TextField("Name")
+            {
+                value = layer.name,
+                isDelayed = true,
+                tooltip = "The layer's name in every Layer list. Name it for what it holds, like Pull or Crowding. Two layers of one profile cannot share a name.",
+            };
+            name.AddToClassList(TextField.alignedFieldUssClassName);
+            name.RegisterValueChangedCallback(change =>
+            {
+                if (!GiLayerStack.Rename(layer, change.newValue)) name.SetValueWithoutNotify(layer.name);
+            });
+            root.Add(name);
             root.Add(new PropertyField(serializedObject.FindProperty("Kind")));
             baseSection.Add(new PropertyField(serializedObject.FindProperty("Precision")));
             baseSection.Add(new PropertyField(serializedObject.FindProperty("PhaseBits")));

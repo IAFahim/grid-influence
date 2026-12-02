@@ -63,6 +63,7 @@ namespace Gi.Entities.Editor
 
                 var index = i;
                 var row = new Foldout { text = index + ": " + layer.name + " (" + layer.Kind + ")", value = false };
+                row.TrackSerializedObjectValue(new SerializedObject(layer), _ => row.text = index + ": " + layer.name + " (" + layer.Kind + ")");
                 var buttons = new VisualElement { style = { flexDirection = FlexDirection.Row } };
                 buttons.Add(new Button(() => GiLayerStack.Move(serializedObject, index, index - 1)) { text = "Up" });
                 buttons.Add(new Button(() => GiLayerStack.Move(serializedObject, index, index + 1)) { text = "Down" });

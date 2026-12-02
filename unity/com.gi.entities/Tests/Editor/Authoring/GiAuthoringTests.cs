@@ -259,5 +259,110 @@ namespace Gi.Entities.Editor.Tests
             var gray = new byte[] { 0, 128, 255, 64 };
             Assert.That(GiStampAsset.FromGray(gray, 2, 2), Is.EqualTo(new sbyte[] { -128, 0, 127, -64 }));
         }
+
+        [Test]
+        public void ALayerIsRenamedInItsInspectorButNeverToABlankOrATakenName()
+        {
+            var profile = NewProfile();
+            var so = new SerializedObject(profile);
+            var pull = GiLayerStack.Add(so, GiLayerKind.Persistent);
+            var crowding = GiLayerStack.Add(so, GiLayerKind.Transient);
+            Assert.That(pull.name, Is.EqualTo("Persistent 1"));
+
+            Undo.IncrementCurrentGroup();
+            Assert.That(GiLayerStack.Rename(pull, " Pull "), Is.True);
+            Assert.That(pull.name, Is.EqualTo("Pull"));
+            Assert.That(GiLayerStack.Rename(crowding, "Pull"), Is.False, "two layers of one profile cannot share a name");
+            Assert.That(GiLayerStack.Rename(crowding, "  "), Is.False);
+            Assert.That(crowding.name, Is.EqualTo("Transient 1"));
+            Assert.That(AssetDatabase.LoadAllAssetsAtPath(AssetDatabase.GetAssetPath(profile)).Any(asset => asset.name == "Pull"), Is.True, "the rename is saved");
+
+            var editor = UnityEditor.Editor.CreateEditor(pull);
+            try
+            {
+                Assert.That(editor.CreateInspectorGUI().Query<TextField>().ToList().Single(field => field.label == "Name").value, Is.EqualTo("Pull"));
+            }
+            finally
+            {
+                Object.DestroyImmediate(editor);
+            }
+
+            Undo.PerformUndo();
+            Assert.That(pull.name, Is.EqualTo("Persistent 1"));
+        }
+
+        [Test]
+        public void EveryAuthoringFieldADesignerSeesHasATooltip()
+        {
+            var missing = new List<string>();
+            foreach (var type in typeof(GiProfile).Assembly.GetTypes())
+            {
+                var shown = typeof(MonoBehaviour).IsAssignableFrom(type) || typeof(ScriptableObject).IsAssignableFrom(type) ||
+                            (type.IsValueType && !type.IsEnum && type.IsSerializable && type != typeof(GiFieldRef));
+                if (!shown || type.Namespace != "Gi.Entities.Authoring") continue;
+                foreach (var field in type.GetFields(System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Instance))
+                {
+                    if (field.IsDefined(typeof(HideInInspector), false) || field.IsDefined(typeof(System.NonSerializedAttribute), false)) continue;
+                    var tooltip = (TooltipAttribute)System.Attribute.GetCustomAttribute(field, typeof(TooltipAttribute));
+                    if (tooltip == null || string.IsNullOrWhiteSpace(tooltip.tooltip)) missing.Add(type.Name + "." + field.Name);
+                }
+            }
+
+            Assert.That(missing, Is.Empty);
+        }
+
+        [Test]
+        public void TheSensorInspectorNamesTheMissingBindingAndFixBindingsClearsIt()
+        {
+            var profile = NewProfile();
+            var layer = GiLayerStack.Add(new SerializedObject(profile), GiLayerKind.Persistent);
+            var sensor = new GameObject("Follower").AddComponent<GiSensorAuthoring>();
+            sensor.Profile = profile;
+            sensor.Layer = layer;
+            sensor.Gradient = true;
+            var editor = UnityEditor.Editor.CreateEditor(sensor);
+            try
+            {
+                var root = editor.CreateInspectorGUI();
+                Assert.That(root.Query<HelpBox>().ToList().Select(box => box.text), Has.Some.Contains("has no Gradient binding that writes GiSensorGradient.Gradient"));
+                Assert.That(root.Query<Button>().ToList().Count(button => button.text == "Fix bindings"), Is.EqualTo(1));
+                Assert.That(root.Query<PopupField<GiLayerAsset>>().First().choices, Has.Member(layer), "Layer is picked from the profile's layers");
+
+                Assert.That(GiSensorBindings.Fix(sensor), Is.True);
+                root = editor.CreateInspectorGUI();
+                Assert.That(root.Query<HelpBox>().ToList(), Is.Empty);
+                Assert.That(root.Query<Button>().ToList().Count(button => button.text == "Fix bindings"), Is.EqualTo(0));
+            }
+            finally
+            {
+                Object.DestroyImmediate(editor);
+                Object.DestroyImmediate(sensor.gameObject);
+            }
+        }
+
+        [Test]
+        public void TheEmitterInspectorOffersTheProfilesLayersAndStampsAndSaysWhatIsMissing()
+        {
+            var profile = NewProfile();
+            var layer = GiLayerStack.Add(new SerializedObject(profile), GiLayerKind.Persistent);
+            var stamp = NewStamp("Pull");
+            profile.Stamps.Add(stamp);
+            var emitter = new GameObject("Leader").AddComponent<GiEmitterAuthoring>();
+            emitter.Profile = profile;
+            emitter.Layer = layer;
+            var editor = UnityEditor.Editor.CreateEditor(emitter);
+            try
+            {
+                var root = editor.CreateInspectorGUI();
+                Assert.That(root.Query<PopupField<GiLayerAsset>>().First().choices, Has.Member(layer));
+                Assert.That(root.Query<PopupField<GiStampAsset>>().First().choices, Has.Member(stamp));
+                Assert.That(root.Query<HelpBox>().ToList().Select(box => box.text), Is.EquivalentTo(new[] { "No stamp is assigned." }));
+            }
+            finally
+            {
+                Object.DestroyImmediate(editor);
+                Object.DestroyImmediate(emitter.gameObject);
+            }
+        }
     }
 }
