@@ -14,6 +14,7 @@ namespace Gi.Entities
     public unsafe partial struct GiReconcileSystem : ISystem
     {
         private NativeQueue<GiPulse> _pulses;
+        private JobHandle* _drain;
         private int* _pendingPulses;
         private EntityQuery _all;
         private EntityQuery _added;
@@ -34,7 +35,9 @@ namespace Gi.Entities
             _pulses = new NativeQueue<GiPulse>(Allocator.Persistent);
             _pendingPulses = (int*)UnsafeUtility.Malloc(sizeof(int), 4, Allocator.Persistent);
             *_pendingPulses = 0;
-            state.EntityManager.AddComponentData(state.SystemHandle, new GiPulseSingleton { Queue = _pulses, Pending = _pendingPulses });
+            _drain = (JobHandle*)UnsafeUtility.Malloc(sizeof(JobHandle), UnsafeUtility.AlignOf<JobHandle>(), Allocator.Persistent);
+            *_drain = default;
+            state.EntityManager.AddComponentData(state.SystemHandle, new GiPulseSingleton { Queue = _pulses, Pending = _pendingPulses, Drain = _drain });
             new EntityQueryBuilder(Allocator.Temp).WithAllRW<GiPulseSingleton>().WithOptions(EntityQueryOptions.IncludeSystems).Build(ref state);
 
             const EntityQueryOptions every = EntityQueryOptions.IncludeDisabledEntities | EntityQueryOptions.IncludePrefab;
@@ -74,6 +77,12 @@ namespace Gi.Entities
             {
                 UnsafeUtility.Free(_pendingPulses, Allocator.Persistent);
                 _pendingPulses = null;
+            }
+
+            if (_drain != null)
+            {
+                UnsafeUtility.Free(_drain, Allocator.Persistent);
+                _drain = null;
             }
         }
 
@@ -143,6 +152,7 @@ namespace Gi.Entities
                 Pending = _pendingPulses,
                 Pulses = pulses,
             }.Schedule(state.Dependency);
+            *_drain = handle;
             handle = new GiCountJob { View = _view, Context = context, LastVersion = state.LastSystemVersion, Counts = counts }
                 .ScheduleParallel(_all, handle);
             handle = new GiPrefixJob

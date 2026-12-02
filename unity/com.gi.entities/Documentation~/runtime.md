@@ -56,7 +56,9 @@ writer.Enqueue(new GiPulse { Layer = layer, Stamp = stamp, X = x, Y = y, Gain = 
 
 A job that enqueues must be scheduled on the writing system's `state.Dependency` and that system's
 query must name `GiPulseSingleton` as above: the reconcile system then waits for the job before it
-drains the queue.
+drains the queue. Call `CreateWriter` on the main thread each frame you write: it
+waits for the previous frame's drain job, so the queue is never written while that job runs.
+Hand the writer, not the singleton, to a job.
 
 ## Reading through bindings
 
