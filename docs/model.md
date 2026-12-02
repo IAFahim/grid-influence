@@ -461,7 +461,12 @@ before reading command payloads, writing
   `from + sign(Δ)·⌊(|Δ|·k + ⌊ticks/2⌋) / ticks⌋`, so a fade changes the field at exactly the
   `|Δ| ≤ 32` ticks where that integer gain steps — `⌈((j+1)·ticks − ⌊ticks/2⌋) / |Δ|⌉` for step
   `j + 1` — and costs nothing in between; `ticks ≤ 0` or an unchanged gain is an immediate
-  `SetGain`. `World.Expire(world, id, ticks)` removes the source in the `ticks`-th `Process` from
+  `SetGain`. `World.Fade(world, id, from, gain, ticks, elapsed)` installs the ramp from `from` as
+  if it had started `elapsed` ticks ago: it writes the gain that ramp has at `elapsed` now (both
+  ends clamped to ±16 like every gain) and anchors the start at `Tick − elapsed`, so a fade read
+  back with `TryGetSchedule` resumes in another world exactly (`elapsed = fadeTicks −
+  fadeTicksLeft`); `elapsed ≥ ticks` or `from = gain` lands on the target at once. It journals like
+  any write. `World.Expire(world, id, ticks)` removes the source in the `ticks`-th `Process` from
   now (`ticks ≤ 0` cancels a pending expiry); a source both fading and expiring on one tick is
   removed. `SetGain` cancels a fade, `Remove` cancels both, `Move`/`Turn`/`Scale` keep them, and
   a fresh `Place` on a recycled slot starts unscheduled. Schedules live in per-slot source

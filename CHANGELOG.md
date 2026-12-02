@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+### Added
+
+* **`World.Fade(world, source, from, gain, ticks, elapsed)`** installs a fade that has already
+  run `elapsed` of its `ticks`. The source takes the gain the uninterrupted fade has at that
+  point, and later steps land on the same ticks. The write journals for `Record`/`Rewind` and
+  keeps the `MaxGain` clamp. A finished, empty or flat fade sets the target and clears the fade.
+  Restore code no longer has to replay the staircase with `SetGain` (#139).
+
 ### Fixed
 
 * **Change detection under Unity Burst.** Burst compiles vector `~` (`OnesComplement`) on

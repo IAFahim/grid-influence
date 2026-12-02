@@ -46,6 +46,15 @@ public static unsafe partial class World
     }
 
     [MethodImpl(Jit.Hot)]
+    public static WriteStatus Fade(byte world, SourceId source, sbyte from, sbyte gain, int ticks, int elapsed)
+    {
+        if (!TrySource(world, source, out var w, out var s, out var i)) return WriteStatus.StaleSource;
+
+        WriteFade(w, s, i, from, gain, ticks, elapsed);
+        return WriteStatus.Applied;
+    }
+
+    [MethodImpl(Jit.Hot)]
     public static WriteStatus Expire(byte world, SourceId source, int ticks)
     {
         if (!TrySource(world, source, out var w, out var s, out var i)) return WriteStatus.StaleSource;
@@ -115,6 +124,38 @@ public static unsafe partial class World
             s->FadeStart.Pointer[i] = w->Tick;
             s->FadeTicks.Pointer[i] = ticks;
             s->Timed.Pointer[i] |= Fading;
+        }
+
+        Schedule(w, s, i);
+    }
+
+    [MethodImpl(Jit.Hot)]
+    private static void WriteFade(WorldCtx* w, SourceColumns* s, int i, sbyte from, sbyte gain, int ticks, int elapsed)
+    {
+        var start = (sbyte)Math.Clamp((int)from, -MaxGain, MaxGain);
+        var target = (sbyte)Math.Clamp((int)gain, -MaxGain, MaxGain);
+        var current = (sbyte)s->Gain[i];
+        var now = target;
+        JournalSchedule(w, s, i);
+        if (ticks <= 0 || start == target || elapsed >= ticks)
+        {
+            s->Timed.Pointer[i] &= unchecked((byte)~Fading);
+        }
+        else
+        {
+            s->FadeFrom.Pointer[i] = start;
+            s->FadeTo.Pointer[i] = target;
+            s->FadeStart.Pointer[i] = w->Tick - Math.Max(elapsed, 0);
+            s->FadeTicks.Pointer[i] = ticks;
+            s->Timed.Pointer[i] |= Fading;
+            now = FadeGain(s, i, w->Tick);
+        }
+
+        if (now != current)
+        {
+            BeforeWrite(w, s, i);
+            s->Gain[i] = (byte)now;
+            MarkChanged(w, s, i);
         }
 
         Schedule(w, s, i);

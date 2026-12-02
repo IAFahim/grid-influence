@@ -308,6 +308,9 @@ World.TrySenseMax(world, grazing, sheepX, sheepY, 30f, out _, out float gx, out 
 `World.Fade(world, id, gain, ticks)` ramps a source's gain to a target over the next `ticks`
 `Process` calls; `World.Expire(world, id, ticks)` removes it on the last. A tick is one
 `Process` call — Gi has no clock — and `World.Tick(world)` counts them.
+To carry a fade into another world (a save, a replay), read it back with
+`World.TryGetSchedule` and install it there with `World.Fade(world, id, from, gain, ticks, elapsed)`;
+the copy steps on the same ticks as the original.
 
 ```csharp
 // scent trail: drop a crumb each step, let it fade and vanish on its own
