@@ -1,3 +1,9 @@
+## Unreleased
+
+- `GiMirrorTests.TheHeatmapPaintsEveryCellWithThePaletteOfItsValue` reads the heatmap back on
+  the GPU. Every pixel matches the palette within 2/255, including negative, partial and
+  saturated cells, in the project's linear colour space.
+
 ## 0.2.0
 
 - **Breaking:** `GiRestoreDriver`, `GiRestoreGate` and `GiRestoreStepSystem` are removed.

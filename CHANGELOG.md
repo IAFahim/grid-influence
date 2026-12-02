@@ -1,5 +1,7 @@
 # Changelog
 
+## Unreleased
+
 ## 2.0.0-alpha.4 (2026-12-02)
 
 ### Added
