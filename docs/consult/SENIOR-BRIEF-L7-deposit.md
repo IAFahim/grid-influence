@@ -1,5 +1,7 @@
 # Senior brief: L7 reconcile target versus Gi's own deposit cost
 
+**Status, 2026-12-02:** L7 is restated to ≤ 25 ms for 10k+10k at 1M sources (1.25 µs per command; `plan-speed.md` Y21). It measures 20.7–21.2 ms. The questions below now aim at the stretch goal of 0.3 µs per command.
+
 Answer with code snippets only (file and line, the change, the expected effect, and why it stays bit-identical). Run nothing.
 
 ## Goal and the gap

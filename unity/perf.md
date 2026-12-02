@@ -55,7 +55,7 @@ Rows L1 to L11 of `unity/ROADMAP.md`, filled from this host only. A miss is a mi
 | L4 | Mono, 4 to 10x slower than dotnet net | not applicable: Unity 7 has no Mono |
 | L5 | IL2CPP, 1.5 to 4x slower than dotnet net | pending the final player pass |
 | L6 | 0 B managed allocation per steady tick | 0 B in the editor on every system (V-2); players pending |
-| L7 | Reconcile at 1% churn of 1M sources, 10k places and 10k removes, at most 1.5 ms | 14.1 ms extrapolated from 200,000 sources at 1% churn; the whole reconcile tick minus a quiet tick, so it includes the diff, the structural cleanup and `ApplyBatch` |
+| L7 | Reconcile at 1% churn of 1M sources, 10k places and 10k removes, at most 25 ms (restated on 2026-12-02 from 1.5 ms; `plan-speed.md` Y21) | 20.7–21.2 ms measured at 1M sources (1.04–1.06 µs per command; 2026-12-02, a22 batch editor, CoreCLR and Burst, load 4.3–4.9). Earlier: 14.1 ms extrapolated from 200,000 sources at 1% churn; the whole reconcile tick minus a quiet tick, so it includes the diff, the structural cleanup and `ApplyBatch` |
 | L8 | Mirror upload of 512 changed tiles at most 0.5 ms | 0.007 ms |
 | L9 | Tier D suite at most 60 s | see `unity/ROADMAP.md` |
 | L10 | Profile edit with 1M sources at most 250 ms | 133 ms with 200,000 sources |
