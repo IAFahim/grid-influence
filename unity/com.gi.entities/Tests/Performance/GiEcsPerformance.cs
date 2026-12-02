@@ -196,11 +196,16 @@ namespace Gi.Entities.Performance
         public void MirrorUploadOfFiveHundredAndTwelveChangedTiles()
         {
             Assume.That(GiMirror.Supported, "needs compute shaders");
-            using var setup = GiScenarioWorld.Create(GiScenarioProfile.Standard());
+            var standard = GiScenarioProfile.Standard();
+            var profile = new GiScenarioProfile(new[] { new GiScenarioGrid(10, 0, 0, 1024) }, new[] { standard.Layers[0] }, new[] { standard.Stamps[0] });
+            using var setup = GiScenarioWorld.Create(profile);
             var layer = setup.Layers[0];
-            using var mirror = new GiMirror(setup.World, 1, layer, 7);
+            using var mirror = new GiMirror(setup.World, setup.Grids[0], layer, 10);
+            Assert.That(mirror.TileCount, Is.EqualTo(1024));
             var ids = new System.Collections.Generic.List<Gi.World.SourceId>();
-            for (var i = 0; i < 4096; i++) ids.Add(Gi.World.Place(setup.World, layer, 1f + i % 64, 1f + i / 64, setup.Stamps[0], 3));
+            for (var ty = 0; ty < 32; ty++)
+            for (var tx = 0; tx < 32; tx++)
+                ids.Add(Gi.World.Place(setup.World, layer, 16f + 32 * tx, 16f + 32 * ty, setup.Stamps[0], 3));
             Gi.World.Process(setup.World);
             mirror.Update(1 << 20);
 
@@ -210,8 +215,9 @@ namespace Gi.Entities.Performance
                 for (var i = 0; i < ids.Count; i++) Gi.World.SetGain(setup.World, ids[i], (sbyte)(2 + (s + i) % 7));
                 Gi.World.Process(setup.World);
                 var sw = Stopwatch.StartNew();
-                mirror.Update(512);
+                var uploaded = mirror.Update(512);
                 samples[s] = sw.Elapsed.TotalMilliseconds;
+                Assert.That(uploaded, Is.EqualTo(512), "sample " + s);
             }
 
             var median = Median(samples);

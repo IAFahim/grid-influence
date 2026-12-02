@@ -167,11 +167,13 @@ namespace Gi.Entities.Presentation
             var side = _tilesPerSide;
             var x = (tile % side) * GiMirrorPlanner.TileCells;
             var y = (tile / side) * GiMirrorPlanner.TileCells;
-            GiWorld.QueryRegion(World, Grid, Layer, x, y, GiMirrorPlanner.TileCells, GiMirrorPlanner.TileCells, (short*)_staging.GetUnsafePtr());
+            var cells = (short*)_staging.GetUnsafePtr();
+            GiWorld.QueryRegion(World, Grid, Layer, x, y, GiMirrorPlanner.TileCells, GiMirrorPlanner.TileCells, cells);
 
             var empty = true;
-            for (var i = 0; i < _staging.Length; i++)
-                if (_staging[i] != 0)
+            var words = (long*)cells;
+            for (var i = 0; i < _staging.Length / 2; i++)
+                if (words[i] != 0)
                 {
                     empty = false;
                     break;
