@@ -298,7 +298,7 @@ namespace Gi.Entities.Editor.Tests
             foreach (var type in typeof(GiProfile).Assembly.GetTypes())
             {
                 var shown = typeof(MonoBehaviour).IsAssignableFrom(type) || typeof(ScriptableObject).IsAssignableFrom(type) ||
-                            (type.IsValueType && !type.IsEnum && (type.Attributes & System.Reflection.TypeAttributes.Serializable) != 0 && type != typeof(GiFieldRef));
+                            (type.IsValueType && !type.IsEnum && type.IsDefined(typeof(System.SerializableAttribute), false) && type != typeof(GiFieldRef));
                 if (!shown || type.Namespace != "Gi.Entities.Authoring") continue;
                 foreach (var field in type.GetFields(System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Instance))
                 {
