@@ -198,15 +198,17 @@ namespace Gi.Entities.Editor.Tests
             splat.Layer = profile.Layers[0];
             splat.Stamp = profile.Stamps[0];
 
-            LogAssert.Expect(LogType.Error, new Regex($"Gi emitter 'On Transient': {Regex.Escape(GiSourceCheck.EmitterResidency)}"));
-            LogAssert.Expect(LogType.Error, new Regex("Gi emitter 'Too Strong': Influence stamp gain must be between -16 and 16"));
-            LogAssert.Expect(LogType.Error, new Regex("Gi emitter 'No Stamp': No stamp is assigned"));
-            LogAssert.Expect(LogType.Error, new Regex("Gi emitter 'No Profile': No profile is assigned"));
-            LogAssert.Expect(LogType.Error, new Regex($"Gi splat 'Wrong Splat': {Regex.Escape(GiSourceCheck.SplatResidency)}"));
-
-            var world = GiBaking.Bake(onTransient.gameObject, strong.gameObject, noStamp.gameObject, noProfile.gameObject, splat.gameObject);
+            EcsWorld world = null;
+            var errors = GiBaking.ErrorsLoggedWhile(() =>
+                world = GiBaking.Bake(onTransient.gameObject, strong.gameObject, noStamp.gameObject, noProfile.gameObject, splat.gameObject));
             try
             {
+                Assert.That(errors, Has.Count.EqualTo(5), "one error per broken object, in any order: the baker's visiting order is not fixed");
+                Assert.That(errors, Has.Exactly(1).Match($"Gi emitter 'On Transient': {Regex.Escape(GiSourceCheck.EmitterResidency)}"));
+                Assert.That(errors, Has.Exactly(1).Match("Gi emitter 'Too Strong': Influence stamp gain must be between -16 and 16"));
+                Assert.That(errors, Has.Exactly(1).Match("Gi emitter 'No Stamp': No stamp is assigned"));
+                Assert.That(errors, Has.Exactly(1).Match("Gi emitter 'No Profile': No profile is assigned"));
+                Assert.That(errors, Has.Exactly(1).Match($"Gi splat 'Wrong Splat': {Regex.Escape(GiSourceCheck.SplatResidency)}"));
                 Assert.That(All<GiEmitter>(world), Is.Empty);
                 Assert.That(All<GiSplat>(world), Is.Empty);
             }

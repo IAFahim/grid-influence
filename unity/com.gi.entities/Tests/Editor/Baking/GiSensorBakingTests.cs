@@ -161,17 +161,17 @@ namespace Gi.Entities.Editor.Tests
             onTransient.Gradient = true;
             onTransient.GradientExcludeSelf = true;
 
-            LogAssert.Expect(LogType.Error, new Regex("Gi sensor 'No Profile': No profile is assigned"));
-            LogAssert.Expect(LogType.Error, new Regex("Gi sensor 'No Layer': No layer is assigned"));
-            LogAssert.Expect(LogType.Error, new Regex("Gi sensor 'Foreign Layer': The layer is not in the profile's stack"));
-            LogAssert.Expect(LogType.Error, new Regex("Gi sensor 'No Reach': The area sensor needs a positive reach"));
-            LogAssert.Expect(LogType.Error,
-                new Regex($"Gi sensor 'On Transient': {Regex.Escape(GiBindingTable.Describe(GiBindingStatus.ExcludeOnTransient))}"));
-
-            var world = GiBaking.Bake(noProfile.gameObject, noLayer.gameObject, foreign.gameObject, noReach.gameObject,
-                onTransient.gameObject);
+            EcsWorld world = null;
+            var errors = GiBaking.ErrorsLoggedWhile(() =>
+                world = GiBaking.Bake(noProfile.gameObject, noLayer.gameObject, foreign.gameObject, noReach.gameObject, onTransient.gameObject));
             try
             {
+                Assert.That(errors, Has.Count.EqualTo(5), "one error per broken sensor, in any order: the baker's visiting order is not fixed");
+                Assert.That(errors, Has.Exactly(1).Match("Gi sensor 'No Profile': No profile is assigned"));
+                Assert.That(errors, Has.Exactly(1).Match("Gi sensor 'No Layer': No layer is assigned"));
+                Assert.That(errors, Has.Exactly(1).Match("Gi sensor 'Foreign Layer': The layer is not in the profile's stack"));
+                Assert.That(errors, Has.Exactly(1).Match("Gi sensor 'No Reach': The area sensor needs a positive reach"));
+                Assert.That(errors, Has.Exactly(1).Match($"Gi sensor 'On Transient': {Regex.Escape(GiBindingTable.Describe(GiBindingStatus.ExcludeOnTransient))}"));
                 Assert.That(All<GiSensorValue>(world), Is.Empty);
                 Assert.That(All<GiSensorGradient>(world), Is.Empty);
                 Assert.That(All<GiSensorArea>(world), Is.Empty);
