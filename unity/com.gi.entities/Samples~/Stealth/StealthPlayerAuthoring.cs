@@ -40,7 +40,7 @@ namespace Gi.Entities.Samples.Stealth
                 }
 
                 var entity = GetEntity(TransformUsageFlags.Dynamic);
-                var commands = new GiBakerCommands(this, entity);
+                var commands = new PlayerBakerCommands(this, entity);
                 GiSplatBuilder.Apply(ref commands, new GiSplatSettings
                 {
                     Layer = new GiLayerKey((byte)layer),
@@ -55,6 +55,33 @@ namespace Gi.Entities.Samples.Stealth
                     RunGain = (sbyte)authoring.RunGain,
                     RunEveryTicks = authoring.RunEveryTicks == 0 ? (ushort)1 : authoring.RunEveryTicks,
                 });
+            }
+        }
+
+        private readonly struct PlayerBakerCommands : IGiEntityCommands
+        {
+            private readonly IBaker _baker;
+            private readonly Entity _entity;
+
+            public PlayerBakerCommands(IBaker baker, Entity entity)
+            {
+                _baker = baker;
+                _entity = entity;
+            }
+
+            public void AddComponent<T>() where T : unmanaged, IComponentData
+            {
+                _baker.AddComponent<T>(_entity);
+            }
+
+            public void AddComponent<T>(in T component) where T : unmanaged, IComponentData
+            {
+                _baker.AddComponent(_entity, component);
+            }
+
+            public void SetComponentEnabled<T>(bool enabled) where T : unmanaged, IEnableableComponent
+            {
+                _baker.SetComponentEnabled<T>(_entity, enabled);
             }
         }
     }
