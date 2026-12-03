@@ -20,7 +20,7 @@ namespace Gi.Entities.Samples.Stealth
                     SweepPhase = authoring.transform.position.x * 0.37f + authoring.transform.position.z,
                 });
                 AddComponent<StealthAlert>(entity);
-                SetComponentEnabled<StealthAlert>(false);
+                SetComponentEnabled<StealthAlert>(entity, false);
             }
         }
     }
