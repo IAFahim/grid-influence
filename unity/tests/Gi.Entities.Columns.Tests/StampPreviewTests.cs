@@ -4,7 +4,6 @@ using Gi.Validation;
 using Xunit;
 using GiGrid = Gi.Grid;
 using GiLayer = Gi.Layer;
-using GiStamp = Gi.Stamp;
 using GiWorld = Gi.World;
 
 namespace Gi.Entities.Columns.Tests;

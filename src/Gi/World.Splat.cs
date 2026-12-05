@@ -19,7 +19,7 @@ public static unsafe partial class World
         sbyte gain)
     {
         var w = GetContext(root, world);
-        if (w == null || !CanSplat(root, w, layer, stamp)) return 0;
+        if (w == null || !CanSplat(w, layer, stamp)) return 0;
         var count = Math.Min(xs.Length, ys.Length);
         if (w->Recipes[layer].PhaseBits == 0)
             fixed (float* px = xs)
@@ -169,7 +169,7 @@ public static unsafe partial class World
         }
     }
     [MethodImpl(Jit.Hot)]
-    private static bool CanSplat(GiRoot* root, WorldCtx* w, byte layer, byte stamp)
+    private static bool CanSplat(WorldCtx* w, byte layer, byte stamp)
     {
         return layer < w->LayerCount && IsTransient(w, layer) && StampCatalog.Valid(w, stamp);
     }

@@ -43,7 +43,7 @@ public static unsafe partial class World
         return complete;
     }
     [MethodImpl(Jit.Hot)]
-    private static bool Own(GiRoot* root, WorldCtx* w, GridCtx* g, SourceId id, in SplatOwn own, byte layer, out Placed source)
+    private static bool Own(WorldCtx* w, GridCtx* g, SourceId id, in SplatOwn own, byte layer, out Placed source)
     {
         if (!own.Active) return Applied(w, g, id, layer, out source);
         source = default;
@@ -110,8 +110,8 @@ public static unsafe partial class World
         var cx = (int)(CellQ8(x, g->OriginX, g->ScaleQ8) >> 8);
         var cy = (int)(CellQ8(y, g->OriginY, g->ScaleQ8) >> 8);
         value = Query(root, world, (byte)gi, layer, cx, cy);
-        if (!Own(root, w, g, exclude, own, layer, out var source)) return complete;
-        var shape = ShapeOf(root, w, g, source);
+        if (!Own(w, g, exclude, own, layer, out var source)) return complete;
+        var shape = ShapeOf(w, g, source);
         if (shape.P.Reaches(cx, cy)) value = ExcludedValue(w, g, layer, source.Layer, &shape, cx, cy, value);
         return complete;
     }
@@ -534,8 +534,8 @@ public static unsafe partial class World
         var g = w->Grids + gi;
         var cx = (int)(CellQ8(x, g->OriginX, g->ScaleQ8) >> 8);
         var cy = (int)(CellQ8(y, g->OriginY, g->ScaleQ8) >> 8);
-        var excluding = Own(root, w, g, exclude, own, layer, out var source);
-        var shape = excluding ? ShapeOf(root, w, g, source) : default;
+        var excluding = Own(w, g, exclude, own, layer, out var source);
+        var shape = excluding ? ShapeOf(w, g, source) : default;
         var perUnit = g->ScaleQ8 / 512f;
         gx = (Others(w, g, layer, excluding, source.Layer, &shape, cx + 1, cy) -
               Others(w, g, layer, excluding, source.Layer, &shape, cx - 1, cy)) * perUnit;
@@ -656,9 +656,9 @@ public static unsafe partial class World
                     derived ? null : cells.Summary->RowSums + (rowLo - tileY), tx << TileBake.TileBits, rows, lo, hi);
             }
         }
-        if (Own(root, w, g, exclude, own, layer, out var source))
+        if (Own(w, g, exclude, own, layer, out var source))
         {
-            var shape = ShapeOf(root, w, g, source);
+            var shape = ShapeOf(w, g, source);
             sum += derived
                 ? ExcludedMix(w, g, layer, source.Layer, disk, &shape)
                 : ExcludedArea(g, layer, disk, &shape);
@@ -695,7 +695,7 @@ public static unsafe partial class World
     }
 
     [MethodImpl(Jit.Hot)]
-    private static Shape ShapeOf(GiRoot* root, WorldCtx* w, GridCtx* g, in Placed source)
+    private static Shape ShapeOf(WorldCtx* w, GridCtx* g, in Placed source)
     {
         var shape = new Shape { Gain = source.Gain };
         var precision = LayerPrecision(w, source.Layer);

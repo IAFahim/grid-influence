@@ -10,7 +10,7 @@ public static unsafe partial class World
     private const int PrefetchRows = 12;
 
     [MethodImpl(Jit.Inline)]
-    private static void PrefetchRecordTarget(GiRoot* root, WorldCtx* w, int slot)
+    private static void PrefetchRecordTarget(WorldCtx* w, int slot)
     {
         if (!Sse.IsSupported) return;
 

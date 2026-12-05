@@ -7,7 +7,6 @@ public sealed class ColumnSenseTests : IDisposable
     private readonly byte _box;
     private readonly byte _cone;
     private readonly byte _derived;
-    private readonly byte _dome;
     private readonly byte _layer;
     private readonly World.SourceId _second;
     private readonly World.SourceId _third;
@@ -18,11 +17,11 @@ public sealed class ColumnSenseTests : IDisposable
         Grid.New(_world, 7, 0f, 0f, 128f);
         _box = Stamp.Box(_world, 8, 8, 100);
         _cone = Stamp.Cone(_world, 5, -80, 270);
-        _dome = Stamp.Dome(_world, 6, 90);
+        var dome = Stamp.Dome(_world, 6, 90);
         _layer = Layer.New(_world);
         _derived = Layer.Sum(_world, _layer, 1, _layer, 2);
         var first = World.Place(_world, _layer, 40f, 40f, _box, 3);
-        _second = World.Place(_world, _layer, 44f, 44f, _dome, 2);
+        _second = World.Place(_world, _layer, 44f, 44f, dome, 2);
         _third = World.Place(_world, _layer, 60f, 40f, _cone, -2);
         World.Turn(_world, _third, 1.1f);
         World.Scale(_world, _third, 1.5f);

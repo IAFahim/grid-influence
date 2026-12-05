@@ -30,10 +30,10 @@ internal static class Live
     internal static byte Herd;
     private static byte _calm;
 
-    private static byte FoodCrumb;
-    private static byte WolfAura;
-    private static byte FearBrush;
-    private static byte HerdPing;
+    private static byte _foodCrumb;
+    private static byte _wolfAura;
+    private static byte _fearBrush;
+    private static byte _herdPing;
 
     private static Random _rng = new(42);
     private static LiveSheep[] _sheep = [];
@@ -72,10 +72,10 @@ internal static class Live
                 port = p;
 
         WorldId = World.New();
-        FoodCrumb = Stamp.Box(WorldId, 3, 3, 40);
-        WolfAura = Stamp.Cone(WorldId, 20, 110, 100);
-        FearBrush = Gaussian(WorldId, 15, 140);
-        HerdPing = Stamp.Tent(WorldId, 9, 9, 60);
+        _foodCrumb = Stamp.Box(WorldId, 3, 3, 40);
+        _wolfAura = Stamp.Cone(WorldId, 20, 110, 100);
+        _fearBrush = Gaussian(WorldId, 15, 140);
+        _herdPing = Stamp.Tent(WorldId, 9, 9, 60);
         _gridOne = Grid.New(WorldId, 8, 0f, 0f, WorldUnits);
         _gridHalf = Grid.New(WorldId, 7, 0f, 0f, WorldUnits);
         Food = Layer.New(WorldId);
@@ -227,7 +227,7 @@ internal static class Live
             var y = Math.Clamp(op.Y, 2f, WorldUnits - 2f);
             if (op.Op == 0)
             {
-                if (_fearSource == default) _fearSource = World.Place(WorldId, Threat, x, y, FearBrush, 11);
+                if (_fearSource == default) _fearSource = World.Place(WorldId, Threat, x, y, _fearBrush, 11);
                 else World.Move(WorldId, _fearSource, x, y);
             }
             else if (op.Op == 1)
@@ -246,7 +246,7 @@ internal static class Live
                 var dy = sy - _lastPaintY;
                 if (dx * dx + dy * dy >= 4f)
                 {
-                    var painted = World.Place(WorldId, Food, sx, sy, FoodCrumb, 4);
+                    var painted = World.Place(WorldId, Food, sx, sy, _foodCrumb, 4);
                     World.Fade(WorldId, painted, 0, PaintFadeTicks);
                     World.Expire(WorldId, painted, PaintFadeTicks);
                     _lastPaintX = sx;
@@ -510,7 +510,7 @@ internal static class Live
             for (var i = 0; i < 12; i++)
                 World.Place(WorldId, Food,
                     SnapFood(cx + (float)(_rng.NextDouble() * 18 - 9)),
-                    SnapFood(cy + (float)(_rng.NextDouble() * 18 - 9)), FoodCrumb, 5);
+                    SnapFood(cy + (float)(_rng.NextDouble() * 18 - 9)), _foodCrumb, 5);
         }
     }
 
@@ -531,7 +531,7 @@ internal static class Live
                 X = x,
                 Y = y,
                 Phase = (float)_rng.NextDouble() * 10f,
-                Source = World.Place(WorldId, Herd, x, y, HerdPing, 5)
+                Source = World.Place(WorldId, Herd, x, y, _herdPing, 5)
             };
         }
 
@@ -544,7 +544,7 @@ internal static class Live
             {
                 X = x,
                 Y = y,
-                Source = World.Place(WorldId, Threat, x, y, WolfAura, 7)
+                Source = World.Place(WorldId, Threat, x, y, _wolfAura, 7)
             };
         }
     }

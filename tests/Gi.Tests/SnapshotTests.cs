@@ -532,7 +532,7 @@ public unsafe class SnapshotTests
     [Fact]
     public void RestoreRejectsMalformedBuffers()
     {
-        var buffer = SmallWorldSnapshot(out var a, out var stamp);
+        var buffer = SmallWorldSnapshot(out var a, out _);
         var target = World.New();
         try
         {
@@ -645,7 +645,7 @@ public unsafe class SnapshotTests
     [Fact]
     public void RestoreRejectsNonEmptyWorlds()
     {
-        var buffer = SmallWorldSnapshot(out var a, out var stamp);
+        var buffer = SmallWorldSnapshot(out var a, out _);
         try
         {
             var gridded = World.New();
@@ -853,7 +853,7 @@ public unsafe class SnapshotTests
     [Fact]
     public void RestoringAnySingleByteCorruptionNeverThrows()
     {
-        var buffer = SmallWorldSnapshot(out var a, out var stamp);
+        var buffer = SmallWorldSnapshot(out var a, out _);
         try
         {
             for (var i = 0; i < buffer.Length; i++)
@@ -906,7 +906,7 @@ public unsafe class SnapshotTests
     [Fact]
     public void RestoringAllocatesNoManagedBytes()
     {
-        var buffer = SmallWorldSnapshot(out var a, out var stamp);
+        var buffer = SmallWorldSnapshot(out var a, out _);
         var world = World.New();
         try
         {

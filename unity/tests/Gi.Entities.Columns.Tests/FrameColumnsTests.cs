@@ -220,7 +220,7 @@ public sealed class FrameColumnsTests
         var worlds = GiLiveWorlds.Count();
         for (var i = 0; i < 1000; i++)
         {
-            Assert.Equal(GiBuildStatus.Built, Build(spec, out var world, out var tables));
+            Assert.Equal(GiBuildStatus.Built, Build(spec, out var world, out _));
             GiWorldBuilder.Release(world);
         }
 

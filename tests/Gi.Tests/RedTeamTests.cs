@@ -110,15 +110,13 @@ public class RedTeamTests
     {
         var world = World.New();
         var small = Stamp.Box(world, 2, 2, 10);
-        byte big = 0;
-        var smallFreed = false;
         try
         {
             var grid = Grid.New(world, 6, 0f, 0f, 64f);
             var layer = Layer.New(world, Layer.Residency.Transient, Layer.Precision.Cell);
             Assert.Equal(1, World.Splat(world, layer, new[] { 20f }, new[] { 20f }, small, 1));
-            smallFreed = Stamp.Free(world, small);
-            big = Stamp.Box(world, 20, 20, 50);
+            Assert.False(Stamp.Free(world, small));
+            Assert.NotEqual(small, Stamp.Box(world, 20, 20, 50));
             World.Process(world);
 
             Assert.Equal(40, World.Query(world, grid, layer, 0, 0, 64, 64));
@@ -127,7 +125,6 @@ public class RedTeamTests
         finally
         {
             World.Free(world);
-            if (!smallFreed) Stamp.Free(world, small);
         }
     }
 

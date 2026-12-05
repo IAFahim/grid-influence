@@ -29,23 +29,6 @@ public static unsafe partial class World
 
         return true;
     }
-    [MethodImpl(Jit.Hot)]
-    private static bool FootprintFits(GiRoot* root, WorldCtx* w, byte stamp, long scale)
-    {
-        var v = StampCatalog.Get(w, stamp);
-        for (var gi = 0; gi < w->GridCount; gi++)
-        {
-            var scaleQ8 = w->Grids[gi].ScaleQ8;
-            if (scaleQ8 == 0) continue;
-
-            var sampling = (scaleQ8 * scale) >> 8;
-            if (!ValidationRules.IsFootprint((v->Width * sampling + 255) >> 8) ||
-                !ValidationRules.IsFootprint((v->Height * sampling + 255) >> 8))
-                return false;
-        }
-
-        return true;
-    }
 
     [MethodImpl(Jit.Hot)]
     private static SourceResultStatus PlaceSlot(GiRoot* root,
@@ -54,8 +37,8 @@ public static unsafe partial class World
         id = default;
         if (layer >= w->LayerCount || IsDerived(w, layer) || IsTransient(w, layer))
             return SourceResultStatus.InvalidLayer;
-        if (!StampCatalog.Valid(w, stamp) || !FootprintFits(root, w, stamp, UnitScale) ||
-            (scale != UnitScale && !FootprintFits(root, w, stamp, scale)))
+        if (!StampCatalog.Valid(w, stamp) || !FootprintFits(w, stamp, UnitScale) ||
+            (scale != UnitScale && !FootprintFits(w, stamp, scale)))
             return SourceResultStatus.InvalidStamp;
         if (!float.IsFinite(x) || !float.IsFinite(y)) return SourceResultStatus.InvalidSource;
 
@@ -161,7 +144,7 @@ public static unsafe partial class World
     [MethodImpl(Jit.Inline)]
     private static void WriteScale(GiRoot* root, WorldCtx* w, SourceColumns* s, int i, ushort next)
     {
-        if (next == s->Scale[i] || !FootprintFits(root, w, s->Stamp[i], next)) return;
+        if (next == s->Scale[i] || !FootprintFits(w, s->Stamp[i], next)) return;
 
         BeforeWrite(root, w, s, i);
         s->Scale[i] = next;

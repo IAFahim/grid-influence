@@ -1,4 +1,6 @@
 using System;
+using GiGrid = Gi.Grid;
+using GiStamp = Gi.Stamp;
 using GiWorld = Gi.World;
 
 namespace Gi.Entities
@@ -73,7 +75,7 @@ namespace Gi.Entities
             var half = halves[spec.Stamp];
             if (half < 0f)
             {
-                if (!Gi.Stamp.TryGetSpec(world, spec.Stamp, out var stamp)) return true;
+                if (!GiStamp.TryGetSpec(world, spec.Stamp, out var stamp)) return true;
 
                 var width = stamp.Width + 2.0;
                 var height = stamp.Height + 2.0;
@@ -88,10 +90,10 @@ namespace Gi.Entities
         private static float LargestCell(byte world)
         {
             Span<byte> grids = stackalloc byte[256];
-            var count = Gi.Grid.CopyIds(world, grids);
+            var count = GiGrid.CopyIds(world, grids);
             var largest = 0f;
             for (var i = 0; i < count; i++)
-                if (Gi.Grid.TryGetSpec(world, grids[i], out var power, out _, out _, out var size))
+                if (GiGrid.TryGetSpec(world, grids[i], out var power, out _, out _, out var size))
                     largest = Math.Max(largest, size / (1 << power));
             return largest;
         }
