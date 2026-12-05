@@ -364,4 +364,109 @@ public sealed class ExplainTests
             GiWorld.Free(world);
         }
     }
+
+    private static readonly int[] SourceLayers = { 0, 1, 2, 5, 6 };
+
+    private static int Everything(byte world, byte layer, float x, float y, GiWorld.SourceId[] ids, out long sum,
+        Span<(GiWorld.SourceId Source, int Value)> found)
+    {
+        sum = 0;
+        if (!GiWorld.TrySense(world, layer, x, y, out var total)) return -1;
+
+        var count = 0;
+        foreach (var id in ids)
+        {
+            if (!GiWorld.TryGetSourceSpec(world, id, out _)) continue;
+
+            GiWorld.TrySense(world, layer, x, y, id, out var excluded);
+            var value = total - excluded;
+            if (value == 0) continue;
+
+            found[count++] = (id, value);
+            sum += value;
+        }
+
+        return count;
+    }
+
+    [Fact]
+    public void SkippingFarSourcesGivesTheSameAnswerAsMeasuringEverySource()
+    {
+        var probes = 0;
+        var contributed = 0;
+        for (ulong seed = 1; seed <= 60; seed++)
+        {
+            using var setup = GiScenarioWorld.Create(GiScenarioProfile.Standard());
+            var rng = new GiRandom(seed);
+            var ids = new GiWorld.SourceId[20 + rng.Next(20)];
+            for (var i = 0; i < ids.Length; i++)
+            {
+                ids[i] = GiWorld.Place(setup.World, setup.Layers[SourceLayers[rng.Next(SourceLayers.Length)]],
+                    4 + rng.Next(56) + rng.Next(8) * 0.125f, 4 + rng.Next(56) + rng.Next(8) * 0.125f,
+                    setup.Stamps[rng.Next(setup.Stamps.Length)], (sbyte)(1 + rng.Next(9)));
+                GiWorld.Turn(setup.World, ids[i], rng.Next(64) * 0.1f);
+                GiWorld.Scale(setup.World, ids[i], 0.5f + rng.Next(23) * 0.25f);
+            }
+
+            GiWorld.Remove(setup.World, ids[rng.Next(ids.Length)]);
+            GiWorld.Process(setup.World);
+            GiWorld.Process(setup.World);
+            var output = new GiContribution[ids.Length];
+            var found = new (GiWorld.SourceId Source, int Value)[ids.Length];
+            for (var probe = 0; probe < 40; probe++)
+            {
+                var layer = setup.Layers[rng.Next(setup.Layers.Length)];
+                var x = rng.Next(64 * 8) * 0.125f;
+                var y = rng.Next(64 * 8) * 0.125f;
+                if (probe % 2 == 0 && GiWorld.TryGetSourceSpec(setup.World, ids[rng.Next(ids.Length)], out var near))
+                {
+                    x = Math.Clamp(near.X + rng.Next(129) * 0.125f - 8f, 0f, 63.875f);
+                    y = Math.Clamp(near.Y + rng.Next(129) * 0.125f - 8f, 0f, 63.875f);
+                    layer = near.Layer;
+                }
+
+                var result = GiExplain.Cell(setup.World, layer, x, y, ids, output);
+                var count = Everything(setup.World, layer, x, y, ids, out var sum, found);
+                Assert.Equal(count >= 0, result.Ok);
+                if (count < 0) continue;
+
+                probes++;
+                Assert.Equal(count, result.Contributors);
+                Assert.Equal(count, result.Count);
+                Assert.Equal(sum, result.Sum);
+                for (var i = 0; i < count; i++)
+                    Assert.Contains(found[i], Array.ConvertAll(output[..result.Count], c => (c.Source, c.Value)));
+                if (count > 0) contributed++;
+            }
+        }
+
+        Assert.True(probes > 2000, "probes " + probes);
+        Assert.True(contributed > 350, "probes with contributors " + contributed + " of " + probes);
+    }
+
+    [Fact]
+    public void AWideStampOnAFineGridIsFoundFromItsFarEdge()
+    {
+        var world = GiWorld.New();
+        try
+        {
+            GiGrid.New(world, 7, 0f, 0f, 16f);
+            var layer = GiLayer.New(world, GiLayer.Residency.Persistent, GiLayer.Precision.Cell);
+            var stamp = GiStamp.Box(world, 9, 9, 20);
+            var id = GiWorld.Place(world, layer, 8f, 8f, stamp, 3);
+            GiWorld.Process(world);
+
+            var output = new GiContribution[1];
+            var result = GiExplain.Cell(world, layer, 12.2f, 8f, new[] { id }, output);
+            Assert.True(result.Ok);
+            Assert.NotEqual(0, result.Total);
+            Assert.Equal(1, result.Contributors);
+            Assert.Equal(result.Total, result.Sum);
+            Assert.Equal(id, output[0].Source);
+        }
+        finally
+        {
+            GiWorld.Free(world);
+        }
+    }
 }

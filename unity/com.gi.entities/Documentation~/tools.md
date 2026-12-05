@@ -19,7 +19,9 @@ integers (box, raster, disk, cone, dome) the contributions add up to the value e
 stamps round their summed kernel once per cell, so their leave-one-out shares can differ from the
 value by up to one per contributing source; the window shows the difference as `unattributed`. A
 cell whose value sits at the 32,767 limit shows `saturated`, and then the shares understate what the
-sources add.
+sources add. Only sources that can reach the cell are measured: a source farther away than its
+stamp's turned corner (padded by one sample and scaled) plus four of the largest grid's cells costs
+one comparison, so a click stays cheap in a scene with many sources.
 
 A derived layer (`Sum`, `Min`, `Max`, `Mask`) shows its recipe evaluated at the cell, one line per
 step with the input values, the weighted sum before the shift where there is one, and the result

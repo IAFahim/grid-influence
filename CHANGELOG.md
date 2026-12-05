@@ -25,6 +25,13 @@
   `Reclaim`), which frees leftover worlds and with them their stamps. The runtime panel's
   "Stamps used" row reads the selected world.
 
+### Changed
+
+* **Explain Cell measures only sources that can reach the cell (#182).** `GiExplain.Cell` skips a
+  source whose padded, scaled stamp cannot reach the point before the leave-one-out read, so a
+  far source costs one comparison. The answer is the same as measuring every source, as a test
+  checks over 2,400 probes with turned and scaled sources on two grids.
+
 ## 2.0.0-alpha.4 (2026-12-02)
 
 ### Added

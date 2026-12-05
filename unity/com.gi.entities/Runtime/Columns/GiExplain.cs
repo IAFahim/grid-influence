@@ -29,6 +29,7 @@ namespace Gi.Entities
     public static class GiExplain
     {
         public const int Clamp = short.MaxValue;
+        private const float Margin = 4f;
 
         public static GiExplanation Cell(byte world, byte layer, float x, float y, ReadOnlySpan<GiWorld.SourceId> sources,
             Span<GiContribution> output)
@@ -37,10 +38,14 @@ namespace Gi.Entities
             if (!result.Ok) return result;
 
             result.Saturated = Math.Abs((int)total) >= Clamp;
+            var cell = LargestCell(world);
+            Span<float> halves = stackalloc float[256];
+            halves.Fill(-1f);
             for (var i = 0; i < sources.Length; i++)
             {
                 var id = sources[i];
                 if (!GiWorld.TryGetSourceSpec(world, id, out var spec)) continue;
+                if (!Reaches(world, spec, x, y, cell, halves)) continue;
 
                 GiWorld.TrySense(world, layer, x, y, id, out var excluded);
                 var value = total - excluded;
@@ -61,6 +66,34 @@ namespace Gi.Entities
             }
 
             return result;
+        }
+
+        private static bool Reaches(byte world, in GiWorld.SourceSpec spec, float x, float y, float cell, Span<float> halves)
+        {
+            var half = halves[spec.Stamp];
+            if (half < 0f)
+            {
+                if (!Gi.Stamp.TryGetSpec(world, spec.Stamp, out var stamp)) return true;
+
+                var width = stamp.Width + 2.0;
+                var height = stamp.Height + 2.0;
+                half = 0.5f * (float)Math.Sqrt(width * width + height * height);
+                halves[spec.Stamp] = half;
+            }
+
+            var reach = half * spec.Scale + Margin * cell;
+            return Math.Abs(x - spec.X) <= reach && Math.Abs(y - spec.Y) <= reach;
+        }
+
+        private static float LargestCell(byte world)
+        {
+            Span<byte> grids = stackalloc byte[256];
+            var count = Gi.Grid.CopyIds(world, grids);
+            var largest = 0f;
+            for (var i = 0; i < count; i++)
+                if (Gi.Grid.TryGetSpec(world, grids[i], out var power, out _, out _, out var size))
+                    largest = Math.Max(largest, size / (1 << power));
+            return largest;
         }
 
         public static bool Precedes(in GiContribution left, in GiContribution right)
