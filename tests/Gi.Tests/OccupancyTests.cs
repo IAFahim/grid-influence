@@ -144,7 +144,7 @@ public sealed unsafe class OccupancyTests
     public void EngineDropsTilesOnlyWhenThePublishedPageIsEmpty()
     {
         var world = World.New();
-        var stamp = Stamp.Box(4, 4, 8);
+        var stamp = Stamp.Box(world, 4, 4, 8);
         try
         {
             Grid.New(world, 6, 0f, 0f, 64f);
@@ -168,7 +168,6 @@ public sealed unsafe class OccupancyTests
         finally
         {
             World.Free(world);
-            Stamp.Free(stamp);
         }
     }
 

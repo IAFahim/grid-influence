@@ -26,7 +26,7 @@ public sealed class EnginePrimitiveTests
             var random = new Random(164);
             for (var i = 0; i < 40; i++)
             {
-                var stamp = Stamp.Box((ushort)random.Next(2, 12), (ushort)random.Next(2, 12), (sbyte)random.Next(-128, 128));
+                var stamp = Stamp.Box(w, (ushort)random.Next(2, 12), (ushort)random.Next(2, 12), (sbyte)random.Next(-128, 128));
                 World.Place(w, i % 2 == 0 ? first : second, random.Next(0, 64), random.Next(0, 64), stamp, (sbyte)random.Next(-16, 17));
             }
 

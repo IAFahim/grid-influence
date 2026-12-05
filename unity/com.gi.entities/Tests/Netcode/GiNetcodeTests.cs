@@ -54,7 +54,7 @@ namespace Gi.Entities.Netcode.Tests
         public void SetUp()
         {
             GiRuntime.CompleteAll();
-            GiOrphans.Reclaim(GiRuntime.Stamps);
+            GiLiveWorlds.Reclaim();
         }
 
         private static BlobAssetReference<GiProfileBlob> Profile(Unity.Entities.World world, GiProfileSpec spec)

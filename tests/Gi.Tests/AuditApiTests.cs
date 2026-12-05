@@ -17,7 +17,7 @@ public sealed unsafe class AuditApiTests
     public void BatchPlaceMustHonourTheFootprintCapForItsScale()
     {
         var world = World.New();
-        var box = Stamp.Box(100, 100, 20);
+        var box = Stamp.Box(world, 100, 100, 20);
         try
         {
             Grid.New(world, 8, 0f, 0f, 256f);
@@ -37,7 +37,6 @@ public sealed unsafe class AuditApiTests
         finally
         {
             World.Free(world);
-            Stamp.Free(box);
         }
     }
 
@@ -46,7 +45,7 @@ public sealed unsafe class AuditApiTests
     public void SyncTransformsMustRejectAMaskThatOverlapsTheSecondHalfOfTheIdColumn()
     {
         var world = World.New();
-        var box = Stamp.Box(4, 4, 20);
+        var box = Stamp.Box(world, 4, 4, 20);
         try
         {
             Grid.New(world, 8, 0f, 0f, 256f);
@@ -79,7 +78,6 @@ public sealed unsafe class AuditApiTests
         finally
         {
             World.Free(world);
-            Stamp.Free(box);
         }
     }
 
@@ -88,7 +86,7 @@ public sealed unsafe class AuditApiTests
     public void AGridAddedAfterSourcesExistMustReceiveThem()
     {
         var world = World.New();
-        var box = Stamp.Box(8, 8, 20);
+        var box = Stamp.Box(world, 8, 8, 20);
         try
         {
             Grid.New(world, 8, 0f, 0f, 256f);
@@ -105,7 +103,6 @@ public sealed unsafe class AuditApiTests
         finally
         {
             World.Free(world);
-            Stamp.Free(box);
         }
     }
 
@@ -114,7 +111,7 @@ public sealed unsafe class AuditApiTests
     public void FieldViewPagePointerGoesStaleOnSplatBecauseDirectEmissionGrowsThePageSlab()
     {
         var world = World.New();
-        var box = Stamp.Box(4, 4, 20);
+        var box = Stamp.Box(world, 4, 4, 20);
         try
         {
             Grid.New(world, 9, 0f, 0f, 512f);
@@ -144,7 +141,6 @@ public sealed unsafe class AuditApiTests
         finally
         {
             World.Free(world);
-            Stamp.Free(box);
         }
     }
 
@@ -152,19 +148,20 @@ public sealed unsafe class AuditApiTests
     [Trait("Audit", "Hazard")]
     public void StampIdsAreReusedSoAStaleStampHandleSilentlyMeansADifferentStamp()
     {
-        var first = Stamp.Box(4, 4, 10);
-        Assert.True(Stamp.Free(first));
-        var second = Stamp.Disk(6, 50);
+        var world = World.New();
         try
         {
+            var first = Stamp.Box(world, 4, 4, 10);
+            Assert.True(Stamp.Free(world, first));
+            var second = Stamp.Disk(world, 6, 50);
             Assert.Equal(first, second);
-            Stamp.TryGetSpec(first, out var spec);
+            Stamp.TryGetSpec(world, first, out var spec);
             _output.WriteLine($"AUDIT-STAMPID id {first} was a Box, is now {spec.StampShape} after reuse");
             Assert.Equal(Stamp.Shape.Disk, spec.StampShape);
         }
         finally
         {
-            Stamp.Free(second);
+            World.Free(world);
         }
     }
 
@@ -173,7 +170,7 @@ public sealed unsafe class AuditApiTests
     public void SplatReturnsTheFiniteRowCountNotTheDepositedCountAndZeroForEveryRejection()
     {
         var world = World.New();
-        var box = Stamp.Box(4, 4, 10);
+        var box = Stamp.Box(world, 4, 4, 10);
         try
         {
             Grid.New(world, 7, 0f, 0f, 128f);
@@ -182,7 +179,7 @@ public sealed unsafe class AuditApiTests
             var inside = new[] { 10f, 20f, 30f };
             var outside = new[] { 5000f, -5000f, 1e20f };
             var nan = new[] { float.NaN, 1f };
-            var neverAllocated = (byte)StampCatalog.Count;
+            var neverAllocated = (byte)World.GetContext(world)->StampCount;
             Assert.Equal(3, World.Splat(world, transient, inside, inside, box, 2));
             Assert.Equal(3, World.Splat(world, transient, outside, outside, box, 2));
             Assert.Equal(3, World.Splat(world, transient, inside, inside, box, 0));
@@ -195,32 +192,35 @@ public sealed unsafe class AuditApiTests
         finally
         {
             World.Free(world);
-            Stamp.Free(box);
         }
     }
 
     [Fact]
     [Trait("Audit", "Hazard")]
-    public void LeakedStampsServeAFixedStampSentinelSoTheSplatRejectionDerivesItsHandle()
+    public void StampsLeakedInOneWorldNeverMakeAnIdServableInAnother()
     {
         var world = World.New();
+        var other = World.New();
         var held = new List<byte>();
         try
         {
-            while (!StampCatalog.Valid(77)) held.Add(Stamp.Box(2, 2, 3));
+            while (!StampCatalog.Valid(World.GetContext(world), 77)) held.Add(Stamp.Box(world, 2, 2, 3));
             Grid.New(world, 7, 0f, 0f, 128f);
+            Grid.New(other, 7, 0f, 0f, 128f);
             var transient = Layer.New(world, Layer.Residency.Transient, Layer.Precision.Cell);
+            var otherTransient = Layer.New(other, Layer.Residency.Transient, Layer.Precision.Cell);
             var inside = new[] { 10f, 20f, 30f };
-            var neverAllocated = (byte)StampCatalog.Count;
+            var neverAllocated = (byte)World.GetContext(world)->StampCount;
             Assert.Equal(3, World.Splat(world, transient, inside, inside, 77, 2));
             Assert.Equal(0, World.Splat(world, transient, inside, inside, neverAllocated, 2));
+            Assert.Equal(0, World.Splat(other, otherTransient, inside, inside, 77, 2));
             _output.WriteLine(
-                $"AUDIT-PRESSURE {held.Count} live stamps made fixed id 77 servable (Splat returned 3); id {neverAllocated} at the catalog high-water mark stayed rejected");
+                $"AUDIT-PRESSURE {held.Count} live stamps made id 77 servable in their own world only; id {neverAllocated} at the catalog high-water mark stayed rejected");
         }
         finally
         {
             World.Free(world);
-            foreach (var stamp in held) Stamp.Free(stamp);
+            World.Free(other);
         }
     }
 
@@ -229,7 +229,7 @@ public sealed unsafe class AuditApiTests
     public void GainIsSilentlyClampedAndReportedAsApplied()
     {
         var world = World.New();
-        var box = Stamp.Box(4, 4, 10);
+        var box = Stamp.Box(world, 4, 4, 10);
         try
         {
             Grid.New(world, 7, 0f, 0f, 128f);
@@ -243,7 +243,6 @@ public sealed unsafe class AuditApiTests
         finally
         {
             World.Free(world);
-            Stamp.Free(box);
         }
     }
 
@@ -272,7 +271,7 @@ public sealed unsafe class AuditApiTests
     public void RewindMustRestoreSubAnchorPositionsOfTheSourceColumns()
     {
         var world = World.New();
-        var box = Stamp.Box(4, 4, 10);
+        var box = Stamp.Box(world, 4, 4, 10);
         try
         {
             Grid.New(world, 7, 0f, 0f, 128f);
@@ -291,7 +290,6 @@ public sealed unsafe class AuditApiTests
         finally
         {
             World.Free(world);
-            Stamp.Free(box);
         }
     }
 
@@ -300,8 +298,8 @@ public sealed unsafe class AuditApiTests
     public void StampFreeFlushesTheKernelCacheOfEveryWorldEvenForAnUnrelatedStamp()
     {
         var world = World.New();
-        var disk = Stamp.Disk(5, 40);
-        var unrelated = Stamp.Box(2, 2, 1);
+        var disk = Stamp.Disk(world, 5, 40);
+        var unrelated = Stamp.Box(world, 2, 2, 1);
         try
         {
             Grid.New(world, 8, 0f, 0f, 256f);
@@ -309,7 +307,7 @@ public sealed unsafe class AuditApiTests
             for (var i = 0; i < 10; i++) World.Place(world, layer, 20f + i * 10, 100f, disk, 2);
             World.Process(world);
             World.Memory(world, out _, out _, out _, out var kernelsBefore, out _);
-            Assert.True(Stamp.Free(unrelated));
+            Assert.True(Stamp.Free(world, unrelated));
             World.Memory(world, out _, out _, out _, out var kernelsAfter, out _);
             _output.WriteLine($"AUDIT-FLUSH kernel entries before Stamp.Free(unrelated)={kernelsBefore} after={kernelsAfter}");
             Assert.True(kernelsBefore > 0);
@@ -318,7 +316,6 @@ public sealed unsafe class AuditApiTests
         finally
         {
             World.Free(world);
-            Stamp.Free(disk);
         }
     }
 
@@ -326,20 +323,19 @@ public sealed unsafe class AuditApiTests
     public void StampFreeThenRebakeMustNotServeStaleKernels()
     {
         var world = World.New();
-        byte rebaked = 0;
         var reference = World.New();
-        byte referenceStamp = 0;
-        var keeper = Stamp.Box(2, 2, 30);
+        var keeper = Stamp.Box(world, 2, 2, 30);
+        var referenceKeeper = Stamp.Box(reference, 2, 2, 30);
         try
         {
             Grid.New(world, 8, 0f, 0f, 256f);
             var layer = Layer.New(world, Layer.Precision.Cell);
 
-            byte Bake(sbyte[] samples)
+            byte Bake(byte target, sbyte[] samples)
             {
                 fixed (sbyte* data = samples)
                 {
-                    return Stamp.New(data, 12, 12);
+                    return Stamp.New(target, data, 12, 12);
                 }
             }
 
@@ -353,7 +349,7 @@ public sealed unsafe class AuditApiTests
 
             first[7] = 90;
 
-            var stamp = Bake(first);
+            var stamp = Bake(world, first);
             var source = World.Place(world, layer, 32.5f, 32.5f, stamp, 1);
             World.Place(world, layer, 32.5f, 32.5f, keeper, 1);
             World.Process(world);
@@ -362,16 +358,16 @@ public sealed unsafe class AuditApiTests
             World.Memory(world, out _, out _, out _, out var cached, out _);
             Assert.True(cached > 0);
 
-            Assert.True(Stamp.Free(stamp));
-            rebaked = Bake(second);
+            Assert.True(Stamp.Free(world, stamp));
+            var rebaked = Bake(world, second);
             Assert.Equal(stamp, rebaked);
             World.Memory(world, out _, out _, out _, out var afterFree, out _);
             Assert.Equal(0, afterFree);
 
             Grid.New(reference, 8, 0f, 0f, 256f);
             var referenceLayer = Layer.New(reference, Layer.Precision.Cell);
-            referenceStamp = Bake(second);
-            World.Place(reference, referenceLayer, 32.5f, 32.5f, keeper, 1);
+            var referenceStamp = Bake(reference, second);
+            World.Place(reference, referenceLayer, 32.5f, 32.5f, referenceKeeper, 1);
             World.Process(reference);
             var replacement = World.Place(world, layer, 32.5f, 32.5f, rebaked, 1);
             var referenceSource = World.Place(reference, referenceLayer, 32.5f, 32.5f, referenceStamp, 1);
@@ -389,9 +385,6 @@ public sealed unsafe class AuditApiTests
         {
             World.Free(reference);
             World.Free(world);
-            if (referenceStamp != 0) Stamp.Free(referenceStamp);
-            if (rebaked != 0) Stamp.Free(rebaked);
-            Stamp.Free(keeper);
         }
     }
 
@@ -400,26 +393,19 @@ public sealed unsafe class AuditApiTests
     public void WorldHandleIsReusedSoAStaleByteHandleReadsTheNewWorld()
     {
         var first = World.New();
-        var box = Stamp.Box(4, 4, 10);
-        try
-        {
-            Grid.New(first, 7, 0f, 0f, 128f);
-            var layer = Layer.New(first, Layer.Precision.Cell);
-            World.Free(first);
-            var second = World.New();
-            Grid.New(second, 7, 0f, 0f, 128f);
-            var other = Layer.New(second, Layer.Precision.Cell);
-            World.Place(second, other, 50f, 50f, box, 3);
-            World.Process(second);
-            _output.WriteLine($"AUDIT-HANDLE first={first} second={second}; stale read through the old byte handle = {World.Query(first, 0, layer, 50, 50)}");
-            Assert.Equal(first, second);
-            Assert.NotEqual((short)0, World.Query(first, 0, layer, 50, 50));
-            World.Free(second);
-        }
-        finally
-        {
-            Stamp.Free(box);
-        }
+        Grid.New(first, 7, 0f, 0f, 128f);
+        var layer = Layer.New(first, Layer.Precision.Cell);
+        World.Free(first);
+        var second = World.New();
+        var box = Stamp.Box(second, 4, 4, 10);
+        Grid.New(second, 7, 0f, 0f, 128f);
+        var other = Layer.New(second, Layer.Precision.Cell);
+        World.Place(second, other, 50f, 50f, box, 3);
+        World.Process(second);
+        _output.WriteLine($"AUDIT-HANDLE first={first} second={second}; stale read through the old byte handle = {World.Query(first, 0, layer, 50, 50)}");
+        Assert.Equal(first, second);
+        Assert.NotEqual((short)0, World.Query(first, 0, layer, 50, 50));
+        World.Free(second);
     }
 
     private static void* NativeMemoryAlloc(int bytes)
@@ -442,7 +428,7 @@ public sealed unsafe class AuditApiTests
         byte raster;
         fixed (sbyte* data = samples)
         {
-            raster = Stamp.New(data, 16, 16);
+            raster = Stamp.New(world, data, 16, 16);
         }
 
         try
@@ -462,7 +448,6 @@ public sealed unsafe class AuditApiTests
         finally
         {
             World.Free(world);
-            Stamp.Free(raster);
         }
     }
 }

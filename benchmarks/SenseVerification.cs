@@ -19,7 +19,7 @@ internal static partial class Verification
         ];
         foreach (var s in specs) Grid.New(w, s.Power, s.X, s.Y, s.Size);
         var l = Layer.New(w);
-        var stamps = SenseStamps();
+        var stamps = SenseStamps(w);
         var rng = new Random(404);
         for (var i = 0; i < 700; i++)
             World.Place(w, l, (float)(rng.NextDouble() * 1040 - 8), (float)(rng.NextDouble() * 1040 - 8),
@@ -30,17 +30,17 @@ internal static partial class Verification
         return _layered;
     }
 
-    private static byte[] SenseStamps()
+    private static byte[] SenseStamps(byte world)
     {
         var samples = new sbyte[7 * 5];
         for (var i = 0; i < samples.Length; i++) samples[i] = (sbyte)(i * 23 % 61 - 20);
         return
         [
-            Stamp.Box(12, 12, 90),
-            Stamp.Box(5, 9, -60),
-            Stamp.Tent(14, 10, 80),
-            Stamp.Bell(18, 18, 100),
-            Stamp.New(samples, 7, 5)
+            Stamp.Box(world, 12, 12, 90),
+            Stamp.Box(world, 5, 9, -60),
+            Stamp.Tent(world, 14, 10, 80),
+            Stamp.Bell(world, 18, 18, 100),
+            Stamp.New(world, samples, 7, 5)
         ];
     }
 
@@ -196,15 +196,16 @@ internal static partial class Verification
         var coarse = World.New();
         Grid.New(coarse, 7, 0f, 0f, 512f);
         var lc = Layer.New(coarse);
-        var box = Stamp.Box(16, 16, 70);
+        var fineBox = Stamp.Box(fine, 16, 16, 70);
+        var coarseBox = Stamp.Box(coarse, 16, 16, 70);
         var rng = new Random(77);
         for (var i = 0; i < 60; i++)
         {
             var x = 200 + rng.Next(29) * 4;
             var y = 200 + rng.Next(29) * 4;
             var gain = (sbyte)(1 + rng.Next(16));
-            World.Place(fine, lf, x, y, box, gain);
-            World.Place(coarse, lc, x, y, box, gain);
+            World.Place(fine, lf, x, y, fineBox, gain);
+            World.Place(coarse, lc, x, y, coarseBox, gain);
         }
 
         World.Process(fine);
@@ -288,7 +289,7 @@ internal static partial class Verification
         Grid.New(w, 12, 64f, 48f, 160f);
         var l = Layer.New(w);
         var other = Layer.New(w);
-        var stamps = SenseStamps();
+        var stamps = SenseStamps(w);
         var rng = new Random(505);
         var ids = new List<World.SourceId>();
         for (var i = 0; i < 260; i++)
@@ -355,7 +356,7 @@ internal static partial class Verification
         var w = World.New();
         Grid.New(w, 8, 0f, 0f, 256f);
         var l = Layer.New(w);
-        var box = Stamp.Box(10, 10, 80);
+        var box = Stamp.Box(w, 10, 10, 80);
         var a = World.Place(w, l, 100f, 100f, box, 8);
         var b = World.Place(w, l, 104f, 100f, box, 5);
         World.Process(w);
@@ -468,7 +469,7 @@ internal static partial class Verification
             World.TrySenseGradient(w, l, x, y, out var gx, out _);
             return (long)gx;
         });
-        var me = World.Place(w, l, 512.3f, 511.6f, Stamp.Bell(24, 24, 90), 12);
+        var me = World.Place(w, l, 512.3f, 511.6f, Stamp.Bell(w, 24, 24, 90), 12);
         World.Process(w);
         var selfPoint = PerPoint((_, _) =>
         {

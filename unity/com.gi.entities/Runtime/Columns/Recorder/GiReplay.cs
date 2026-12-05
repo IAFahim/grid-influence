@@ -28,7 +28,6 @@ namespace Gi.Entities
 
     public sealed unsafe class GiReplay : IDisposable
     {
-        private readonly GiStampRegistry _registry;
         private readonly Dictionary<GiWorld.SourceId, GiWorld.SourceId> _map = new Dictionary<GiWorld.SourceId, GiWorld.SourceId>();
         private readonly GiTileHashes _hashes;
         private readonly byte _world;
@@ -42,11 +41,10 @@ namespace Gi.Entities
         private GiWorld.SourceResult[] _batchResults = Array.Empty<GiWorld.SourceResult>();
         private bool _disposed;
 
-        private GiReplay(byte world, in GiTables tables, GiStampRegistry registry)
+        private GiReplay(byte world, in GiTables tables)
         {
             _world = world;
             _tables = tables;
-            _registry = registry;
             var grids = new byte[tables.GridCount];
             for (var g = 0; g < grids.Length; g++) tables.TryGrid(g, out grids[g]);
             var layers = new byte[tables.LayerCount];
@@ -72,11 +70,10 @@ namespace Gi.Entities
         public static bool TryCreate(GiProfileSpec profile, out GiReplay replay, out GiBuildStatus status)
         {
             replay = null;
-            var registry = new GiStampRegistry();
-            status = GiWorldBuilder.TryBuild(profile.Grids, profile.Layers, profile.Stamps, profile.Cells, registry, out var world, out var tables);
+            status = GiWorldBuilder.TryBuild(profile.Grids, profile.Layers, profile.Stamps, profile.Cells, out var world, out var tables);
             if (status != GiBuildStatus.Built) return false;
 
-            replay = new GiReplay(world, tables, registry);
+            replay = new GiReplay(world, tables);
             return true;
         }
 
@@ -132,7 +129,7 @@ namespace Gi.Entities
             if (_disposed) return;
 
             _disposed = true;
-            GiWorldBuilder.Release(_world, _tables, _registry);
+            GiWorldBuilder.Release(_world);
         }
 
         private int ApplyCommands(GiTickRecord record)

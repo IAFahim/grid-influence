@@ -24,17 +24,17 @@ namespace Gi.Entities.Editor
                 Row("Gi code path", framework.Contains("NETStandard") ? "scalar (no hardware intrinsics in this build)" : "hardware intrinsics where the CPU has them"),
                 Row("Gi version", assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion ?? NotAvailable),
                 Row("CPU", Cpu()),
-                Row("Live Gi worlds", GiOrphans.LiveWorlds().ToString(CultureInfo.InvariantCulture)),
-                Row("Stamps used", DefinedStamps().ToString(CultureInfo.InvariantCulture) + " of 255"),
+                Row("Live Gi worlds", GiLiveWorlds.Count().ToString(CultureInfo.InvariantCulture)),
             };
             if (selected == null || !selected.Alive)
             {
-                foreach (var name in new[] { "Faults", "Desync", "Store bytes", "Live tiles", "Pages", "Kernel cache entries", "Live sources" }) rows.Add(Row(name, NotAvailable));
+                foreach (var name in new[] { "Faults", "Desync", "Stamps used", "Store bytes", "Live tiles", "Pages", "Kernel cache entries", "Live sources" }) rows.Add(Row(name, NotAvailable));
                 return rows;
             }
 
             rows.Add(Row("Faults", Faults(selected.Faults)));
             rows.Add(Row("Desync", selected.DesyncTick < 0 ? "none" : "first at tick " + selected.DesyncTick.ToString(CultureInfo.InvariantCulture)));
+            rows.Add(Row("Stamps used", DefinedStamps(selected.GiWorld).ToString(CultureInfo.InvariantCulture) + " of 255"));
             GiWorld.Memory(selected.GiWorld, out var bytes, out var tiles, out var pages, out var kernels, out var sources);
             rows.Add(Row("Store bytes", bytes.ToString(CultureInfo.InvariantCulture)));
             rows.Add(Row("Live tiles", tiles.ToString(CultureInfo.InvariantCulture)));
@@ -55,11 +55,11 @@ namespace Gi.Entities.Editor
             return string.Join(", ", names);
         }
 
-        public static int DefinedStamps()
+        public static int DefinedStamps(byte world)
         {
             var count = 0;
             for (var stamp = 1; stamp < 256; stamp++)
-                if (GiStamp.TryGetSpec((byte)stamp, out _))
+                if (GiStamp.TryGetSpec(world, (byte)stamp, out _))
                     count++;
             return count;
         }

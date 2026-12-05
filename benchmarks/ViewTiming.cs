@@ -9,7 +9,7 @@ internal static class ViewTiming
         var world = World.New();
         Grid.New(world, 10, 0f, 0f, 1024f);
         var layer = Layer.New(world, Layer.Precision.Cell);
-        var box = Stamp.Box(4, 4, 7);
+        var box = Stamp.Box(world, 4, 4, 7);
         var rng = new Random(7);
         for (var i = 0; i < 200_000; i++)
             World.Place(world, layer, (float)(rng.NextDouble() * 1000.0 + 12.0),
@@ -34,7 +34,6 @@ internal static class ViewTiming
         Console.WriteLine(
             $"view coherent cell read: {best:F2} ns/cell over 1,048,576 cells, checksum {(ok ? "matches Query" : "MISMATCH")}");
         World.Free(world);
-        Stamp.Free(box);
         return ok ? 0 : 1;
     }
 

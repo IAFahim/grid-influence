@@ -232,6 +232,7 @@ namespace Gi.Entities.Presentation
                     CullingOther = cullingOther,
                     Transforms = _transforms,
                     Sources = _sourceHandle,
+                    World = frame.World,
                     Tables = frame.Tables,
                     Plane = frame.Plane,
                     Lift = lift,
@@ -601,6 +602,7 @@ namespace Gi.Entities.Presentation
             public CameraCulling CullingOther;
             [ReadOnly] public ComponentTypeHandle<LocalTransform> Transforms;
             [ReadOnly] public ComponentTypeHandle<GiSource> Sources;
+            public byte World;
             public GiTables Tables;
             public GiPlane Plane;
             public float3 Lift;
@@ -619,7 +621,7 @@ namespace Gi.Entities.Presentation
 
                     var position = transforms[i].Position;
                     Plane.Project(position.x, position.y, position.z, out var x, out var y);
-                    var radius = math.max(0.25f, StampRadius(Tables, source.Stamp));
+                    var radius = math.max(0.25f, StampRadius(World, Tables, source.Stamp));
                     Plane.EmbedPoint(x, y, out var ox, out var oy, out var oz);
                     var origin = new float3(ox, oy, oz) + Lift;
                     if (!Visible(Culling, CullingOther, position, origin, radius)) continue;
@@ -630,9 +632,9 @@ namespace Gi.Entities.Presentation
                 }
             }
 
-            private static float StampRadius(GiTables tables, GiStampKey stamp)
+            private static float StampRadius(byte world, GiTables tables, GiStampKey stamp)
             {
-                if (!tables.TryStamp(stamp, out var handle) || !GiStamp.TryGetSpec(handle, out var spec)) return 0.5f;
+                if (!tables.TryStamp(stamp, out var handle) || !GiStamp.TryGetSpec(world, handle, out var spec)) return 0.5f;
                 return spec.StampShape == GiStamp.Shape.Disk || spec.StampShape == GiStamp.Shape.Cone ||
                        spec.StampShape == GiStamp.Shape.Dome
                     ? math.max(1f, spec.Width * 0.5f)

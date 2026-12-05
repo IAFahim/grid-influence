@@ -152,9 +152,9 @@ internal static unsafe class Inspection
         result.SummaryBytes = result.LiveTiles * TileSummary.Bytes;
         result.SetBytes = result.LiveTiles * sizeof(TilePlanes);
 
-        for (var i = 1; i < StampCatalog.Count; i++)
+        for (var i = 1; i < w->StampCount; i++)
         {
-            var v = StampCatalog.Get((byte)i);
+            var v = StampCatalog.Get(w, (byte)i);
             if (v->Live == 0) continue;
             result.Stamps++;
             if (v->Data == null) continue;

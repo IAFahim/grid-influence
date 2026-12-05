@@ -36,7 +36,7 @@ namespace Gi.Entities.Tests.Support
             for (var i = 0; i < layers.Length; i++) layers[i] = NewLayer(world, profile.Layers[i], layers);
 
             var stamps = new byte[profile.Stamps.Length];
-            for (var i = 0; i < stamps.Length; i++) stamps[i] = NewStamp(profile.Stamps[i]);
+            for (var i = 0; i < stamps.Length; i++) stamps[i] = NewStamp(world, profile.Stamps[i]);
             return new GiScenarioWorld(world, grids, layers, stamps);
         }
 
@@ -45,7 +45,6 @@ namespace Gi.Entities.Tests.Support
             if (_disposed) return;
             _disposed = true;
             GiWorld.Free(World);
-            foreach (var stamp in Stamps) GiStamp.Free(stamp);
         }
 
         private static byte NewLayer(byte world, GiScenarioLayer layer, byte[] created)
@@ -73,24 +72,24 @@ namespace Gi.Entities.Tests.Support
             }
         }
 
-        private static byte NewStamp(GiScenarioStamp stamp)
+        private static byte NewStamp(byte world, GiScenarioStamp stamp)
         {
             switch (stamp.Shape)
             {
                 case GiScenarioShape.Box:
-                    return GiStamp.Box((ushort)stamp.Width, (ushort)stamp.Height, (sbyte)stamp.Value);
+                    return GiStamp.Box(world, (ushort)stamp.Width, (ushort)stamp.Height, (sbyte)stamp.Value);
                 case GiScenarioShape.Tent:
-                    return GiStamp.Tent((ushort)stamp.Width, (ushort)stamp.Height, (sbyte)stamp.Value);
+                    return GiStamp.Tent(world, (ushort)stamp.Width, (ushort)stamp.Height, (sbyte)stamp.Value);
                 case GiScenarioShape.Bell:
-                    return GiStamp.Bell((ushort)stamp.Width, (ushort)stamp.Height, (sbyte)stamp.Value);
+                    return GiStamp.Bell(world, (ushort)stamp.Width, (ushort)stamp.Height, (sbyte)stamp.Value);
                 case GiScenarioShape.Disk:
-                    return GiStamp.Disk((ushort)stamp.Radius, (sbyte)stamp.Value, (ushort)stamp.Arc);
+                    return GiStamp.Disk(world, (ushort)stamp.Radius, (sbyte)stamp.Value, (ushort)stamp.Arc);
                 case GiScenarioShape.Cone:
-                    return GiStamp.Cone((ushort)stamp.Radius, (sbyte)stamp.Value, (ushort)stamp.Arc);
+                    return GiStamp.Cone(world, (ushort)stamp.Radius, (sbyte)stamp.Value, (ushort)stamp.Arc);
                 case GiScenarioShape.Dome:
-                    return GiStamp.Dome((ushort)stamp.Radius, (sbyte)stamp.Value, (ushort)stamp.Arc);
+                    return GiStamp.Dome(world, (ushort)stamp.Radius, (sbyte)stamp.Value, (ushort)stamp.Arc);
                 default:
-                    return GiStamp.New(stamp.Cells, (ushort)stamp.Width, (ushort)stamp.Height);
+                    return GiStamp.New(world, stamp.Cells, (ushort)stamp.Width, (ushort)stamp.Height);
             }
         }
     }

@@ -18,7 +18,7 @@ public unsafe class RasterApronTests
     public void ScaledRasterEmissionNeverReadsOutsideTheStampBuffers(byte poison)
     {
         var rng = new SplitMix64(0x5EED_A9805ul);
-        var stamps = new List<byte>();
+        var world = World.New();
         try
         {
             foreach (var (width, height) in Sizes)
@@ -27,21 +27,21 @@ public unsafe class RasterApronTests
                 for (var i = 0; i < data.Length; i++) data[i] = (sbyte)(rng.NextInt(0, 201) - 100);
                 data[0] = 100;
                 data[^1] = -100;
-                var stamp = Stamp.New(data, (ushort)width, (ushort)height);
-                stamps.Add(stamp);
-                Assert.Equal(Gi.StampKind.Raster, StampCatalog.Get(stamp)->Kind);
-                Assert.Equal(Sample(stamp, 0), Sample(stamp, poison));
+                var stamp = Stamp.New(world, data, (ushort)width, (ushort)height);
+                var v = StampCatalog.Get(World.GetContext(world), stamp);
+                Assert.Equal(Gi.StampKind.Raster, v->Kind);
+                Assert.Equal(Sample(v, 0), Sample(v, poison));
             }
         }
         finally
         {
-            foreach (var stamp in stamps) Stamp.Free(stamp);
+            World.Free(world);
         }
     }
 
-    private static long[] Sample(byte stamp, byte fill)
+    private static long[] Sample(StampVariant* stamp, byte fill)
     {
-        var original = *StampCatalog.Get(stamp);
+        var original = *stamp;
         var dataBytes = original.Pitch * (original.Height + 2);
         var mipBytes = MipBytes(original.Width, original.Height);
         var dataBlock = Padded(original.Data - original.Pitch - 1, dataBytes, fill);

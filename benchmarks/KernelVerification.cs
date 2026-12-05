@@ -14,9 +14,9 @@ internal static partial class Verification
         {
             var stamps = new[]
             {
-                Stamp.Box(width, width, value),
-                Stamp.Tent(width, width, value),
-                Stamp.Bell(width, width, value)
+                Stamp.Box(w, width, width, value),
+                Stamp.Tent(w, width, width, value),
+                Stamp.Bell(w, width, width, value)
             };
             foreach (var stamp in stamps)
             foreach (var gain in value == 1 ? new sbyte[] { 1 } : new sbyte[] { 16, -16 })
@@ -56,8 +56,8 @@ internal static partial class Verification
         foreach (var width in new ushort[] { 1, 2, 3, 8, 16, 33, 64 })
         foreach (var kind in new[] { 0, 1, 2 })
         {
-            var stamp = kind == 0 ? Stamp.Box(width, width, 100) :
-                kind == 1 ? Stamp.Tent(width, width, 100) : Stamp.Bell(width, width, 100);
+            var stamp = kind == 0 ? Stamp.Box(w, width, width, 100) :
+                kind == 1 ? Stamp.Tent(w, width, width, 100) : Stamp.Bell(w, width, width, 100);
             var halfCells = Math.Max(1.0, width / 2.0);
             var slope = kind == 0 ? 100.0 : kind == 1 ? 100.0 / halfCells : 200.0 / halfCells;
             var bound = (int)Math.Ceiling(slope / 16) + 1;
@@ -86,16 +86,16 @@ internal static partial class Verification
 
     private static bool KernelsHoldStrengthAtEveryScale()
     {
-        var strengthStamps = new List<(int Width, byte Stamp)>();
-        foreach (var width in new ushort[] { 1, 16, 64, 128, 255 })
-        {
-            strengthStamps.Add((width, Stamp.Tent(width, width, 90)));
-            strengthStamps.Add((width, Stamp.Bell(width, width, 90)));
-        }
-
         foreach (var (power, size) in new[] { (6, 1024f), (9, 512f), (11, 512f), (12, 256f), (13, 256f) })
         {
             var w = World.New();
+            var strengthStamps = new List<(int Width, byte Stamp)>();
+            foreach (var width in new ushort[] { 1, 16, 64, 128, 255 })
+            {
+                strengthStamps.Add((width, Stamp.Tent(w, width, width, 90)));
+                strengthStamps.Add((width, Stamp.Bell(w, width, width, 90)));
+            }
+
             var g = Grid.New(w, power, 0f, 0f, size);
             var l = Layer.New(w);
             var scale = (1 << power) / size;
@@ -163,7 +163,7 @@ internal static partial class Verification
             foreach (var bell in new[] { false, true })
             foreach (var width in new ushort[] { 1, 2, 3 })
             {
-                var stamp = bell ? Stamp.Bell(width, width, 100) : Stamp.Tent(width, width, 100);
+                var stamp = bell ? Stamp.Bell(w, width, width, 100) : Stamp.Tent(w, width, width, 100);
                 for (var phase = 0; phase < 256; phase += 17)
                 {
                     var cell = (1 << power) / 2 + (phase & 1);
@@ -192,7 +192,7 @@ internal static partial class Verification
                     }
                 }
 
-                if (!Stamp.Free(stamp)) return false;
+                if (!Stamp.Free(w, stamp)) return false;
             }
         }
 

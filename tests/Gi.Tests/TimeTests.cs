@@ -10,7 +10,7 @@ public sealed class TimeTests
         var w = World.New();
         var g = Grid.New(w, 6, 0f, 0f, 64f);
         var l = Layer.New(w);
-        var id = World.Place(w, l, 10.5f, 10.5f, Stamp.Box(1, 1, 1), 8);
+        var id = World.Place(w, l, 10.5f, 10.5f, Stamp.Box(w, 1, 1, 1), 8);
         World.Process(w);
         World.Fade(w, id, 0, 4);
         var reads = new int[5];
@@ -29,7 +29,7 @@ public sealed class TimeTests
         var w = World.New();
         var g = Grid.New(w, 6, 0f, 0f, 64f);
         var l = Layer.New(w);
-        var id = World.Place(w, l, 20.5f, 20.5f, Stamp.Box(3, 3, 10), 2);
+        var id = World.Place(w, l, 20.5f, 20.5f, Stamp.Box(w, 3, 3, 10), 2);
         World.Expire(w, id, 2);
         World.Process(w);
         Assert.Equal(20, World.Query(w, g, l, 20, 20));
@@ -47,7 +47,7 @@ public sealed class TimeTests
         var g = Grid.New(w, 7, 0f, 0f, 128f);
         var l = Layer.New(w);
         Assert.Equal(0, World.Tick(w));
-        var id = World.Place(w, l, 16f, 16f, Stamp.Box(4, 4, 30), 1);
+        var id = World.Place(w, l, 16f, 16f, Stamp.Box(w, 4, 4, 30), 1);
         World.Process(w);
         var placed = World.Tick(w);
         Assert.Equal(1, placed);
@@ -73,8 +73,8 @@ public sealed class TimeTests
         var w = World.New();
         Grid.New(w, 7, 0f, 0f, 128f);
         var food = Layer.New(w);
-        World.Place(w, food, 40.5f, 60.5f, Stamp.Box(1, 1, 50), 1);
-        World.Place(w, food, 70.5f, 60.5f, Stamp.Box(1, 1, 90), 1);
+        World.Place(w, food, 40.5f, 60.5f, Stamp.Box(w, 1, 1, 50), 1);
+        World.Place(w, food, 70.5f, 60.5f, Stamp.Box(w, 1, 1, 90), 1);
         World.Process(w);
         Assert.True(World.TrySenseNearest(w, food, 60.5f, 60.5f, 40f, 40, out var v, out var x, out var y));
         Assert.Equal(90, v);
@@ -93,7 +93,7 @@ public sealed class TimeTests
         var w = World.New();
         var g = Grid.New(w, 6, 0f, 0f, 64f);
         var l = Layer.New(w);
-        var id = World.Place(w, l, 5.5f, 5.5f, Stamp.Box(1, 1, 1), 10);
+        var id = World.Place(w, l, 5.5f, 5.5f, Stamp.Box(w, 1, 1, 1), 10);
         World.Fade(w, id, 0, 10);
         World.Process(w);
         Assert.Equal(9, World.Query(w, g, l, 5, 5));
@@ -115,7 +115,7 @@ public sealed class TimeTests
         var w = World.New();
         var g = Grid.New(w, 5, 0f, 0f, 32f);
         var l = Layer.New(w);
-        var id = World.Place(w, l, 10.5f, 10.5f, Stamp.Box(1, 1, 5), 0);
+        var id = World.Place(w, l, 10.5f, 10.5f, Stamp.Box(w, 1, 1, 5), 0);
         World.Fade(w, id, 100, 3);
         for (var i = 0; i < 3; i++) World.Process(w);
         Assert.Equal(80, World.Query(w, g, l, 10, 10));

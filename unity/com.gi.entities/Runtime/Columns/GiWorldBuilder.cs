@@ -2,6 +2,7 @@ using System;
 using Gi.Validation;
 using GiGrid = Gi.Grid;
 using GiLayer = Gi.Layer;
+using GiStamp = Gi.Stamp;
 using GiWorld = Gi.World;
 
 namespace Gi.Entities
@@ -18,7 +19,6 @@ namespace Gi.Entities
         InvalidLayer,
         InvalidStamp,
         WorldLimit,
-        StampLimit,
         Unexpected,
     }
 
@@ -49,8 +49,7 @@ namespace Gi.Entities
         }
 
         public static GiBuildStatus TryBuild(ReadOnlySpan<GiGridSpec> grids, ReadOnlySpan<GiLayerSpec> layers,
-            ReadOnlySpan<GiStampSpec> stamps, ReadOnlySpan<sbyte> cells, GiStampRegistry registry, out byte world,
-            out GiTables tables)
+            ReadOnlySpan<GiStampSpec> stamps, ReadOnlySpan<sbyte> cells, out byte world, out GiTables tables)
         {
             world = 0;
             tables = default;
@@ -59,8 +58,6 @@ namespace Gi.Entities
 
             byte created = 0;
             var haveWorld = false;
-            var acquired = new byte[stamps.Length];
-            var acquiredCount = 0;
             try
             {
                 created = GiWorld.New();
@@ -68,17 +65,7 @@ namespace Gi.Entities
                 var built = default(GiTables);
                 foreach (var grid in grids) built.AddGrid(GiGrid.New(created, grid.Power, grid.X, grid.Y, grid.Size));
                 for (var i = 0; i < layers.Length; i++) built.AddLayer(NewLayer(created, layers[i], built), layers[i].Kind == GiLayerKind.Transient);
-                foreach (var stamp in stamps)
-                {
-                    if (!registry.TryAcquire(stamp, cells, out var id))
-                    {
-                        Discard(created, acquired, acquiredCount, registry);
-                        return GiBuildStatus.StampLimit;
-                    }
-
-                    acquired[acquiredCount++] = id;
-                    built.AddStamp(id);
-                }
+                foreach (var stamp in stamps) built.AddStamp(Bake(created, stamp, cells));
 
                 world = created;
                 tables = built;
@@ -86,28 +73,40 @@ namespace Gi.Entities
             }
             catch (InvalidOperationException)
             {
-                if (haveWorld) Discard(created, acquired, acquiredCount, registry);
+                if (haveWorld) GiWorld.Free(created);
                 return haveWorld ? GiBuildStatus.Unexpected : GiBuildStatus.WorldLimit;
             }
             catch (ArgumentException)
             {
-                Discard(created, acquired, acquiredCount, registry);
+                GiWorld.Free(created);
                 return GiBuildStatus.Unexpected;
             }
         }
 
-        public static void Release(byte world, in GiTables tables, GiStampRegistry registry)
+        public static void Release(byte world)
         {
             GiWorld.Free(world);
-            for (var i = 0; i < tables.StampCount; i++)
-                if (tables.TryStamp(new GiStampKey((byte)i), out var stamp))
-                    registry.Release(stamp);
         }
 
-        private static void Discard(byte world, byte[] acquired, int acquiredCount, GiStampRegistry registry)
+        public static byte Bake(byte world, GiStampSpec spec, ReadOnlySpan<sbyte> cells)
         {
-            GiWorld.Free(world);
-            for (var i = 0; i < acquiredCount; i++) registry.Release(acquired[i]);
+            switch (spec.Shape)
+            {
+                case GiStampShape.Box:
+                    return GiStamp.Box(world, spec.Width, spec.Height, spec.Value);
+                case GiStampShape.Tent:
+                    return GiStamp.Tent(world, spec.Width, spec.Height, spec.Value);
+                case GiStampShape.Bell:
+                    return GiStamp.Bell(world, spec.Width, spec.Height, spec.Value);
+                case GiStampShape.Disk:
+                    return GiStamp.Disk(world, spec.Radius, spec.Value, spec.Arc);
+                case GiStampShape.Cone:
+                    return GiStamp.Cone(world, spec.Radius, spec.Value, spec.Arc);
+                case GiStampShape.Dome:
+                    return GiStamp.Dome(world, spec.Radius, spec.Value, spec.Arc);
+                default:
+                    return GiStamp.New(world, cells.Slice(spec.CellOffset, spec.CellCount), spec.Width, spec.Height);
+            }
         }
 
         private static bool LayerValid(GiLayerSpec layer, int index)

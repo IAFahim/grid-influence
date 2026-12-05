@@ -24,7 +24,7 @@ byte grid   = Grid.New(world, power: 8, x: 0f, y: 0f, size: 256f); // 256² cell
 byte food   = Layer.New(world);                                     // field channels
 byte threat = Layer.New(world);
 byte safety = Layer.Sum(world, food, 1, threat, -2);                // derived: food − 2·threat
-byte cone   = Stamp.Cone(16, 90, arc: 90);                          // Box/Tent/Bell/New/Disk/Cone/Dome
+byte cone   = Stamp.Cone(world, 16, 90, arc: 90);                   // this world's stamp: Box/Tent/Bell/New/Disk/Cone/Dome
 
 World.SourceId me = World.Place(world, threat, 128.5f, 64f, cone, gain: 8);    // persistent source
 World.Move(world, me, 130f, 64f);        // queued — nothing touches a tile yet
@@ -49,8 +49,8 @@ World.Remove(world, me);                 // exact negation — no rebuild, no re
 World.Record(world);                     // checkpoint — journal applied ops and schedules
 Explore();                               // mutate + Process freely
 World.Rewind(world);                     // inverse ops; field and schedules return exactly
-Stamp.Free(cone);                        // return an unused stamp's id to the catalog
-World.Free(world);                       // release the world's memory and its handle
+Stamp.Free(world, cone);                 // return an unused stamp's id to the world's catalog
+World.Free(world);                       // release the world's memory, stamps and handle
 ```
 
 One world can hold many grids and many layers — a 1024² grid for steering plus a 64² grid for
@@ -79,7 +79,7 @@ These dumps are actual `Query` output — each stamp placed at `(15.5, 15.5)` on
 `gain: 1`. All of them peak at `value·gain` (90 here): the kernels share the box's units, so you
 swap shapes without retuning.
 
-**`Stamp.Box(w, h, value)`** — flat plateau, sharp edges. Threat zones, walls, zones of control.
+**`Stamp.Box(world, w, h, value)`** — flat plateau, sharp edges. Threat zones, walls, zones of control.
 Deposits as 4 corner writes per clipped tile band; the cheapest stamp there is.
 
 ```
@@ -100,7 +100,7 @@ Deposits as 4 corner writes per clipped tile band; the cheapest stamp there is.
   .   .   .   .   .   .   .   .   .   .   .   .   .   .   .
 ```
 
-**`Stamp.Tent(w, h, value)`** — piecewise-linear pyramid. Aggro ranges, noise radius, anything
+**`Stamp.Tent(world, w, h, value)`** — piecewise-linear pyramid. Aggro ranges, noise radius, anything
 that should ramp linearly to an edge.
 
 ```
@@ -121,7 +121,7 @@ that should ramp linearly to an edge.
   .   .   .   .   .   .   .   .   .   .   .   .   .   .   .
 ```
 
-**`Stamp.Bell(w, h, value)`** — paraboloid dome. Auras, influence centers, soft gradients —
+**`Stamp.Bell(world, w, h, value)`** — paraboloid dome. Auras, influence centers, soft gradients —
 the smoothness you used to have to bake by hand.
 
 ```
@@ -142,7 +142,7 @@ the smoothness you used to have to bake by hand.
   .   .   .   .   .   .   .   .   .   .   .   .   .   .   .
 ```
 
-**`Stamp.New(sbyte* samples, w, h)`** — your own w×h shape: rings, walls, sprites, arbitrary
+**`Stamp.New(world, sbyte* samples, w, h)`** — your own w×h shape: rings, walls, sprites, arbitrary
 masks. Bilinear sub-cell placement plus a baked mip chain, so it stays anti-aliased on coarse
 grids. This disc was baked at stamp creation:
 
@@ -164,7 +164,7 @@ grids. This disc was baked at stamp creation:
   .   .   .   .   .   .   .   .   .   .   .   .   .   .   .
 ```
 
-**`Stamp.Disk(radius, value, arc)`** — a round plateau with a one-cell anti-aliased rim.
+**`Stamp.Disk(world, radius, value, arc)`** — a round plateau with a one-cell anti-aliased rim.
 Areas of effect, auras, zones that should not look square.
 
 ```
@@ -185,7 +185,7 @@ Areas of effect, auras, zones that should not look square.
   .   .   .   .   .   .   .   .   .   .   .   .   .   .   .
 ```
 
-**`Stamp.Cone(radius, value, arc)`** — linear radial falloff: noise, light, smell, sight range.
+**`Stamp.Cone(world, radius, value, arc)`** — linear radial falloff: noise, light, smell, sight range.
 
 ```
   .   .   .   .   .   .   .   .   .   .   .   .   .   .   .
@@ -205,7 +205,7 @@ Areas of effect, auras, zones that should not look square.
   .   .   .   .   .   .   .   .   .   .   .   .   .   .   .
 ```
 
-**`Stamp.Dome(radius, value, arc)`** — a round paraboloid: the smooth influence center most
+**`Stamp.Dome(world, radius, value, arc)`** — a round paraboloid: the smooth influence center most
 influence-map tutorials start from.
 
 ```
@@ -233,17 +233,18 @@ half-width reaches 128 cells it deposits through its baked paraboloid raster ins
 per deposit, never invisible.
 
 Round stamps are evaluated per cell with exact integer roots and Q16 weights, so they also glide
-at sub-cell steps and remove exactly. `Stamp.Free(stamp)` returns an id once no source, pending
-op, or rewind journal in any world uses it — the 255-stamp catalog is a working set, not a
-lifetime budget.
+at sub-cell steps and remove exactly. Every world owns its stamp catalog: ids are world-local,
+the same build order gives the same ids in every world, and `World.Free` releases the catalog
+with the world. `Stamp.Free(world, stamp)` returns an id once no source, pending op, or rewind
+journal in that world uses it — the 255-stamp catalog is a working set, not a lifetime budget.
 
 ## Turn, scale, aim
 
 `World.Turn(world, id, radians)` and `World.Scale(world, id, factor)` work on every stamp kind
 and queue like `Move` — a turn, a scale, a move, and a gain change in one window cost one
 retract-and-apply pair. An `arc` below 360° keeps a sector around the facing, so a vision cone
-is one stamp that turns with its owner. `Stamp.Dome(7, 90, arc: 120)` turned 30°, and
-`Stamp.Box(12, 4, 90)` turned 30°:
+is one stamp that turns with its owner. `Stamp.Dome(world, 7, 90, arc: 120)` turned 30°, and
+`Stamp.Box(world, 12, 4, 90)` turned 30°:
 
 ```
   .   .   .   .   .   .   .   .   .   .   .   .   .   .   .        .   .   .   .   .   .   .   .   .   .   .   .   .   .   .
@@ -726,7 +727,7 @@ if (World.TrySenseNearest(world, calm, x, y, 50f, -10, out var v, out var sx, ou
 **Vision cones.** One stamp per sensor kind; every unit turns its own:
 
 ```csharp
-byte sight = Stamp.Cone(24, 60, arc: 90);
+byte sight = Stamp.Cone(world, 24, 60, arc: 90);
 World.SourceId eye = World.Place(world, seen, unit.X, unit.Y, sight, 8);
 World.Turn(world, eye, MathF.Atan2(unit.Dir.Y, unit.Dir.X));
 ```
@@ -782,7 +783,7 @@ for (var x = 0; x < 16; x++)
     var d = MathF.Sqrt((x - 7.5f) * (x - 7.5f) + (y - 7.5f) * (y - 7.5f)) / 8f;
     falloff[y * 16 + x] = (sbyte)(100f * MathF.Max(0f, 1f - d));
 }
-byte brush = Stamp.New(falloff, 16, 16);
+byte brush = Stamp.New(world, falloff, 16, 16);
 ```
 
 ## Run it

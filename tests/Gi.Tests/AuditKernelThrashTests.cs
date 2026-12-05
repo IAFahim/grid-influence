@@ -25,19 +25,20 @@ public sealed unsafe class AuditKernelThrashTests
         "net10.0";
 #endif
 
-    private static byte MakeRaster()
+    private static byte MakeRaster(byte world)
     {
         var samples = new sbyte[12 * 12];
         for (var i = 0; i < samples.Length; i++) samples[i] = (sbyte)(10 + i % 7);
         fixed (sbyte* data = samples)
         {
-            return Stamp.New(data, 12, 12);
+            return Stamp.New(world, data, 12, 12);
         }
     }
 
-    private double MeasureRotating(bool rotate, byte stamp, out int kernelEntries, float constantTurn = 0f)
+    private double MeasureRotating(bool rotate, out int kernelEntries, float constantTurn = 0f)
     {
         var world = World.New();
+        var stamp = MakeRaster(world);
         try
         {
             Grid.New(world, 11, 0f, 0f, 2048f);
@@ -85,12 +86,10 @@ public sealed unsafe class AuditKernelThrashTests
     [Fact]
     public void RotatingRastersThroughABoundedTurnSetStayCached()
     {
-        var stamp = MakeRaster();
-        try
         {
-            var fixedMs = MeasureRotating(false, stamp, out var fixedEntries);
-            var fixedTurnMs = MeasureRotating(true, stamp, out var fixedTurnEntries, 17 * (6.2831853f / Rotations));
-            var rotatingMs = MeasureRotating(true, stamp, out var rotatingEntries, -1f);
+            var fixedMs = MeasureRotating(false, out var fixedEntries);
+            var fixedTurnMs = MeasureRotating(true, out var fixedTurnEntries, 17 * (6.2831853f / Rotations));
+            var rotatingMs = MeasureRotating(true, out var rotatingEntries, -1f);
             double PerSource(double ms) => ms * 1e6 / Sources;
             var ratio = rotatingMs / fixedTurnMs;
             _output.WriteLine(
@@ -103,10 +102,6 @@ public sealed unsafe class AuditKernelThrashTests
             Assert.Equal(2, fixedTurnEntries);
             Assert.True(ratio < 1.6, $"rotating rasters over a {Rotations}-turn working set cost {ratio:F1}x the same stamp at a fixed turn");
             Assert.True(PerSource(fixedMs) < 4000, $"fixed-stamp price regressed to {PerSource(fixedMs):F0} ns/source/frame");
-        }
-        finally
-        {
-            Stamp.Free(stamp);
         }
     }
 }

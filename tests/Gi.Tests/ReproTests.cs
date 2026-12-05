@@ -45,7 +45,7 @@ public sealed class ReproTests
         var world = World.New();
         Grid.New(world, 6, 0f, 0f, 64f);
         var transient = Layer.New(world, Layer.Residency.Transient, Layer.Precision.Cell);
-        var box = Stamp.Box(4, 4, (sbyte)value);
+        var box = Stamp.Box(world, 4, 4, (sbyte)value);
         var xs = new float[800];
         var ys = new float[800];
         for (var i = 0; i < 800; i++)
@@ -62,6 +62,5 @@ public sealed class ReproTests
         World.Process(world);
         Assert.Equal(0, World.Query(world, 0, transient, 0, 0, 64, 64));
         World.Free(world);
-        Stamp.Free(box);
     }
 }

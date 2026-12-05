@@ -65,8 +65,8 @@ internal static partial class Verification
         Check("warm-fade-process-allocates-0-bytes", WarmFadeProcessAllocationFree());
         Check("changed-since-matches-epochs", ChangedSinceMatchesEpochs());
         Check("sense-nearest-matches-scan", SenseNearestMatchesScan());
-        Check("crowded-rebuild-matches-stepped-incremental", CrowdedMatchesStepped(3000, 8, CrowdBox8, 10, 4, 500));
-        Check("crowded-small-boxes-match-stepped-incremental", CrowdedMatchesStepped(300, 4, CrowdBox4, 9, 4, 20));
+        Check("crowded-rebuild-matches-stepped-incremental", CrowdedMatchesStepped(3000, 8, 10, 4, 500));
+        Check("crowded-small-boxes-match-stepped-incremental", CrowdedMatchesStepped(300, 4, 9, 4, 20));
         Check("crowded-unchanged-frames-report-no-changed-tiles", CrowdedIdleFramesReportNothing());
         Check("sense-column-matches-try-sense", SenseColumnMatchesTrySense());
         Check("sense-columns-match-scalar", SenseColumnsMatchScalar());
@@ -140,7 +140,7 @@ internal static partial class Verification
         var w = World.New();
         var g = Grid.New(w, 8, 0f, 0f, 256f);
         var l = Layer.New(w);
-        var box = Stamp.Box(16, 16, 100);
+        var box = Stamp.Box(w, 16, 16, 100);
         var rng = new Random(9);
         var field = new int[256 * 256];
         for (var i = 0; i < 300; i++)
@@ -174,14 +174,15 @@ internal static partial class Verification
         var b = World.New();
         var gb = Grid.New(b, 7, 0f, 0f, 128f);
         var lb = Layer.New(b);
-        var stamp = Stamp.Box(10, 6, 55);
+        var stampA = Stamp.Box(a, 10, 6, 55);
+        var stampB = Stamp.Box(b, 10, 6, 55);
         var rng = new Random(13);
         for (var i = 0; i < 200; i++)
         {
             var x = (float)(rng.NextDouble() * 128);
             var y = (float)(rng.NextDouble() * 128);
-            World.Place(a, la, x, y, stamp, 9);
-            World.Place(b, lb, x, y, stamp, 9);
+            World.Place(a, la, x, y, stampA, 9);
+            World.Place(b, lb, x, y, stampB, 9);
         }
 
         World.Process(a);
@@ -202,7 +203,7 @@ internal static partial class Verification
         var w = World.New();
         var g = Grid.New(w, 6, 0f, 0f, 64f);
         var l = Layer.New(w);
-        var stamp = Stamp.Box(8, 8, 50);
+        var stamp = Stamp.Box(w, 8, 8, 50);
         var s = World.Place(w, l, 20f, 20f, stamp, 6);
         World.Process(w);
         if (World.Query(w, g, l, 20, 20) != 300) return false;
@@ -216,7 +217,7 @@ internal static partial class Verification
         var w = World.New();
         Grid.New(w, 8, 0f, 0f, 256f);
         var l = Layer.New(w);
-        var stamp = Stamp.Box(12, 12, 40);
+        var stamp = Stamp.Box(w, 12, 12, 40);
         var rng = new Random(5);
         for (var i = 0; i < 400; i++)
             World.Place(w, l, (float)(rng.NextDouble() * 256), (float)(rng.NextDouble() * 256), stamp, 8);
@@ -257,7 +258,7 @@ internal static partial class Verification
         var w = World.New();
         var g = Grid.New(w, 8, 0f, 0f, 256f);
         var l = Layer.New(w);
-        var stamp = Stamp.Box(12, 12, 40);
+        var stamp = Stamp.Box(w, 12, 12, 40);
         var rng = new Random(5);
         for (var i = 0; i < 200; i++)
             World.Place(w, l, (float)(rng.NextDouble() * 256), (float)(rng.NextDouble() * 256), stamp, 8);
@@ -280,10 +281,10 @@ internal static partial class Verification
         var w = World.New();
         var g = Grid.New(w, 8, 0f, 0f, 256f);
         var l = Layer.New(w);
-        var box = Stamp.Box(14, 14, 80);
+        var box = Stamp.Box(w, 14, 14, 80);
         var samples = new sbyte[6 * 9];
         for (var i = 0; i < samples.Length; i++) samples[i] = (sbyte)(i * 17 % 40 - 20);
-        var raster = Stamp.New(samples, 6, 9);
+        var raster = Stamp.New(w, samples, 6, 9);
         var rng = new Random(23);
         for (var i = 0; i < 300; i++)
         {
@@ -335,7 +336,7 @@ internal static partial class Verification
         var w = World.New();
         var g = Grid.New(w, 6, 0f, 0f, 64f);
         var l = Layer.New(w);
-        var stamp = Stamp.Box(4, 4, 127);
+        var stamp = Stamp.Box(w, 4, 4, 127);
         for (var i = 0; i < 120; i++) World.Place(w, l, 32f, 32f, stamp, 16);
         World.Process(w);
         return World.Query(w, g, l, 32, 32) == 32767;
@@ -349,7 +350,7 @@ internal static partial class Verification
         var gHalf = Grid.New(w, 7, 0f, 0f, 256f);
         var gQuarter = Grid.New(w, 6, 0f, 0f, 256f);
         var l = Layer.New(w);
-        var box = Stamp.Box(16, 16, 90);
+        var box = Stamp.Box(w, 16, 16, 90);
         var rng = new Random(53);
         for (var i = 0; i < 40; i++)
             World.Place(w, l, (rng.Next(54) + 4) * 4, (rng.Next(54) + 4) * 4, box, (sbyte)(4 + i % 5));
@@ -369,10 +370,10 @@ internal static partial class Verification
             var w = World.New();
             var g = Grid.New(w, 8, 0f, 0f, 256f);
             var l = Layer.New(w);
-            var box = Stamp.Box(14, 14, 80);
+            var box = Stamp.Box(w, 14, 14, 80);
             var samples = new sbyte[6 * 9];
             for (var i = 0; i < samples.Length; i++) samples[i] = (sbyte)(i * 17 % 40 - 20);
-            var raster = Stamp.New(samples, 6, 9);
+            var raster = Stamp.New(w, samples, 6, 9);
             var rng = new Random(41 + world);
             var sources = new World.SourceId[90];
             for (var churn = 0; churn < 5; churn++)
@@ -426,10 +427,10 @@ internal static partial class Verification
         var w = World.New();
         var g = Grid.New(w, 9, 0f, 0f, 512f);
         var l = Layer.New(w);
-        var box = Stamp.Box(14, 14, 80);
+        var box = Stamp.Box(w, 14, 14, 80);
         var samples = new sbyte[6 * 9];
         for (var i = 0; i < samples.Length; i++) samples[i] = (sbyte)(i * 17 % 40 - 20);
-        var raster = Stamp.New(samples, 6, 9);
+        var raster = Stamp.New(w, samples, 6, 9);
         var rng = new Random(77);
         for (var i = 0; i < 400; i++)
             World.Place(w, l, (float)(rng.NextDouble() * 512), (float)(rng.NextDouble() * 512),
@@ -471,7 +472,7 @@ internal static partial class Verification
         var w = World.New();
         var g = Grid.New(w, 14, 0f, 0f, 10000f);
         var l = Layer.New(w);
-        var stamp = Stamp.Box(4, 4, 60);
+        var stamp = Stamp.Box(w, 4, 4, 60);
         var scale = 16384f / 10000f;
         var scaleQ8 = (int)(scale * 256f);
         var rng = new Random(97);
@@ -508,7 +509,7 @@ internal static partial class Verification
         var g = Grid.New(w, 10, 0f, 0f, 1024f);
         var busy = Layer.New(w);
         var quiet = Layer.New(w);
-        var stamp = Stamp.Box(20, 20, 25);
+        var stamp = Stamp.Box(w, 20, 20, 25);
         var rng = new Random(211);
         var field = new short[1024 * 1024];
 
@@ -589,7 +590,7 @@ internal static partial class Verification
         var w = World.New();
         var g = Grid.New(w, 8, 0f, 0f, 256f);
         var busy = Layer.New(w);
-        var stamp = Stamp.Box(20, 20, 25);
+        var stamp = Stamp.Box(w, 20, 20, 25);
         var rng = new Random(307);
         var field = new short[256 * 256];
 
@@ -670,7 +671,7 @@ internal static partial class Verification
         var g = Grid.New(w, 9, 0f, 0f, 512f);
         var g2 = Grid.New(w, 7, 128f, 128f, 64f);
         var l = Layer.New(w);
-        var stamp = Stamp.Box(14, 14, 35);
+        var stamp = Stamp.Box(w, 14, 14, 35);
         var rng = new Random(307);
         var ids = new World.SourceId[60];
         for (var round = 0; round < 3; round++)
@@ -723,7 +724,7 @@ internal static partial class Verification
         var g = Grid.New(w, 6, 0f, 0f, 64f);
         var red = Layer.New(w);
         var blue = Layer.New(w);
-        var stamp = Stamp.Box(16, 16, 50);
+        var stamp = Stamp.Box(w, 16, 16, 50);
         var expected = new HashSet<int>();
         var buffer = stackalloc int[8];
 
@@ -787,11 +788,12 @@ internal static partial class Verification
     private static unsafe bool DeferredWindowMatchesSteppedProcessing()
     {
         var rng = new Random(409);
-        var stamp = Stamp.Box(12, 8, 45);
         for (var round = 0; round < 3; round++)
         {
             var batched = World.New();
             var stepped = World.New();
+            var batchedStamp = Stamp.Box(batched, 12, 8, 45);
+            var steppedStamp = Stamp.Box(stepped, 12, 8, 45);
             var gb = Grid.New(batched, 8, 0f, 0f, 256f);
             var gs = Grid.New(stepped, 8, 0f, 0f, 256f);
             var lb = Layer.New(batched);
@@ -807,8 +809,8 @@ internal static partial class Verification
                 switch (rng.Next(4))
                 {
                     case 0:
-                        ids[k] = World.Place(batched, lb, x, y, stamp, gain);
-                        World.Place(stepped, ls, x, y, stamp, gain);
+                        ids[k] = World.Place(batched, lb, x, y, batchedStamp, gain);
+                        World.Place(stepped, ls, x, y, steppedStamp, gain);
                         live[k] = true;
                         break;
                     case 1:
@@ -849,7 +851,7 @@ internal static partial class Verification
         var collapse = World.New();
         var gc = Grid.New(collapse, 8, 0f, 0f, 256f);
         var lc = Layer.New(collapse);
-        var stampC = Stamp.Box(12, 12, 40);
+        var stampC = Stamp.Box(collapse, 12, 12, 40);
         var placed = new World.SourceId[200];
         for (var i = 0; i < placed.Length; i++)
             placed[i] = World.Place(collapse, lc, i * 13.7f % 240f + 8f, i * 7.3f % 240f + 8f, stampC, 7);
@@ -869,7 +871,7 @@ internal static partial class Verification
         var rng = new Random(509);
         var widths = new ushort[] { 1, 2, 3, 5, 8, 13, 24, 40 };
         var tents = new byte[widths.Length];
-        for (var i = 0; i < widths.Length; i++) tents[i] = Stamp.Tent(widths[i], widths[i], 40);
+        for (var i = 0; i < widths.Length; i++) tents[i] = Stamp.Tent(w, widths[i], widths[i], 40);
         const int count = 90;
         var ids = new World.SourceId[count];
         var sx = new float[count];
@@ -960,7 +962,7 @@ internal static partial class Verification
         var rng = new Random(613);
         var widths = new ushort[] { 2, 3, 5, 8, 13, 24, 40 };
         var bells = new byte[widths.Length];
-        for (var i = 0; i < widths.Length; i++) bells[i] = Stamp.Bell(widths[i], widths[i], 40);
+        for (var i = 0; i < widths.Length; i++) bells[i] = Stamp.Bell(w, widths[i], widths[i], 40);
         const int count = 90;
         var ids = new World.SourceId[count];
         var sx = new float[count];
@@ -1047,7 +1049,7 @@ internal static partial class Verification
         var w = World.New();
         var g = Grid.New(w, 6, 0f, 0f, 64f);
         var l = Layer.New(w);
-        var stamp = Stamp.Box(4, 4, 40);
+        var stamp = Stamp.Box(w, 4, 4, 40);
         var survivor = World.Place(w, l, 12f, 12f, stamp, 5);
         var first = default(World.SourceId);
         for (var i = 0; i < 2000; i++)
@@ -1084,7 +1086,7 @@ internal static partial class Verification
         {
             var g = Grid.New(w, 6, 0f, 0f, 64f);
             var l = Layer.New(w);
-            var stamp = Stamp.Box(1, 1, 10);
+            var stamp = Stamp.Box(w, 1, 1, 10);
             var initial = new World.SourceId[freeSlots + liveSlots];
             for (var i = 0; i < initial.Length; i++)
                 initial[i] = World.Place(w, l, 8.5f, 8.5f, stamp, 1);
@@ -1124,13 +1126,15 @@ internal static partial class Verification
             var cellLayer = Layer.New(w, Layer.Precision.Cell);
             var exactLayer = Layer.New(snapped);
             var derived = Layer.Sum(w, cellLayer, 2);
-            var stamps = new[]
-            {
-                Stamp.Box(6, 4, 70),
-                Stamp.Tent(9, 7, 90),
-                Stamp.Bell(11, 11, 100),
-                Stamp.Cone(5, 80, 180)
-            };
+            byte[] PrecisionStamps(byte world) =>
+            [
+                Stamp.Box(world, 6, 4, 70),
+                Stamp.Tent(world, 9, 7, 90),
+                Stamp.Bell(world, 11, 11, 100),
+                Stamp.Cone(world, 5, 80, 180)
+            ];
+            var stamps = PrecisionStamps(w);
+            var snappedStamps = PrecisionStamps(snapped);
             var rng = new Random(1010);
             var ids = new World.SourceId[40];
             var xs = new float[ids.Length];
@@ -1139,10 +1143,10 @@ internal static partial class Verification
             {
                 xs[i] = 16f + rng.Next(96) + 0.125f + (float)(rng.NextDouble() * 0.5);
                 ys[i] = 16f + rng.Next(96) + 0.125f + (float)(rng.NextDouble() * 0.5);
-                var stamp = stamps[i % stamps.Length];
                 var gain = (sbyte)(i % 2 == 0 ? 7 : -5);
-                ids[i] = World.Place(w, cellLayer, xs[i], ys[i], stamp, gain);
-                var sId = World.Place(snapped, exactLayer, MathF.Floor(xs[i]), MathF.Floor(ys[i]), stamp, gain);
+                ids[i] = World.Place(w, cellLayer, xs[i], ys[i], stamps[i % stamps.Length], gain);
+                var sId = World.Place(snapped, exactLayer, MathF.Floor(xs[i]), MathF.Floor(ys[i]),
+                    snappedStamps[i % snappedStamps.Length], gain);
                 var angle = (float)(i * 0.31);
                 World.Turn(w, ids[i], angle);
                 World.Turn(snapped, sId, angle);
@@ -1208,8 +1212,8 @@ internal static partial class Verification
         var w = World.New();
         var g = Grid.New(w, 6, 0f, 0f, 64f);
         var l = Layer.New(w);
-        var box = Stamp.Box(6, 6, 50);
-        var tent = Stamp.Tent(9, 9, 40);
+        var box = Stamp.Box(w, 6, 6, 50);
+        var tent = Stamp.Tent(w, 9, 9, 40);
         var rng = new Random(99);
         var kept = new World.SourceId[24];
         for (var i = 0; i < kept.Length; i++)
@@ -1257,7 +1261,7 @@ internal static partial class Verification
         var w = World.New();
         var g = Grid.New(w, 6, 0f, 0f, 64f);
         var l = Layer.New(w);
-        var stamp = Stamp.Box(8, 8, 50);
+        var stamp = Stamp.Box(w, 8, 8, 50);
         var plus = World.Place(w, l, 32f, 32f, stamp, 8);
         var minus = World.Place(w, l, 32f, 32f, stamp, -3);
         World.Process(w);
@@ -1284,7 +1288,7 @@ internal static partial class Verification
     {
         var w = World.New();
         var g = Grid.New(w, 8, 0f, 0f, 256f);
-        var stamp = Stamp.Box(10, 10, 70);
+        var stamp = Stamp.Box(w, 10, 10, 70);
         var rng = new Random(101);
         const int layers = 16;
         var layerIds = new byte[layers];
@@ -1348,7 +1352,7 @@ internal static partial class Verification
         var w = World.New();
         var g = Grid.New(w, 10, 0f, 0f, 1024f);
         var l = Layer.New(w);
-        var stamp = Stamp.Box(16, 16, 60);
+        var stamp = Stamp.Box(w, 16, 16, 60);
         var naive = new NaiveGrid(cells);
         var rng = new Random(31);
         var ids = new World.SourceId[sources];
@@ -1456,7 +1460,7 @@ internal static partial class Verification
         var w = World.New();
         var g = Grid.New(w, 10, 0f, 0f, 1024f);
         var l = Layer.New(w);
-        var stamp = Stamp.Box(16, 16, 60);
+        var stamp = Stamp.Box(w, 16, 16, 60);
         var rng = new Random(17);
         for (var i = 0; i < 4000; i++)
             World.Place(w, l, (float)(rng.NextDouble() * 1024), (float)(rng.NextDouble() * 1024), stamp, 8);
@@ -1496,7 +1500,7 @@ internal static partial class Verification
         var w = World.New();
         var g = Grid.New(w, 10, 0f, 0f, 1024f);
         var l = Layer.New(w);
-        var stamp = Stamp.Box(16, 16, 60);
+        var stamp = Stamp.Box(w, 16, 16, 60);
         var rng = new Random(17);
         var ids = new World.SourceId[4000];
         for (var i = 0; i < 4000; i++)
@@ -1611,7 +1615,7 @@ internal static partial class Verification
 
         Console.WriteLine($"place+remove-200 collapse process: {best:F1} us");
 
-        var tentStamp = Stamp.Tent(16, 16, 60);
+        var tentStamp = Stamp.Tent(w, 16, 16, 60);
         var tentIds = new World.SourceId[200];
         best = double.MaxValue;
         for (var r = -1; r < 20; r++)
@@ -1630,7 +1634,7 @@ internal static partial class Verification
 
         Console.WriteLine($"tent-200 churn process (16x16): {best:F0} us");
 
-        var bellStamp = Stamp.Bell(16, 16, 60);
+        var bellStamp = Stamp.Bell(w, 16, 16, 60);
         var bellIds = new World.SourceId[200];
         best = double.MaxValue;
         for (var r = -1; r < 20; r++)
@@ -1737,7 +1741,7 @@ internal static partial class Verification
 
         var mw = World.New();
         Grid.New(mw, 8, 0f, 0f, 256f);
-        var mStamp = Stamp.Box(10, 10, 70);
+        var mStamp = Stamp.Box(mw, 10, 10, 70);
         var mLayers = new byte[16];
         var mIds = new World.SourceId[16][];
         for (var li = 0; li < 16; li++)

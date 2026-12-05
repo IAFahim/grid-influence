@@ -165,6 +165,7 @@ internal static unsafe class FrameReceipts
         try
         {
             Grid.New(fresh, scenario.Power, 0f, 0f, scenario.Size);
+            if (!StampCopy.All(scenario.World, fresh)) return false;
             foreach (var layer in scenario.LayerIds)
             {
                 if (!Layer.TryGetRecipe(scenario.World, layer, out var recipe)) return false;

@@ -24,7 +24,7 @@ namespace Gi.Entities.Tests
         public void SetUp()
         {
             GiRuntime.CompleteAll();
-            GiOrphans.Reclaim(GiRuntime.Stamps);
+            GiLiveWorlds.Reclaim();
         }
 
         private Entity Sensor(GiEcsFixture fixture, float x, float z, float reach, short threshold)

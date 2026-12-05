@@ -37,18 +37,18 @@ internal static partial class Verification
         return mix;
     }
 
-    private static byte[] MixStamps()
+    private static byte[] MixStamps(byte world)
     {
         var samples = new sbyte[9 * 7];
         for (var i = 0; i < samples.Length; i++) samples[i] = (sbyte)(i * 37 % 97 - 40);
         return
         [
-            Stamp.Box(12, 12, 90),
-            Stamp.Box(5, 9, -60),
-            Stamp.Tent(14, 10, 80),
-            Stamp.Bell(18, 18, 100),
-            Stamp.New(samples, 9, 7),
-            Stamp.Bell(3, 3, -70)
+            Stamp.Box(world, 12, 12, 90),
+            Stamp.Box(world, 5, 9, -60),
+            Stamp.Tent(world, 14, 10, 80),
+            Stamp.Bell(world, 18, 18, 100),
+            Stamp.New(world, samples, 9, 7),
+            Stamp.Bell(world, 3, 3, -70)
         ];
     }
 
@@ -74,7 +74,7 @@ internal static partial class Verification
         AddMix(w, mixes, 3, herd, food, low: 100, high: 2000);
         AddMix(w, mixes, 0, herd, herd, -short.MaxValue, 0, 15);
 
-        var stamps = MixStamps();
+        var stamps = MixStamps(w);
         byte[] bases = [food, threat, herd];
         var layerCount = mixes[^1].Id + 1;
         var priors = new short[specs.Length][][];
@@ -249,7 +249,7 @@ internal static partial class Verification
         AddMix(w, mixes, 3, l, other, low: -100, high: 100);
         AddMix(w, mixes, 1, sum.Id, l);
         AddMix(w, mixes, 0, other, 3, 1);
-        var stamps = MixStamps();
+        var stamps = MixStamps(w);
         var rng = new Random(909);
         var ids = new List<World.SourceId>();
         for (var i = 0; i < 240; i++)
@@ -323,8 +323,8 @@ internal static partial class Verification
         var a = Layer.New(w);
         var b = Layer.New(w);
         var d = Layer.Sum(w, a, 1, b, 1);
-        var box = Stamp.Box(9, 9, 50);
-        var tent = Stamp.Tent(15, 15, 70);
+        var box = Stamp.Box(w, 9, 9, 50);
+        var tent = Stamp.Tent(w, 15, 15, 70);
         if (World.Place(w, d, 40f, 40f, box, 4) != default) return false;
 
         var rejects = 0;
@@ -407,7 +407,7 @@ internal static partial class Verification
         var b = Layer.New(w);
         var sum = Layer.Sum(w, a, 1, b, -2);
         Layer.Max(w, sum, Layer.Mask(w, a, b, -50, 50));
-        var stamps = MixStamps();
+        var stamps = MixStamps(w);
         var ids = new World.SourceId[300];
         for (var i = 0; i < ids.Length; i++)
             ids[i] = World.Place(w, i % 2 == 0 ? a : b, i * 1.7f % 500f, i * 3.1f % 500f, stamps[i % stamps.Length], 5);

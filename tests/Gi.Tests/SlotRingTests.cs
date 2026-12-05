@@ -6,11 +6,12 @@ public sealed class SlotRingTests : IDisposable
 {
     private readonly byte _layer;
     private readonly byte _mirror = World.New();
-    private readonly byte _stamp = Stamp.Box(2, 2, 3);
+    private readonly byte _stamp;
     private readonly byte _world = World.New();
 
     public SlotRingTests()
     {
+        _stamp = SharedStamp.In(w => Stamp.Box(w, 2, 2, 3), _world, _mirror);
         foreach (var world in new[] { _world, _mirror })
         {
             Grid.New(world, 6, 0f, 0f, 64f);
@@ -24,7 +25,6 @@ public sealed class SlotRingTests : IDisposable
     {
         World.Free(_world);
         World.Free(_mirror);
-        Assert.True(Stamp.Free(_stamp));
     }
 
     private static uint SlotOf(World.SourceId id)

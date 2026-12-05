@@ -17,7 +17,7 @@ public sealed class LayerTests
         var low = Layer.Min(w, food, threat);
         var high = Layer.Max(w, food, threat);
         var safe = Layer.Mask(w, food, threat, short.MinValue, 30);
-        var box = Stamp.Box(8, 8, 50);
+        var box = Stamp.Box(w, 8, 8, 50);
         World.Place(w, food, 16f, 16f, box, 2);
         World.Place(w, threat, 20f, 16f, box, 1);
         World.Process(w);
@@ -46,7 +46,7 @@ public sealed class LayerTests
         var a = Layer.New(w);
         var thirds = Layer.Sum(w, a, 3, 2);
         var huge = Layer.Sum(w, a, short.MaxValue);
-        var stamp = Stamp.Box(1, 1, 1);
+        var stamp = Stamp.Box(w, 1, 1, 1);
         var plus = World.Place(w, a, 4.5f, 4.5f, stamp, 1);
         World.Place(w, a, 8.5f, 4.5f, stamp, -1);
         World.Place(w, a, 12.5f, 4.5f, stamp, 2);
@@ -69,7 +69,7 @@ public sealed class LayerTests
         Grid.New(w, 6, 0f, 0f, 64f);
         var a = Layer.New(w);
         var d = Layer.Max(w, a, a);
-        Assert.Equal(default, World.Place(w, d, 10f, 10f, Stamp.Box(2, 2, 10), 1));
+        Assert.Equal(default, World.Place(w, d, 10f, 10f, Stamp.Box(w, 2, 2, 10), 1));
         Assert.Throws<ArgumentOutOfRangeException>(() => Layer.Min(w, a, 31));
         Assert.Throws<ArgumentOutOfRangeException>(() => Layer.Sum(w, a, short.MaxValue + 1));
         Assert.Throws<ArgumentOutOfRangeException>(() => Layer.Sum(w, a, 1, -1));
@@ -100,8 +100,8 @@ public sealed class LayerTests
         var b = Layer.New(w);
         var sum = Layer.Sum(w, a, 1, b, 1);
         var top = Layer.Max(w, sum, b);
-        var id = World.Place(w, a, 20.5f, 20.5f, Stamp.Tent(10, 10, 60), 3);
-        World.Place(w, b, 100f, 100f, Stamp.Box(6, 6, 40), 2);
+        var id = World.Place(w, a, 20.5f, 20.5f, Stamp.Tent(w, 10, 10, 60), 3);
+        World.Place(w, b, 100f, 100f, Stamp.Box(w, 6, 6, 40), 2);
         World.Process(w);
         Assert.Equal(180, World.Query(w, g, top, 20, 20));
         Assert.Equal(80, World.Query(w, g, top, 100, 100));
@@ -124,9 +124,9 @@ public sealed class LayerTests
         var herd = Layer.New(w);
         var wolves = Layer.New(w);
         var prey = Layer.Sum(w, herd, 1, wolves, -3);
-        var me = World.Place(w, herd, 100f, 100f, Stamp.Bell(12, 12, 80), 4);
-        World.Place(w, herd, 104f, 101f, Stamp.Tent(10, 10, 60), 3);
-        World.Place(w, wolves, 98f, 103f, Stamp.Box(6, 6, 40), 2);
+        var me = World.Place(w, herd, 100f, 100f, Stamp.Bell(w, 12, 12, 80), 4);
+        World.Place(w, herd, 104f, 101f, Stamp.Tent(w, 10, 10, 60), 3);
+        World.Place(w, wolves, 98f, 103f, Stamp.Box(w, 6, 6, 40), 2);
         World.Process(w);
         World.TrySense(w, prey, 101f, 100.5f, me, out var point);
         World.TrySenseArea(w, prey, 101f, 100.5f, 9f, me, out var area);
@@ -149,7 +149,7 @@ public sealed class LayerTests
         Grid.New(w, 6, 0f, 0f, 64f);
         var a = Layer.New(w);
         var d = Layer.Sum(w, a, 2);
-        World.Place(w, a, 16f, 16f, Stamp.Box(4, 4, 60), 2);
+        World.Place(w, a, 16f, 16f, Stamp.Box(w, 4, 4, 60), 2);
         World.Process(w);
         var snapshot = Inspection.Read(w);
         Assert.Equal(2, snapshot.LiveTiles);

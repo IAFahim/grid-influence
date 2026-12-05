@@ -28,7 +28,7 @@ public sealed unsafe class AuditChangedMaskTests
     public void ChangedMaskCostTracksThePyramidChangedCostAtEveryReach(float reach)
     {
         var world = World.New();
-        var box = Stamp.Box(4, 4, 30);
+        var box = Stamp.Box(world, 4, 4, 30);
         try
         {
             Grid.New(world, 12, 0f, 0f, 4096f);
@@ -97,7 +97,6 @@ public sealed unsafe class AuditChangedMaskTests
         finally
         {
             World.Free(world);
-            Stamp.Free(box);
         }
     }
 

@@ -210,6 +210,16 @@ internal unsafe ref struct SnapshotReader
     }
 
     [MethodImpl(Jit.Hot)]
+    public bool Slice(int bytes, out ReadOnlySpan<byte> slice)
+    {
+        slice = default;
+        if (Remaining < bytes) return false;
+        slice = _buffer.Slice(_cursor, bytes);
+        _cursor += bytes;
+        return true;
+    }
+
+    [MethodImpl(Jit.Hot)]
     public bool Copy(byte* destination, int bytes)
     {
         if (Remaining < bytes) return false;
@@ -222,11 +232,11 @@ internal unsafe ref struct SnapshotReader
 public static unsafe partial class World
 {
     private const uint SnapshotMagic = 0x4E534947u;
-    private const ushort SnapshotVersion = 3;
+    private const ushort SnapshotVersion = 4;
     private const int SnapshotHeaderBytes = 32;
     private const int SnapshotRecipeBytes = 32;
     private const int SnapshotGridBytes = 13;
-    private const int SnapshotStampBytes = 9;
+    private const int SnapshotStampBytes = 19;
     private const int SnapshotSlotBytes = 35;
     private const int SnapshotRecordBytes = 16;
     private const int SnapshotTileBytes = 30;
@@ -248,11 +258,10 @@ public static unsafe partial class World
         var w = GetContext(world);
         if (!SnapshotQuiescent(w)) return 0;
 
-        var usage = stackalloc byte[StampCatalog.MaxStamps];
         var size = (long)SnapshotHeaderBytes;
         size += (long)SnapshotRecipeBytes * w->LayerCount;
         size += (long)SnapshotGridBytes * w->GridCount;
-        size += 1 + (long)SnapshotStampBytes * SnapshotStampMap(w, usage);
+        size += 1 + SnapshotCatalogBytes(w);
         var s = &w->Sources;
         size += 4 + (long)SnapshotSlotBytes * s->Count;
         size += 4 + 4L * s->Issued + 4 + 4L * s->Free.Waiting;
@@ -284,7 +293,7 @@ public static unsafe partial class World
         var w = GetContext(world);
         if (w == null) return false;
         if (w->GridCount != 0 || w->LayerCount != 0 || w->Sources.Chunks != 0 || w->Recording != 0) return false;
-        if (!SnapshotValidates(data)) return false;
+        if (!SnapshotValidates(w, data)) return false;
 
         RestoreApply(world, w, data);
         Runtime.WorldRevisions[world]++;
@@ -311,22 +320,102 @@ public static unsafe partial class World
     }
 
     [MethodImpl(Jit.Hot)]
-    private static int SnapshotStampMap(WorldCtx* w, byte* usage)
+    private static long SnapshotCatalogBytes(WorldCtx* w)
     {
-        new Span<byte>(usage, StampCatalog.MaxStamps).Clear();
-        var s = &w->Sources;
-        var count = 0;
-        for (var i = 0; i < s->Count; i++)
+        var bytes = 0L;
+        for (var id = 1; id < w->StampCount; id++)
         {
-            if (s->Alive[i] == 0) continue;
-            var stamp = s->Stamp[i];
-            if (usage[stamp] != 0) continue;
-
-            usage[stamp] = 1;
-            count++;
+            var v = w->Stamps + id;
+            if (v->Live == 0) continue;
+            bytes += SnapshotStampBytes;
+            if (v->Kind == StampKind.Raster) bytes += (long)v->Width * v->Height;
         }
 
-        return count;
+        return bytes;
+    }
+
+    [MethodImpl(Jit.Hot)]
+    private static void WriteSnapshotCatalog(WorldCtx* w, ref SnapshotWriter writer)
+    {
+        var count = 0;
+        for (var id = 1; id < w->StampCount; id++)
+            if (w->Stamps[id].Live != 0)
+                count++;
+
+        writer.Byte((byte)count);
+        for (var id = 1; id < w->StampCount; id++)
+        {
+            var v = w->Stamps + id;
+            if (v->Live == 0) continue;
+            writer.Byte((byte)id);
+            writer.Byte((byte)v->Kind);
+            writer.U16((ushort)v->Width);
+            writer.U16((ushort)v->Height);
+            writer.I8(v->Constant);
+            writer.I32(v->Arc);
+            writer.U64(StampCatalog.Fingerprint(w, (byte)id));
+            if (v->Kind != StampKind.Raster) continue;
+            for (var y = 0; y < v->Height; y++) writer.Copy((byte*)(v->Data + (long)y * v->Pitch), v->Width);
+        }
+    }
+
+    [MethodImpl(Jit.Hot)]
+    private static bool SnapshotCatalogValidates(WorldCtx* w, ref SnapshotReader reader, byte* usage)
+    {
+        new Span<byte>(usage, StampCatalog.MaxStamps).Clear();
+        if (!reader.Byte(out var count)) return false;
+        for (var i = 0; i < count; i++)
+        {
+            if (!reader.Byte(out var id) || id == 0 || usage[id] != 0) return false;
+            if (!reader.Byte(out var kind) || kind > (byte)StampKind.Dome) return false;
+            if (!reader.U16(out var width) || !reader.U16(out var height)) return false;
+            if (!reader.I8(out var value) || !reader.I32(out var arc) || !reader.U64(out var fingerprint)) return false;
+            if (!SnapshotStampValidates(ref reader, (StampKind)kind, width, height, value, arc, fingerprint)) return false;
+            if (StampCatalog.Valid(w, id) && StampCatalog.Fingerprint(w, id) != fingerprint) return false;
+            usage[id] = 1;
+        }
+
+        return true;
+    }
+
+    [MethodImpl(Jit.Hot)]
+    private static bool SnapshotStampValidates(ref SnapshotReader reader, StampKind kind, int width, int height, sbyte value, int arc,
+        ulong fingerprint)
+    {
+        if (kind != StampKind.Raster)
+            return StampCatalog.Producible(kind, width, height, value, arc, null) &&
+                   StampCatalog.Fingerprint(kind, width, height, value, arc, null) == fingerprint;
+
+        if (!ValidationRules.IsAxis(width) || !ValidationRules.IsAxis(height)) return false;
+        if (!reader.Slice(width * height, out var samples)) return false;
+        fixed (byte* p = samples)
+        {
+            return StampCatalog.Producible(kind, width, height, value, arc, (sbyte*)p) &&
+                   StampCatalog.Fingerprint(kind, width, height, value, arc, (sbyte*)p) == fingerprint;
+        }
+    }
+
+    [MethodImpl(Jit.Hot)]
+    private static void RestoreCatalog(WorldCtx* w, ref SnapshotReader reader)
+    {
+        reader.Byte(out var count);
+        for (var i = 0; i < count; i++)
+        {
+            reader.Byte(out var id);
+            reader.Byte(out var kind);
+            reader.U16(out var width);
+            reader.U16(out var height);
+            reader.I8(out var value);
+            reader.I32(out var arc);
+            reader.U64(out _);
+            ReadOnlySpan<byte> samples = default;
+            if ((StampKind)kind == StampKind.Raster) reader.Slice(width * height, out samples);
+            if (StampCatalog.Valid(w, id)) continue;
+            fixed (byte* p = samples)
+            {
+                StampCatalog.Rebuild(w, id, (StampKind)kind, width, height, value, arc, (sbyte*)p);
+            }
+        }
     }
 
     [MethodImpl(Jit.Hot)]
@@ -426,15 +515,7 @@ public static unsafe partial class World
             writer.F32(g->WorldSize);
         }
 
-        var usage = stackalloc byte[StampCatalog.MaxStamps];
-        var stampCount = SnapshotStampMap(w, usage);
-        writer.Byte((byte)stampCount);
-        for (var id = 1; id < StampCatalog.MaxStamps; id++)
-        {
-            if (usage[id] == 0) continue;
-            writer.Byte((byte)id);
-            writer.U64(StampCatalog.Fingerprint((byte)id));
-        }
+        WriteSnapshotCatalog(w, ref writer);
 
         writer.I32(s->Count);
         for (var i = 0; i < s->Count; i++)
@@ -618,7 +699,7 @@ public static unsafe partial class World
     }
 
     [MethodImpl(Jit.Hot)]
-    private static bool SnapshotValidates(ReadOnlySpan<byte> data)
+    private static bool SnapshotValidates(WorldCtx* w, ReadOnlySpan<byte> data)
     {
         var reader = new SnapshotReader(data);
         if (!reader.U32(out var magic) || magic != SnapshotMagic) return false;
@@ -678,16 +759,8 @@ public static unsafe partial class World
             tileCounts[gi] = side * side;
         }
 
-        if (!reader.Byte(out var stampCount)) return false;
         var usage = stackalloc byte[StampCatalog.MaxStamps];
-        new Span<byte>(usage, StampCatalog.MaxStamps).Clear();
-        for (var i = 0; i < stampCount; i++)
-        {
-            if (!reader.Byte(out var id) || id == 0 || usage[id] != 0) return false;
-            if (!reader.U64(out var fingerprint)) return false;
-            if (!StampCatalog.Valid(id) || StampCatalog.Fingerprint(id) != fingerprint) return false;
-            usage[id] = 1;
-        }
+        if (!SnapshotCatalogValidates(w, ref reader, usage)) return false;
 
         if (!reader.I32(out var slots) || slots < 0 || slots > MaxSourceSlots) return false;
         var slotStates = (byte*)NativeHeap.AllocZeroed((nuint)Math.Max(slots, 1));
@@ -904,12 +977,7 @@ public static unsafe partial class World
             for (var gi = 0; gi < gridCount; gi++) w->Grids[gi].Layers[l].Derived = 1;
         }
 
-        reader.Byte(out var stampCount);
-        for (var i = 0; i < stampCount; i++)
-        {
-            reader.Byte(out _);
-            reader.U64(out _);
-        }
+        RestoreCatalog(w, ref reader);
 
         var s = &w->Sources;
         reader.I32(out var count);

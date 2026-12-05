@@ -183,7 +183,7 @@ public static unsafe partial class World
         var gain = record.Gain * sign;
         if (gain == 0) return;
         var g = w->Grids + gi;
-        var v = StampCatalog.Get(root, record.Stamp);
+        var v = StampCatalog.Get(w, record.Stamp);
         if (v->Kind == StampKind.ConstantRectangle && record.Angle == 0)
         {
             EmitBoxFast(root, g, in record, v, gain);

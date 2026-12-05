@@ -60,7 +60,7 @@ public sealed unsafe class ChangedBytesTests
         var w = World.New();
         var g = Grid.New(w, 6, 0f, 0f, 64f);
         var l = Layer.New(w);
-        var box = Stamp.Box(6, 6, 50);
+        var box = Stamp.Box(w, 6, 6, 50);
         var s = World.Place(w, l, 20f, 20f, box, 5);
         World.Process(w);
         Assert.NotEmpty(Drain(w, g, l));
@@ -82,7 +82,7 @@ public sealed unsafe class ChangedBytesTests
         var w = World.New();
         var g = Grid.New(w, 6, 0f, 0f, 64f);
         var l = Layer.New(w);
-        var box = Stamp.Box(6, 6, 50);
+        var box = Stamp.Box(w, 6, 6, 50);
         var s = World.Place(w, l, 20f, 20f, box, 5);
         World.Process(w);
 
@@ -103,7 +103,7 @@ public sealed unsafe class ChangedBytesTests
         var w = World.New();
         var g = Grid.New(w, 6, 0f, 0f, 64f);
         var l = Layer.New(w);
-        var box = Stamp.Box(6, 6, 50);
+        var box = Stamp.Box(w, 6, 6, 50);
         World.Place(w, l, 12f, 12f, box, 3);
         World.Process(w);
         var quiet = World.Query(w, g, l, 0, 0, 64, 64);
@@ -129,7 +129,7 @@ public sealed unsafe class ChangedBytesTests
         var w = World.New();
         var g = Grid.New(w, 6, 0f, 0f, 64f);
         var l = Layer.New(w);
-        var s = World.Place(w, l, 20f, 20f, Stamp.Box(6, 6, 50), 5);
+        var s = World.Place(w, l, 20f, 20f, Stamp.Box(w, 6, 6, 50), 5);
         World.Process(w);
         Assert.NotEmpty(Drain(w, g, l));
 
@@ -149,7 +149,7 @@ public sealed unsafe class ChangedBytesTests
         var w = World.New();
         var g = Grid.New(w, 6, 0f, 0f, 64f);
         var l = Layer.New(w);
-        var s = World.Place(w, l, 20f, 20f, Stamp.Box(6, 6, 50), 5);
+        var s = World.Place(w, l, 20f, 20f, Stamp.Box(w, 6, 6, 50), 5);
         World.Process(w);
 
         var before = World.Tick(w);
@@ -173,13 +173,13 @@ public sealed unsafe class ChangedBytesTests
         {
             const int movers = 70;
             const int statics = 90;
-            var box = Stamp.Box(6, 6, 60);
             var crowdWorld = World.New();
             var crowdGrid = Grid.New(crowdWorld, 8, 0f, 0f, 256f);
             var crowdLayer = Layer.New(crowdWorld);
             var deltaWorld = World.New();
             var deltaGrid = Grid.New(deltaWorld, 8, 0f, 0f, 256f);
             var deltaLayer = Layer.New(deltaWorld);
+            var box = SharedStamp.In(w => Stamp.Box(w, 6, 6, 60), crowdWorld, deltaWorld);
             var xs = new float[movers];
             var ys = new float[movers];
             var crowdIds = new World.SourceId[movers];
@@ -236,7 +236,7 @@ public sealed unsafe class ChangedBytesTests
         var w = World.New();
         var g = Grid.New(w, 7, 0f, 0f, 128f);
         var l = Layer.New(w);
-        var stamps = new[] { Stamp.Box(8, 8, 60), Stamp.Tent(7, 7, 50) };
+        var stamps = new[] { Stamp.Box(w, 8, 8, 60), Stamp.Tent(w, 7, 7, 50) };
         var rng = new Random(93);
         const int count = 120;
         var ids = new World.SourceId[count];
@@ -311,7 +311,7 @@ public sealed unsafe class ChangedBytesTests
         var g = Grid.New(w, 6, 0f, 0f, 64f);
         var a = Layer.New(w);
         var b = Layer.New(w);
-        var box = Stamp.Box(6, 6, 50);
+        var box = Stamp.Box(w, 6, 6, 50);
         var sa = World.Place(w, a, 20f, 20f, box, 5);
         World.Place(w, b, 20f, 20f, box, 5);
         World.Process(w);

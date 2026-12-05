@@ -84,51 +84,53 @@ public sealed unsafe class TeardownTests
         var world = World.New();
         var grid = Grid.New(world, 6, 0f, 0f, 64f);
         var layer = Layer.New(world);
-        var stamp = Stamp.Box(3, 3, 10);
+        var stamp = Stamp.Box(world, 3, 3, 10);
         World.Place(world, layer, 10.5f, 10.5f, stamp, 1);
         World.Process(world);
 
         Assert.False(World.Teardown());
         Assert.Equal(10, World.QueryAt(world, grid, layer, 10.5f, 10.5f));
-        Assert.True(Stamp.TryGetSpec(stamp, out _));
+        Assert.True(Stamp.TryGetSpec(world, stamp, out _));
         var ids = new byte[1];
         Assert.Equal(1, World.CopyWorldIds(ids));
         Assert.Equal(world, ids[0]);
 
         Assert.True(World.Free(world));
         Assert.True(World.Teardown());
-        Assert.False(Stamp.TryGetSpec(stamp, out _));
+        Assert.False(Stamp.TryGetSpec(world, stamp, out _));
     }
 
     [Fact]
-    public void Teardown_ReturnsTheStampCatalogToPristine()
+    public void Teardown_AfterTheWorldsAreFreedHoldsNoStampMemory()
     {
         DrainLiveWorlds();
-        var box = Stamp.Box(9, 9, 20);
-        var tent = Stamp.Tent(12, 12, 40);
-        var cone = Stamp.Cone(8, 30, 90);
+        var world = World.New();
+        var box = Stamp.Box(world, 9, 9, 20);
+        var tent = Stamp.Tent(world, 12, 12, 40);
+        var cone = Stamp.Cone(world, 8, 30, 90);
         var samples = RasterSamples();
         fixed (sbyte* data = samples)
         {
-            Assert.NotEqual(0, Stamp.New(data, 8, 8));
+            Assert.NotEqual(0, Stamp.New(world, data, 8, 8));
         }
 
-        Assert.True(World.Teardown());
-        Assert.Equal(1, StampCatalog.Count);
-        Assert.Equal(0, NativeHeap.Calls);
-        Assert.False(Stamp.TryGetSpec(box, out _));
-        Assert.False(Stamp.TryGetSpec(tent, out _));
-        Assert.False(Stamp.TryGetSpec(cone, out _));
-
-        var world = World.New();
-        Grid.New(world, 6, 0f, 0f, 64f);
-        var layer = Layer.New(world);
-        var fresh = Stamp.Box(3, 3, 10);
-        Assert.Equal(1, fresh);
-        World.Place(world, layer, 10.5f, 10.5f, fresh, 1);
-        World.Process(world);
-        Assert.Equal(10, World.QueryAt(world, 0, layer, 10.5f, 10.5f));
+        Assert.False(World.Teardown());
         Assert.True(World.Free(world));
+        Assert.True(World.Teardown());
+        Assert.Equal(0, NativeHeap.Calls);
+        Assert.False(Stamp.TryGetSpec(world, box, out _));
+        Assert.False(Stamp.TryGetSpec(world, tent, out _));
+        Assert.False(Stamp.TryGetSpec(world, cone, out _));
+
+        var restart = World.New();
+        Grid.New(restart, 6, 0f, 0f, 64f);
+        var layer = Layer.New(restart);
+        var fresh = Stamp.Box(restart, 3, 3, 10);
+        Assert.Equal(1, fresh);
+        World.Place(restart, layer, 10.5f, 10.5f, fresh, 1);
+        World.Process(restart);
+        Assert.Equal(10, World.QueryAt(restart, 0, layer, 10.5f, 10.5f));
+        Assert.True(World.Free(restart));
         Assert.True(World.Teardown());
     }
 
@@ -139,7 +141,7 @@ public sealed unsafe class TeardownTests
         var world = World.New();
         Grid.New(world, 6, 0f, 0f, 64f);
         var layer = Layer.New(world);
-        var stamp = Stamp.Box(3, 3, 10);
+        var stamp = Stamp.Box(world, 3, 3, 10);
         World.Place(world, layer, 10.5f, 10.5f, stamp, 1);
         World.Process(world);
         var token = World.Capture(world);
@@ -164,7 +166,7 @@ public sealed unsafe class TeardownTests
         var world = World.New();
         Grid.New(world, 6, 0f, 0f, 64f);
         var layer = Layer.New(world);
-        var stamp = Stamp.Box(3, 3, 10);
+        var stamp = Stamp.Box(world, 3, 3, 10);
         World.Place(world, layer, 10.5f, 10.5f, stamp, 1);
         World.Process(world);
         var token = World.Capture(world);
@@ -175,7 +177,7 @@ public sealed unsafe class TeardownTests
         Assert.Equal(world, restart);
         Grid.New(restart, 6, 0f, 0f, 64f);
         var restartLayer = Layer.New(restart);
-        World.Place(restart, restartLayer, 10.5f, 10.5f, Stamp.Box(3, 3, 10), 1);
+        World.Place(restart, restartLayer, 10.5f, 10.5f, Stamp.Box(restart, 3, 3, 10), 1);
         World.Process(restart);
 
         var ids = stackalloc World.SourceId[1];
@@ -200,7 +202,7 @@ public sealed unsafe class TeardownTests
         Grid.New(second, 8, 0f, 0f, 256f);
         var firstLayer = Layer.New(first);
         var secondLayer = Layer.New(second);
-        var stamp = Stamp.Box(8, 8, 40);
+        var stamp = SharedStamp.In(w => Stamp.Box(w, 8, 8, 40), first, second);
         World.Place(first, firstLayer, 10.5f, 10.5f, stamp, 1);
         World.Place(second, secondLayer, 128f, 128f, stamp, 2);
         World.Process(first);
@@ -243,7 +245,7 @@ public sealed unsafe class TeardownTests
         var food = Layer.New(world);
         var threat = Layer.New(world);
         var derived = Layer.Sum(world, food, 1, threat, -2);
-        var stamp = Stamp.Box(8, 8, 40);
+        var stamp = Stamp.Box(world, 8, 8, 40);
         World.Place(world, threat, 128f, 128f, stamp, 2);
         World.Process(world);
         var before = World.Query(world, 0, derived, 0, 0, 256, 256);
@@ -258,7 +260,7 @@ public sealed unsafe class TeardownTests
         var restartFood = Layer.New(restart);
         var restartThreat = Layer.New(restart);
         var restartDerived = Layer.Sum(restart, restartFood, 1, restartThreat, -2);
-        var restartStamp = Stamp.Box(8, 8, 40);
+        var restartStamp = Stamp.Box(restart, 8, 8, 40);
         World.Place(restart, restartThreat, 128f, 128f, restartStamp, 2);
         World.Process(restart);
         Assert.Equal(before, World.Query(restart, 0, restartDerived, 0, 0, 256, 256));
@@ -324,10 +326,10 @@ public sealed unsafe class TeardownTests
         var food = Layer.New(world);
         var threat = Layer.New(world);
         var derived = Layer.Sum(world, food, 1, threat, -2);
-        var box = Stamp.Box(8, 8, 40);
-        var tent = Stamp.Tent(12, 12, 40);
-        var cone = Stamp.Cone(8, 30, 90);
-        var rasterStamp = Stamp.New(raster, 8, 8);
+        var box = Stamp.Box(world, 8, 8, 40);
+        var tent = Stamp.Tent(world, 12, 12, 40);
+        var cone = Stamp.Cone(world, 8, 30, 90);
+        var rasterStamp = Stamp.New(world, raster, 8, 8);
         for (var i = 0; i < 48; i++)
         {
             xs[i] = i * 37.7f % 240f + 8f;

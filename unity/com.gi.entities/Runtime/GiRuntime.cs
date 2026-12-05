@@ -4,9 +4,6 @@ namespace Gi.Entities
 {
     public static partial class GiRuntime
     {
-        [NoAutoStaticsCleanup]
-        public static readonly GiStampRegistry Stamps = new GiStampRegistry();
-
         internal static unsafe Gi.GiRoot* RootPtr
         {
             get
@@ -19,7 +16,7 @@ namespace Gi.Entities
         private static void Unload()
         {
             CompleteAll();
-            GiOrphans.Reclaim(Stamps);
+            GiLiveWorlds.Reclaim();
             GiGuard.Destroy();
         }
 
@@ -30,7 +27,7 @@ namespace Gi.Entities
             Writers.Data = default;
             All.Data = default;
             GiGuard.Create();
-            if (!GiRuntimeConfig.KeepOrphans.Data) GiOrphans.Reclaim(Stamps);
+            if (!GiRuntimeConfig.KeepOrphans.Data) GiLiveWorlds.Reclaim();
         }
     }
 }

@@ -138,13 +138,15 @@ public sealed class ValidationTests
     [Fact]
     public void Shape_limits_agree_with_runtime_exceptions_and_parameter_names()
     {
+        var world = World.New();
         Assert.False(GiValidation.TryRectangle(257, 1, 0, out _));
-        Assert.Equal("width", Assert.Throws<ArgumentOutOfRangeException>(() => Stamp.Box(257, 1, 0)).ParamName);
+        Assert.Equal("width", Assert.Throws<ArgumentOutOfRangeException>(() => Stamp.Box(world, 257, 1, 0)).ParamName);
         Assert.False(GiValidation.TryRectangle(1, 0, 0, out _));
-        Assert.Equal("height", Assert.Throws<ArgumentOutOfRangeException>(() => Stamp.Box(1, 0, 0)).ParamName);
+        Assert.Equal("height", Assert.Throws<ArgumentOutOfRangeException>(() => Stamp.Box(world, 1, 0, 0)).ParamName);
         Assert.False(GiValidation.TryRound(129, 360, 0, out _));
-        Assert.Equal("radius", Assert.Throws<ArgumentOutOfRangeException>(() => Stamp.Disk(129, 0)).ParamName);
+        Assert.Equal("radius", Assert.Throws<ArgumentOutOfRangeException>(() => Stamp.Disk(world, 129, 0)).ParamName);
         Assert.False(GiValidation.TryRound(1, 361, 0, out _));
-        Assert.Equal("arc", Assert.Throws<ArgumentOutOfRangeException>(() => Stamp.Disk(1, 0, 361)).ParamName);
+        Assert.Equal("arc", Assert.Throws<ArgumentOutOfRangeException>(() => Stamp.Disk(world, 1, 0, 361)).ParamName);
+        World.Free(world);
     }
 }

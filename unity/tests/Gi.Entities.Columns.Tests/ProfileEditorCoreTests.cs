@@ -96,7 +96,7 @@ public sealed class ProfileEditorCoreTests
             var rng = new GiRandom(seed);
             var power = 5 + rng.Next(5);
             var world = GiWorld.New();
-            var stamps = new[] { GiStamp.Box(5, 5, 20), GiStamp.Tent(9, 9, 60), GiStamp.Disk(6, 40), GiStamp.Bell(33, 33, 80) };
+            var stamps = new[] { GiStamp.Box(world, 5, 5, 20), GiStamp.Tent(world, 9, 9, 60), GiStamp.Disk(world, 6, 40), GiStamp.Bell(world, 33, 33, 80) };
             try
             {
                 GiGrid.New(world, power, 0f, 0f, 1 << power);
@@ -117,7 +117,6 @@ public sealed class ProfileEditorCoreTests
             finally
             {
                 GiWorld.Free(world);
-                foreach (var stamp in stamps) GiStamp.Free(stamp);
             }
         }
 
@@ -144,9 +143,9 @@ public sealed class ProfileEditorCoreTests
     public void EveryLayerGetsAThumbnailFromARealWorldAndTheWorldIsFreed()
     {
         var spec = GiScenarioProfile.Standard().ToSpec();
-        var worlds = GiOrphans.LiveWorlds();
+        var worlds = GiLiveWorlds.Count();
         Assert.True(GiProfileThumbnails.TryRender(spec, out var layers, out var error), error);
-        Assert.Equal(worlds, GiOrphans.LiveWorlds());
+        Assert.Equal(worlds, GiLiveWorlds.Count());
         Assert.Equal(spec.Layers.Length, layers.Length);
         foreach (var layer in layers) Assert.Equal(GiProfileThumbnails.Side * GiProfileThumbnails.Side, layer.Length);
 

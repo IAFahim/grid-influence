@@ -5,28 +5,29 @@ namespace Gi.Tests;
 
 public sealed class ApiExamples
 {
-    private static readonly byte Box1 = Stamp.Box(1, 1, 16);
-    private static readonly byte Box2 = Stamp.Box(2, 2, 40);
-    private static readonly byte Box4 = Stamp.Box(4, 4, 50);
-    private static readonly byte Box8 = Stamp.Box(8, 8, 50);
-    private static readonly byte Box16 = Stamp.Box(16, 16, 90);
-    private static readonly byte Dome6 = Stamp.Dome(6, 40);
-    private static readonly byte Bell8 = Stamp.Bell(8, 8, 80);
-    private static readonly byte Bell12 = Stamp.Bell(12, 12, 40);
+    private static byte Box1(byte world) => Stamp.Box(world, 1, 1, 16);
+    private static byte Box2(byte world) => Stamp.Box(world, 2, 2, 40);
+    private static byte Box4(byte world) => Stamp.Box(world, 4, 4, 50);
+    private static byte Box8(byte world) => Stamp.Box(world, 8, 8, 50);
+    private static byte Box16(byte world) => Stamp.Box(world, 16, 16, 90);
+    private static byte Dome6(byte world) => Stamp.Dome(world, 6, 40);
+    private static byte Bell8(byte world) => Stamp.Bell(world, 8, 8, 80);
+    private static byte Bell12(byte world) => Stamp.Bell(world, 12, 12, 40);
 
     [Fact]
     public void Worlds_ClearFreeAndLayerBudget()
     {
         var w = World.New();
+        var dome6 = Dome6(w);
         var g = Grid.New(w, 8, 0f, 0f, 256f);
         var l = Layer.New(w);
-        World.Place(w, l, 128.5f, 64f, Dome6, 8);
+        World.Place(w, l, 128.5f, 64f, dome6, 8);
         World.Process(w);
         Assert.NotEqual(0, World.Query(w, g, l, 128, 64));
 
         World.Clear(w);
         Assert.Equal(0, World.Query(w, g, l, 128, 64));
-        World.Place(w, l, 10f, 10f, Dome6, 8);
+        World.Place(w, l, 10f, 10f, dome6, 8);
         World.Process(w);
         Assert.NotEqual(0, World.Query(w, g, l, 10, 10));
 
@@ -41,14 +42,18 @@ public sealed class ApiExamples
         var before = World.CopyWorldIds(Span<byte>.Empty);
 
         var first = World.New();
+
+        var box4 = Box4(first);
         var firstGrid = Grid.New(first, 7, 0f, 0f, 128f);
         var firstLayer = Layer.New(first);
-        World.Place(first, firstLayer, 64.5f, 64.5f, Box4, 4);
+        World.Place(first, firstLayer, 64.5f, 64.5f, box4, 4);
 
         var second = World.New();
+
+        var secondBox4 = Box4(second);
         var secondGrid = Grid.New(second, 7, 0f, 0f, 128f);
         var secondLayer = Layer.New(second);
-        World.Place(second, secondLayer, 64.5f, 64.5f, Box4, 2);
+        World.Place(second, secondLayer, 64.5f, 64.5f, secondBox4, 2);
 
         var ids = new byte[256];
         var live = World.CopyWorldIds(ids);
@@ -72,11 +77,12 @@ public sealed class ApiExamples
     {
         Assert.Equal(0, World.Revision(byte.MaxValue));
         var w = World.New();
+        var box1 = Box1(w);
         Grid.New(w, 6, 0f, 0f, 64f);
         var l = Layer.New(w);
         var revision = World.Revision(w);
 
-        var source = World.Place(w, l, 10.5f, 10.5f, Box1, 4);
+        var source = World.Place(w, l, 10.5f, 10.5f, box1, 4);
         World.Process(w);
         World.Move(w, source, 20.5f, 20.5f);
         Assert.Equal(revision, World.Revision(w));
@@ -86,7 +92,7 @@ public sealed class ApiExamples
 
         var cleared = World.Revision(w);
         World.Record(w);
-        World.Place(w, l, 20.5f, 20.5f, Box1, 4);
+        World.Place(w, l, 20.5f, 20.5f, box1, 4);
         World.Process(w);
         World.Rewind(w);
         World.Process(w);
@@ -163,11 +169,12 @@ public sealed class ApiExamples
     public void Grids_SeveralScalesAndOffsets()
     {
         var w = World.New();
+        var box16 = Box16(w);
         var steering = Grid.New(w, 9, 0f, 0f, 512f);
         var minimap = Grid.New(w, 7, 0f, 0f, 512f);
         var region = Grid.New(w, 8, 256f, 256f, 128f);
         var l = Layer.New(w);
-        World.Place(w, l, 300f, 300f, Box16, 4);
+        World.Place(w, l, 300f, 300f, box16, 4);
         World.Process(w);
 
         Assert.NotEqual(0L, World.Query(w, steering, l, 0, 0, 512, 512));
@@ -183,8 +190,8 @@ public sealed class ApiExamples
         var l = Layer.New(w);
         var stamps = new[]
         {
-            Stamp.Box(16, 16, 90), Stamp.Tent(16, 16, 90), Stamp.Bell(16, 16, 90),
-            Stamp.Disk(8, 90), Stamp.Cone(8, 90), Stamp.Dome(8, 90)
+            Stamp.Box(w, 16, 16, 90), Stamp.Tent(w, 16, 16, 90), Stamp.Bell(w, 16, 16, 90),
+            Stamp.Disk(w, 8, 90), Stamp.Cone(w, 8, 90), Stamp.Dome(w, 8, 90)
         };
         foreach (var stamp in stamps)
         {
@@ -193,33 +200,34 @@ public sealed class ApiExamples
             Assert.Equal(180, World.Query(w, g, l, 128, 128));
             World.Remove(w, id);
             World.Process(w);
-            Assert.True(Stamp.Free(stamp));
+            Assert.True(Stamp.Free(w, stamp));
         }
 
         var samples = new sbyte[6 * 6];
         for (var i = 0; i < samples.Length; i++) samples[i] = 5;
-        var raster = Stamp.New(samples, 6, 6);
+        var raster = Stamp.New(w, samples, 6, 6);
         var painted = World.Place(w, l, 64.5f, 64.5f, raster, 3);
         World.Process(w);
         Assert.Equal(3 * 5, World.Query(w, g, l, 64, 64));
         World.Remove(w, painted);
         World.Process(w);
-        Assert.True(Stamp.Free(raster));
+        Assert.True(Stamp.Free(w, raster));
     }
 
     [Fact]
     public void Layers_AllRecipes()
     {
         var w = World.New();
+        var box4 = Box4(w);
         var g = Grid.New(w, 7, 0f, 0f, 128f);
         var food = Layer.New(w);
         var threat = Layer.New(w);
         var mine = Layer.New(w);
         var theirs = Layer.New(w);
-        World.Place(w, food, 64.5f, 64.5f, Box4, 6);
-        World.Place(w, threat, 64.5f, 64.5f, Box4, 2);
-        World.Place(w, mine, 64.5f, 64.5f, Box4, 3);
-        World.Place(w, theirs, 64.5f, 64.5f, Box4, 5);
+        World.Place(w, food, 64.5f, 64.5f, box4, 6);
+        World.Place(w, threat, 64.5f, 64.5f, box4, 2);
+        World.Place(w, mine, 64.5f, 64.5f, box4, 3);
+        World.Place(w, theirs, 64.5f, 64.5f, box4, 5);
         World.Process(w);
 
         var safety = Layer.Sum(w, food, 1, threat, -2);
@@ -244,9 +252,10 @@ public sealed class ApiExamples
     public void Sources_LifecycleAndGainClamp()
     {
         var w = World.New();
+        var dome6 = Dome6(w);
         var g = Grid.New(w, 7, 0f, 0f, 128f);
         var l = Layer.New(w);
-        var me = World.Place(w, l, 64.5f, 64.5f, Dome6, 8);
+        var me = World.Place(w, l, 64.5f, 64.5f, dome6, 8);
         World.Move(w, me, 66.5f, 64.5f);
         World.Turn(w, me, MathF.PI / 4f);
         World.Scale(w, me, 1.5f);
@@ -267,9 +276,10 @@ public sealed class ApiExamples
     public void Time_FadeExpireAndTick()
     {
         var w = World.New();
+        var box1 = Box1(w);
         var g = Grid.New(w, 7, 0f, 0f, 128f);
         var l = Layer.New(w);
-        var me = World.Place(w, l, 64.5f, 64.5f, Box1, 16);
+        var me = World.Place(w, l, 64.5f, 64.5f, box1, 16);
         World.Fade(w, me, 0, 8);
         World.Expire(w, me, 8);
         World.Process(w);
@@ -285,21 +295,22 @@ public sealed class ApiExamples
     public void Journal_RecordStopAndRewind()
     {
         var w = World.New();
+        var box4 = Box4(w);
         var g = Grid.New(w, 7, 0f, 0f, 128f);
         var l = Layer.New(w);
-        World.Place(w, l, 20f, 20f, Box4, 4);
+        World.Place(w, l, 20f, 20f, box4, 4);
         World.Process(w);
         var baseline = World.Query(w, g, l, 0, 0, 128, 128);
 
         World.Record(w);
-        World.Place(w, l, 60f, 60f, Box4, 6);
+        World.Place(w, l, 60f, 60f, box4, 6);
         World.Process(w);
         World.Rewind(w);
         World.Process(w);
         Assert.Equal(baseline, World.Query(w, g, l, 0, 0, 128, 128));
 
         World.Record(w);
-        World.Place(w, l, 90f, 90f, Box4, 6);
+        World.Place(w, l, 90f, 90f, box4, 6);
         World.Process(w);
         World.StopRecording(w);
         World.Rewind(w);
@@ -311,10 +322,11 @@ public sealed class ApiExamples
     public unsafe void ReadingCells_EveryQuerySurface()
     {
         var w = World.New();
+        var box8 = Box8(w);
         var g = Grid.New(w, 8, 0f, 0f, 256f);
         var l = Layer.New(w);
-        World.Place(w, l, 64f, 32f, Box8, 6);
-        World.Place(w, l, 200f, 200f, Box8, 2);
+        World.Place(w, l, 64f, 32f, box8, 6);
+        World.Place(w, l, 200f, 200f, box8, 2);
         World.Process(w);
 
         Assert.Equal(6 * 50, World.Query(w, g, l, 64, 32));
@@ -346,14 +358,15 @@ public sealed class ApiExamples
     public unsafe void WhatChanged_ChangedAndBothChangedTilesForms()
     {
         var w = World.New();
+        var box8 = Box8(w);
         var g = Grid.New(w, 7, 0f, 0f, 128f);
         var l = Layer.New(w);
-        World.Place(w, l, 64.5f, 64.5f, Box8, 4);
+        World.Place(w, l, 64.5f, 64.5f, box8, 4);
         World.Process(w);
         var since = World.Tick(w);
         Assert.False(World.Changed(w, l, 64f, 64f, 24f, since));
 
-        World.Place(w, l, 20f, 20f, Box8, 4);
+        World.Place(w, l, 20f, 20f, box8, 4);
         World.Process(w);
         Assert.True(World.Changed(w, l, 20f, 20f, 24f, since));
         Assert.False(World.Changed(w, l, 100f, 100f, 24f, since));
@@ -369,11 +382,13 @@ public sealed class ApiExamples
     public void Sense_GridFreeReads()
     {
         var w = World.New();
+        var bell8 = Bell8(w);
+        var bell12 = Bell12(w);
         Grid.New(w, 8, 0f, 0f, 256f);
         var food = Layer.New(w);
         var threat = Layer.New(w);
-        World.Place(w, food, 128.5f, 128.5f, Bell12, 8);
-        var myAura = World.Place(w, threat, 128.5f, 128.5f, Bell8, 4);
+        World.Place(w, food, 128.5f, 128.5f, bell12, 8);
+        var myAura = World.Place(w, threat, 128.5f, 128.5f, bell8, 4);
         World.Process(w);
 
         Assert.True(World.Covers(w, 10f, 10f));
@@ -411,6 +426,7 @@ public sealed class ApiExamples
     public unsafe void Columns_SenseChangedMaskAndSync()
     {
         var w = World.New();
+        var box2 = Box2(w);
         Grid.New(w, 8, 0f, 0f, 256f);
         var threat = Layer.New(w);
         var ids = new World.SourceId[128];
@@ -420,7 +436,7 @@ public sealed class ApiExamples
         {
             xs[i] = 8f + i * 1.9f;
             ys[i] = 8f + i * 1.3f;
-            ids[i] = World.Place(w, threat, xs[i], ys[i], Box2, 4);
+            ids[i] = World.Place(w, threat, xs[i], ys[i], box2, 4);
         }
 
         World.Process(w);
@@ -453,6 +469,7 @@ public sealed class ApiExamples
     public unsafe void Worlds_BorrowedTransformRanges()
     {
         var w = World.New();
+        var box2 = Box2(w);
         var g = Grid.New(w, 8, 0f, 0f, 256f);
         var l = Layer.New(w);
         var ids = new World.SourceId[65];
@@ -460,7 +477,7 @@ public sealed class ApiExamples
         var ys = new float[65];
         for (var i = 0; i < ids.Length; i++)
         {
-            ids[i] = World.Place(w, l, 10f + i * 3, 10f, Box2, 4);
+            ids[i] = World.Place(w, l, 10f + i * 3, 10f, box2, 4);
             xs[i] = 10f + i * 3;
             ys[i] = 20f;
         }

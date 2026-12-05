@@ -2,21 +2,11 @@ using Gi.Entities.Authoring;
 using NUnit.Framework;
 using UnityEditor;
 using UnityEngine;
-using GiStamp = Gi.Stamp;
 
 namespace Gi.Entities.Editor.Tests
 {
     public sealed class GiStampStudioTests
     {
-        private static int DefinedStamps()
-        {
-            var count = 0;
-            for (var stamp = 1; stamp < 256; stamp++)
-                if (GiStamp.TryGetSpec((byte)stamp, out _))
-                    count++;
-            return count;
-        }
-
         private static GiStampAsset Stamp(GiStampShape shape)
         {
             var stamp = ScriptableObject.CreateInstance<GiStampAsset>();
@@ -69,7 +59,7 @@ namespace Gi.Entities.Editor.Tests
         [Test]
         public void EditingAnotherStampKeepsAtMostOneTemporaryStamp()
         {
-            var baseline = DefinedStamps();
+            var worlds = GiLiveWorlds.Count();
             var window = EditorWindow.CreateInstance<GiStampStudioWindow>();
             var stamps = new[] { Stamp(GiStampShape.Box), Stamp(GiStampShape.Disk), Stamp(GiStampShape.Bell) };
             try
@@ -78,7 +68,6 @@ namespace Gi.Entities.Editor.Tests
                 {
                     window.Edit(stamps[round % stamps.Length]);
                     Assert.That(window.TemporaryStamps, Is.LessThanOrEqualTo(1));
-                    Assert.That(DefinedStamps(), Is.LessThanOrEqualTo(baseline + 1));
                 }
             }
             finally
@@ -87,24 +76,23 @@ namespace Gi.Entities.Editor.Tests
                 foreach (var stamp in stamps) Object.DestroyImmediate(stamp);
             }
 
-            Assert.That(DefinedStamps(), Is.EqualTo(baseline));
+            Assert.That(GiLiveWorlds.Count(), Is.EqualTo(worlds));
         }
 
         [Test]
         public void ClosingTheStudioFreesItsGiWorldAndItsTemporaryStamp()
         {
-            var baseline = DefinedStamps();
-            var worlds = GiOrphans.LiveWorlds();
+            var worlds = GiLiveWorlds.Count();
             var stamp = Stamp(GiStampShape.Cone);
             var window = EditorWindow.CreateInstance<GiStampStudioWindow>();
             window.Edit(stamp);
-            Assert.That(GiOrphans.LiveWorlds(), Is.EqualTo(worlds + 1));
-            Assert.That(DefinedStamps(), Is.EqualTo(baseline + 1));
+            Assert.That(GiLiveWorlds.Count(), Is.EqualTo(worlds + 1));
+            Assert.That(window.TemporaryStamps, Is.EqualTo(1));
 
             Object.DestroyImmediate(window);
             Object.DestroyImmediate(stamp);
-            Assert.That(GiOrphans.LiveWorlds(), Is.EqualTo(worlds));
-            Assert.That(DefinedStamps(), Is.EqualTo(baseline));
+            Assert.That(GiLiveWorlds.Count(), Is.EqualTo(worlds));
+            Assert.That(window.TemporaryStamps, Is.EqualTo(0));
         }
 
         [Test]

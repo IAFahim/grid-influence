@@ -15,7 +15,7 @@ public sealed unsafe class FiniteInputTests : IDisposable
     private static readonly float[] Unreachable =
         { 3e9f, -3e9f, 1e20f, -1e20f, 4194304f, -4194304f, 4194305f, float.MaxValue, float.MinValue };
 
-    private readonly byte _box = Stamp.Box(8, 8, 100);
+    private readonly byte _box;
     private readonly byte _derived;
     private readonly byte _grid;
     private readonly byte _layer;
@@ -25,6 +25,7 @@ public sealed unsafe class FiniteInputTests : IDisposable
 
     public FiniteInputTests()
     {
+        _box = Stamp.Box(_world, 8, 8, 100);
         _grid = Grid.New(_world, GridPower, 0f, 0f, GridSize);
         _layer = Layer.New(_world);
         _derived = Layer.Sum(_world, _layer, 1, _layer, 1);
@@ -37,7 +38,6 @@ public sealed unsafe class FiniteInputTests : IDisposable
     public void Dispose()
     {
         World.Free(_world);
-        Assert.True(Stamp.Free(_box));
     }
 
     public static TheoryData<float, float> OutsidePositions()
@@ -260,7 +260,7 @@ public sealed unsafe class FiniteInputTests : IDisposable
         var twin = World.New();
         var twinGrid = Grid.New(twin, GridPower, 0f, 0f, GridSize);
         var twinLayer = Layer.New(twin);
-        var stamp = Stamp.Box(2, 2, 1);
+        var stamp = SharedStamp.In(w => Stamp.Box(w, 2, 2, 1), world, twin);
         try
         {
             var mine = new World.SourceId[count];
@@ -364,7 +364,6 @@ public sealed unsafe class FiniteInputTests : IDisposable
         {
             World.Free(world);
             World.Free(twin);
-            Assert.True(Stamp.Free(stamp));
         }
     }
 
@@ -379,8 +378,12 @@ public sealed unsafe class FiniteInputTests : IDisposable
         var directLayer = Layer.New(direct);
         var stamps = new[]
         {
-            Stamp.Box(5, 3, 40), Stamp.Tent(7, 5, 60), Stamp.Bell(9, 9, 70),
-            Stamp.Disk(6, 50), Stamp.Cone(6, 50, 270), Stamp.Dome(6, 50)
+            SharedStamp.In(w => Stamp.Box(w, 5, 3, 40), parked, direct),
+            SharedStamp.In(w => Stamp.Tent(w, 7, 5, 60), parked, direct),
+            SharedStamp.In(w => Stamp.Bell(w, 9, 9, 70), parked, direct),
+            SharedStamp.In(w => Stamp.Disk(w, 6, 50), parked, direct),
+            SharedStamp.In(w => Stamp.Cone(w, 6, 50, 270), parked, direct),
+            SharedStamp.In(w => Stamp.Dome(w, 6, 50), parked, direct)
         };
         try
         {
@@ -427,7 +430,6 @@ public sealed unsafe class FiniteInputTests : IDisposable
         {
             World.Free(parked);
             World.Free(direct);
-            foreach (var stamp in stamps) Assert.True(Stamp.Free(stamp));
         }
     }
 

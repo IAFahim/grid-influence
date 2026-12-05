@@ -14,9 +14,9 @@ internal static unsafe class Receipts
         var other = Layer.New(world);
         Grid.New(world, 5, 128f, 128f, 32f);
         var empty = Inspection.Read(world);
-        var box = Stamp.Box(4, 4, 60);
+        var box = Stamp.Box(world, 4, 4, 60);
         ReadOnlySpan<sbyte> samples = [-10, 0, 0, 20];
-        var raster = Stamp.New(samples, 2, 2);
+        var raster = Stamp.New(world, samples, 2, 2);
         var a = World.Place(world, layer, 16f, 16f, box, 2);
         var b = World.Place(world, other, 48f, 48f, raster, 2);
         var pending = Inspection.Read(world);
@@ -99,7 +99,7 @@ internal static unsafe class Receipts
         var mutationOk = World.Query(world, grid, other, 16, 16) == 80 &&
                          World.Query(world, grid, other, 48, 48) == 0;
 
-        var t = World.Place(world, layer, 48f, 48f, Stamp.Tent(8, 8, 40), 3);
+        var t = World.Place(world, layer, 48f, 48f, Stamp.Tent(world, 8, 8, 40), 3);
         World.Process(world);
         var tented = Inspection.Read(world);
         var tentOk = tented.TentTiles == 1 && tented.TentBytes == PlaneStore.Int64Unit &&
@@ -109,7 +109,7 @@ internal static unsafe class Receipts
         var tentGone = Inspection.Read(world);
         tentOk = tentOk && tentGone.TentTiles == 0 && tentGone.TentBytes == 0;
 
-        var bell = World.Place(world, layer, 48f, 48f, Stamp.Bell(12, 12, 40), 3);
+        var bell = World.Place(world, layer, 48f, 48f, Stamp.Bell(world, 12, 12, 40), 3);
         World.Process(world);
         var belled = Inspection.Read(world);
         var bellOk = belled.BellTiles == 1 && belled.BellBytes == PlaneStore.Int64Unit &&

@@ -11,8 +11,8 @@ public unsafe class RegionQueryTests
     {
         var rng = new Random(seed);
         var world = World.New();
-        var box = Stamp.Box(5, 7, 11);
-        var tent = Stamp.Tent(12, 12, 30);
+        var box = Stamp.Box(world, 5, 7, 11);
+        var tent = Stamp.Tent(world, 12, 12, 30);
         try
         {
             var grid = Grid.New(world, 7, 0f, 0f, 128f);
@@ -52,8 +52,6 @@ public unsafe class RegionQueryTests
         finally
         {
             World.Free(world);
-            Stamp.Free(box);
-            Stamp.Free(tent);
         }
     }
 }

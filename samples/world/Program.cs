@@ -16,7 +16,7 @@ void AggroRange()
     var w = World.New();
     var g = Grid.New(w, 8, 0f, 0f, 512f);
     var threat = Layer.New(w);
-    var aggro = Stamp.Box(80, 80, 1);
+    var aggro = Stamp.Box(w, 80, 80, 1);
     var rng = new Random(7);
 
     for (var i = 0; i < 300; i++)
@@ -35,7 +35,7 @@ void MultiResolutionTraffic()
     var dense = Grid.New(w, 10, 256f, 0f, 1024f);
     var coarse = Grid.New(w, 5, 1280f, 0f, 256f);
     var traffic = Layer.New(w);
-    var car = Stamp.Box(6, 6, 4);
+    var car = Stamp.Box(w, 6, 6, 4);
     var rng = new Random(11);
 
     for (var i = 0; i < 3000; i++)
@@ -70,7 +70,7 @@ void RasterStamp()
         samples[y * 9 + x] = (sbyte)Math.Max(0, 40 - d * 8);
     }
 
-    var blob = Stamp.New(samples, 9, 9);
+    var blob = Stamp.New(w, samples, 9, 9);
     for (var i = 0; i < 80; i++)
         World.Place(w, l, i * 1.4f + 4f, 64f + i % 7 - 3f, blob, 6);
     World.Process(w);
@@ -88,8 +88,8 @@ void BestSpot()
     var food = Layer.New(w);
     var threat = Layer.New(w);
     var score = Layer.Sum(w, food, 1, threat, -2);
-    var berries = Stamp.Dome(10, 60);
-    var wolves = Stamp.Cone(24, 50);
+    var berries = Stamp.Dome(w, 10, 60);
+    var wolves = Stamp.Cone(w, 24, 50);
     var rng = new Random(5);
     for (var i = 0; i < 40; i++)
         World.Place(w, food, (float)(rng.NextDouble() * 256), (float)(rng.NextDouble() * 256), berries, 4);
@@ -108,7 +108,7 @@ void VisionCone()
     var w = World.New();
     var g = Grid.New(w, 7, 0f, 0f, 128f);
     var seen = Layer.New(w);
-    var guard = World.Place(w, seen, 64f, 64f, Stamp.Cone(30, 100, 70), 1);
+    var guard = World.Place(w, seen, 64f, 64f, Stamp.Cone(w, 30, 100, 70), 1);
     foreach (var (label, angle) in new[] { ("+x", 0f), ("+y", MathF.PI / 2f), ("-x", MathF.PI) })
     {
         World.Turn(w, guard, angle);
@@ -124,7 +124,7 @@ void ScentTrail()
     var w = World.New();
     var g = Grid.New(w, 7, 0f, 0f, 128f);
     var scent = Layer.New(w);
-    var crumb = Stamp.Dome(3, 40);
+    var crumb = Stamp.Dome(w, 3, 40);
     for (var step = 0; step < 40; step++)
     {
         var id = World.Place(w, scent, 10f + step * 2.5f, 64f, crumb, 16);
@@ -143,8 +143,8 @@ void NearestFood()
     var w = World.New();
     Grid.New(w, 7, 0f, 0f, 128f);
     var food = Layer.New(w);
-    World.Place(w, food, 30f, 70f, Stamp.Disk(3, 20), 1);
-    World.Place(w, food, 90f, 60f, Stamp.Disk(3, 80), 1);
+    World.Place(w, food, 30f, 70f, Stamp.Disk(w, 3, 20), 1);
+    World.Place(w, food, 90f, 60f, Stamp.Disk(w, 3, 80), 1);
     World.Process(w);
 
     World.TrySenseNearest(w, food, 64f, 64f, 60f, 10, out var any, out var ax, out var ay);
@@ -158,7 +158,7 @@ void Rollback()
     var w = World.New();
     var g = Grid.New(w, 7, 0f, 0f, 128f);
     var threat = Layer.New(w);
-    var alarm = Stamp.Disk(6, 30);
+    var alarm = Stamp.Disk(w, 6, 30);
     var guard = World.Place(w, threat, 64f, 64f, alarm, 8);
     World.Process(w);
 
@@ -189,5 +189,4 @@ void Rollback()
                       $"{World.QueryAt(undo, g, threat, 96f, 96f)} here, {World.QueryAt(undo, g, threat, 64f, 64f)} at the start");
     World.Free(w);
     World.Free(undo);
-    Stamp.Free(alarm);
 }

@@ -297,7 +297,7 @@ public static unsafe partial class World
         oy = 0;
         width = 0;
         height = 0;
-        var v = StampCatalog.Get(root, stamp);
+        var v = StampCatalog.Get(w, stamp);
         if (v->Kind != StampKind.ConstantRectangle) return false;
 
         var precision = LayerPrecision(w, layer);

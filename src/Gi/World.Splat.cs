@@ -154,7 +154,7 @@ public static unsafe partial class World
         var count = Math.Min(Math.Min(xs.Length, ys.Length), Math.Min(stamps.Length, gains.Length));
         var applied = 0;
         for (var i = 0; i < count; i++)
-            if (StampCatalog.Valid(root, stamps[i]) && EmitSplat(root, w, layer, xs[i], ys[i], stamps[i], gains[i]))
+            if (StampCatalog.Valid(w, stamps[i]) && EmitSplat(root, w, layer, xs[i], ys[i], stamps[i], gains[i]))
                 applied++;
         return applied;
     }
@@ -171,7 +171,7 @@ public static unsafe partial class World
     [MethodImpl(Jit.Hot)]
     private static bool CanSplat(GiRoot* root, WorldCtx* w, byte layer, byte stamp)
     {
-        return layer < w->LayerCount && IsTransient(w, layer) && StampCatalog.Valid(root, stamp);
+        return layer < w->LayerCount && IsTransient(w, layer) && StampCatalog.Valid(w, stamp);
     }
 
     [MethodImpl(Jit.Hot)]
@@ -226,7 +226,7 @@ public static unsafe partial class World
         [MethodImpl(Jit.Hot)]
         public bool Add(float x, float y, byte stamp, sbyte gain)
         {
-            if (_world == null || !StampCatalog.Valid(_root, stamp) || !EmitSplat(_root, _world, _layer, x, y, stamp, gain))
+            if (_world == null || !StampCatalog.Valid(_world, stamp) || !EmitSplat(_root, _world, _layer, x, y, stamp, gain))
                 return false;
 
             Count++;

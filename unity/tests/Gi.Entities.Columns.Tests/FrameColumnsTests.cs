@@ -13,14 +13,14 @@ public sealed class FrameColumnsTests
 {
     private static GiProfileSpec Standard() => GiScenarioProfile.Standard().ToSpec();
 
-    private static GiBuildStatus Build(GiProfileSpec spec, GiStampRegistry registry, out byte world, out GiTables tables) =>
-        GiWorldBuilder.TryBuild(spec.Grids, spec.Layers, spec.Stamps, spec.Cells, registry, out world, out tables);
+    private static GiBuildStatus Build(GiProfileSpec spec, out byte world, out GiTables tables) =>
+        GiWorldBuilder.TryBuild(spec.Grids, spec.Layers, spec.Stamps, spec.Cells, out world, out tables);
 
-    private static int DefinedStamps()
+    private static int DefinedStamps(byte world)
     {
         var count = 0;
         for (var stamp = 1; stamp < 256; stamp++)
-            if (GiStamp.TryGetSpec((byte)stamp, out _))
+            if (GiStamp.TryGetSpec(world, (byte)stamp, out _))
                 count++;
         return count;
     }
@@ -150,74 +150,38 @@ public sealed class FrameColumnsTests
     }
 
     [Fact]
-    public void RegistrySharesEqualStampsAndFreesAfterTheLastRelease()
+    public void BuilderBakesEveryStampIntoTheWorldItBuilds()
     {
-        var registry = new GiStampRegistry();
         var spec = Standard();
-        var before = DefinedStamps();
+        Assert.Equal(GiBuildStatus.Built, Build(spec, out var world, out var tables));
+        Assert.Equal(spec.Stamps.Length, DefinedStamps(world));
+        for (var i = 0; i < spec.Stamps.Length; i++)
+        {
+            Assert.True(tables.TryStamp(new GiStampKey((byte)i), out var id));
+            Assert.True(GiStamp.TryGetSpec(world, id, out _));
+        }
 
-        Assert.True(registry.TryAcquire(spec.Stamps[0], spec.Cells, out var first));
-        Assert.True(registry.TryAcquire(spec.Stamps[0], spec.Cells, out var second));
-        Assert.True(registry.TryAcquire(spec.Stamps[1], spec.Cells, out var other));
-        Assert.Equal(first, second);
-        Assert.NotEqual(first, other);
-        Assert.Equal(2, registry.LiveCount);
-        Assert.Equal(before + 2, DefinedStamps());
-
-        registry.Release(first);
-        Assert.Equal(2, registry.LiveCount);
-        registry.Release(second);
-        Assert.Equal(1, registry.LiveCount);
-        Assert.Equal(before + 1, DefinedStamps());
-        registry.Release(other);
-        Assert.Equal(0, registry.LiveCount);
-        Assert.Equal(before, DefinedStamps());
-        registry.Release(other);
-        Assert.Equal(before, DefinedStamps());
+        GiWorldBuilder.Release(world);
+        Assert.Equal(0, DefinedStamps(world));
     }
 
     [Fact]
-    public void RegistryRefusesRatherThanThrowsWhenTheCatalogIsFull()
+    public void AProfileOfTwoHundredFiftyFiveStampsFitsOneWorld()
     {
-        var registry = new GiStampRegistry();
-        var held = new List<byte>();
-        try
-        {
-            var spec = new GiStampSpec { Shape = GiStampShape.Box, Width = 1, Height = 1 };
-            var added = 0;
-            for (var value = -128; value < 128 && added < 300; value++)
-            {
-                spec.Value = (sbyte)value;
-                if (!registry.TryAcquire(spec, ReadOnlySpan<sbyte>.Empty, out var id)) break;
-                held.Add(id);
-                added++;
-            }
-
-            for (var width = 2; width < 40; width++)
-            {
-                spec.Width = (ushort)width;
-                spec.Value = 5;
-                if (registry.TryAcquire(spec, ReadOnlySpan<sbyte>.Empty, out var id)) held.Add(id);
-                else break;
-            }
-
-            Assert.False(registry.TryAcquire(new GiStampSpec { Shape = GiStampShape.Disk, Radius = 3, Arc = 360, Value = 77 },
-                ReadOnlySpan<sbyte>.Empty, out _));
-        }
-        finally
-        {
-            foreach (var id in held) registry.Release(id);
-        }
-
-        Assert.Equal(0, registry.LiveCount);
+        var spec = Standard();
+        spec.Stamps = new GiStampSpec[255];
+        for (var i = 0; i < spec.Stamps.Length; i++)
+            spec.Stamps[i] = new GiStampSpec { Shape = GiStampShape.Box, Width = 1, Height = 1, Value = (sbyte)(i - 128) };
+        Assert.Equal(GiBuildStatus.Built, Build(spec, out var world, out _));
+        Assert.Equal(255, DefinedStamps(world));
+        GiWorldBuilder.Release(world);
     }
 
     [Fact]
     public void BuilderMakesTheSameFieldAsTheReferenceConstruction()
     {
         var profile = GiScenarioProfile.Standard();
-        var registry = new GiStampRegistry();
-        Assert.Equal(GiBuildStatus.Built, Build(profile.ToSpec(), registry, out var world, out var tables));
+        Assert.Equal(GiBuildStatus.Built, Build(profile.ToSpec(), out var world, out var tables));
         using var reference = GiScenarioWorld.Create(profile);
 
         Assert.Equal(profile.Grids.Length, tables.GridCount);
@@ -246,38 +210,29 @@ public sealed class FrameColumnsTests
             Assert.Equal(GiFieldHash.OfLayer(reference.World, reference.Layers[l]), GiFieldHash.OfLayer(world, layerId));
         }
 
-        GiWorldBuilder.Release(world, tables, registry);
-        Assert.Equal(0, registry.LiveCount);
+        GiWorldBuilder.Release(world);
     }
 
     [Fact]
     public void BuildAndFreeOneThousandTimesLeavesNothingBehind()
     {
-        var registry = new GiStampRegistry();
         var spec = Standard();
-        var worlds = GiOrphans.LiveWorlds();
-        var stamps = DefinedStamps();
+        var worlds = GiLiveWorlds.Count();
         for (var i = 0; i < 1000; i++)
         {
-            Assert.Equal(GiBuildStatus.Built, Build(spec, registry, out var world, out var tables));
-            GiWorldBuilder.Release(world, tables, registry);
+            Assert.Equal(GiBuildStatus.Built, Build(spec, out var world, out var tables));
+            GiWorldBuilder.Release(world);
         }
 
-        Assert.Equal(worlds, GiOrphans.LiveWorlds());
-        Assert.Equal(stamps, DefinedStamps());
-        Assert.Equal(0, registry.LiveCount);
-        Assert.Equal(0, registry.DeferredCount);
+        Assert.Equal(worlds, GiLiveWorlds.Count());
     }
 
     [Fact]
-    public void TwoWorldsOnOneProfileShareStampsUntilTheLastIsFreed()
+    public void TwoWorldsOnOneProfileGetTheSameIdsInTheirOwnCatalogs()
     {
-        var registry = new GiStampRegistry();
         var spec = Standard();
-        var stamps = DefinedStamps();
-        Assert.Equal(GiBuildStatus.Built, Build(spec, registry, out var first, out var firstTables));
-        Assert.Equal(GiBuildStatus.Built, Build(spec, registry, out var second, out var secondTables));
-        Assert.Equal(stamps + spec.Stamps.Length, DefinedStamps());
+        Assert.Equal(GiBuildStatus.Built, Build(spec, out var first, out var firstTables));
+        Assert.Equal(GiBuildStatus.Built, Build(spec, out var second, out var secondTables));
         for (var i = 0; i < spec.Stamps.Length; i++)
         {
             firstTables.TryStamp(new GiStampKey((byte)i), out var a);
@@ -285,109 +240,97 @@ public sealed class FrameColumnsTests
             Assert.Equal(a, b);
         }
 
-        GiWorldBuilder.Release(first, firstTables, registry);
-        Assert.Equal(stamps + spec.Stamps.Length, DefinedStamps());
-        GiWorldBuilder.Release(second, secondTables, registry);
-        Assert.Equal(stamps, DefinedStamps());
+        GiWorldBuilder.Release(first);
+        Assert.Equal(0, DefinedStamps(first));
+        Assert.Equal(spec.Stamps.Length, DefinedStamps(second));
+        GiWorldBuilder.Release(second);
     }
 
     [Fact]
     public void InvalidProfilesAreRefusedWithoutThrowingOrLeaking()
     {
-        var registry = new GiStampRegistry();
-        var worlds = GiOrphans.LiveWorlds();
-        var stamps = DefinedStamps();
+        var worlds = GiLiveWorlds.Count();
 
         var tooManyLayers = Standard();
         tooManyLayers.Layers = new GiLayerSpec[33];
-        Assert.Equal(GiBuildStatus.TooManyLayers, Build(tooManyLayers, registry, out _, out _));
+        Assert.Equal(GiBuildStatus.TooManyLayers, Build(tooManyLayers, out _, out _));
 
         var forwardReference = Standard();
         forwardReference.Layers[3].First = 5;
-        Assert.Equal(GiBuildStatus.InvalidLayer, Build(forwardReference, registry, out _, out _));
+        Assert.Equal(GiBuildStatus.InvalidLayer, Build(forwardReference, out _, out _));
 
         var badMask = Standard();
         badMask.Layers[3] = new GiLayerSpec { Kind = GiLayerKind.Mask, First = 0, Second = 1, MaskLow = 5, MaskHigh = -5 };
-        Assert.Equal(GiBuildStatus.InvalidLayer, Build(badMask, registry, out _, out _));
+        Assert.Equal(GiBuildStatus.InvalidLayer, Build(badMask, out _, out _));
 
         var badPrecision = Standard();
         badPrecision.Layers[0].PhaseBits = 9;
-        Assert.Equal(GiBuildStatus.InvalidLayer, Build(badPrecision, registry, out _, out _));
+        Assert.Equal(GiBuildStatus.InvalidLayer, Build(badPrecision, out _, out _));
 
         var badPower = Standard();
         badPower.Grids[0].Power = 4;
-        Assert.Equal(GiBuildStatus.InvalidGrid, Build(badPower, registry, out _, out _));
+        Assert.Equal(GiBuildStatus.InvalidGrid, Build(badPower, out _, out _));
 
         var badSize = Standard();
         badSize.Grids[0].Size = float.NaN;
-        Assert.Equal(GiBuildStatus.InvalidGrid, Build(badSize, registry, out _, out _));
+        Assert.Equal(GiBuildStatus.InvalidGrid, Build(badSize, out _, out _));
 
         var badRadius = Standard();
         badRadius.Stamps[2].Radius = 0;
-        Assert.Equal(GiBuildStatus.InvalidStamp, Build(badRadius, registry, out _, out _));
+        Assert.Equal(GiBuildStatus.InvalidStamp, Build(badRadius, out _, out _));
 
         var badRaster = Standard();
         badRaster.Stamps[3].CellCount = 3;
-        Assert.Equal(GiBuildStatus.InvalidStamp, Build(badRaster, registry, out _, out _));
+        Assert.Equal(GiBuildStatus.InvalidStamp, Build(badRaster, out _, out _));
 
         var noGrids = Standard();
         noGrids.Grids = Array.Empty<GiGridSpec>();
-        Assert.Equal(GiBuildStatus.NoGrids, Build(noGrids, registry, out _, out _));
+        Assert.Equal(GiBuildStatus.NoGrids, Build(noGrids, out _, out _));
 
         var noLayers = Standard();
         noLayers.Layers = Array.Empty<GiLayerSpec>();
-        Assert.Equal(GiBuildStatus.NoLayers, Build(noLayers, registry, out _, out _));
+        Assert.Equal(GiBuildStatus.NoLayers, Build(noLayers, out _, out _));
 
         var tooManyGrids = Standard();
         tooManyGrids.Grids = new GiGridSpec[33];
-        Assert.Equal(GiBuildStatus.TooManyGrids, Build(tooManyGrids, registry, out _, out _));
+        Assert.Equal(GiBuildStatus.TooManyGrids, Build(tooManyGrids, out _, out _));
 
         var tooManyStamps = Standard();
         tooManyStamps.Stamps = new GiStampSpec[256];
-        Assert.Equal(GiBuildStatus.TooManyStamps, Build(tooManyStamps, registry, out _, out _));
+        Assert.Equal(GiBuildStatus.TooManyStamps, Build(tooManyStamps, out _, out _));
 
-        Assert.Equal(worlds, GiOrphans.LiveWorlds());
-        Assert.Equal(stamps, DefinedStamps());
-        Assert.Equal(0, registry.LiveCount);
+        Assert.Equal(worlds, GiLiveWorlds.Count());
     }
 
     [Fact]
     public void TheWorldLimitIsAStatusNotAnException()
     {
-        var registry = new GiStampRegistry();
         var held = new List<byte>();
         try
         {
-            while (GiOrphans.LiveWorlds() < 255) held.Add(GiWorld.New());
-            Assert.Equal(GiBuildStatus.WorldLimit, Build(Standard(), registry, out _, out _));
+            while (GiLiveWorlds.Count() < 255) held.Add(GiWorld.New());
+            Assert.Equal(GiBuildStatus.WorldLimit, Build(Standard(), out _, out _));
         }
         finally
         {
             foreach (var world in held) GiWorld.Free(world);
         }
 
-        Assert.Equal(0, registry.LiveCount);
     }
 
     [Fact]
-    public void ReclaimFreesWorldsAndStampsNobodyOwns()
+    public void ReclaimFreesEveryWorldAndTheStampsItOwns()
     {
-        var registry = new GiStampRegistry();
-        Assert.Equal(GiBuildStatus.Built, Build(Standard(), registry, out _, out _));
+        Assert.Equal(GiBuildStatus.Built, Build(Standard(), out var built, out _));
         var strayWorld = GiWorld.New();
-        var strayStamp = GiStamp.Box(2, 2, 10);
+        var strayStamp = GiStamp.Box(strayWorld, 2, 2, 10);
         GiWorld.Place(strayWorld, GiLayer.New(strayWorld), 1f, 1f, strayStamp, 1, out _);
 
-        var report = GiOrphans.Reclaim(registry);
-        Assert.True(report.Found);
-        Assert.True(report.Worlds >= 2);
-        Assert.True(report.Stamps >= Standard().Stamps.Length + 1);
-        Assert.True(report.Torn);
-        Assert.Equal(0, GiOrphans.LiveWorlds());
-        Assert.Equal(0, DefinedStamps());
-        Assert.Equal(0, registry.LiveCount);
-
-        Assert.False(GiOrphans.Reclaim(registry).Found);
+        Assert.True(GiLiveWorlds.Reclaim() >= 2);
+        Assert.Equal(0, GiLiveWorlds.Count());
+        Assert.Equal(0, DefinedStamps(built));
+        Assert.False(GiStamp.TryGetSpec(strayWorld, strayStamp, out _));
+        Assert.Equal(0, GiLiveWorlds.Reclaim());
     }
 
     [Theory]
@@ -419,13 +362,12 @@ public sealed class FrameColumnsTests
         Assert.True(float.IsNaN(px));
         Assert.True(float.IsPositiveInfinity(py));
 
-        var registry = new GiStampRegistry();
-        Assert.Equal(GiBuildStatus.Built, Build(Standard(), registry, out var world, out var tables));
+        Assert.Equal(GiBuildStatus.Built, Build(Standard(), out var world, out var tables));
         tables.TryLayer(new GiLayerKey(0), out var layer);
         tables.TryStamp(new GiStampKey(0), out var stamp);
         GiWorld.Place(world, layer, px, py, stamp, 4, out var status);
         Assert.Equal(GiWorld.WriteStatus.NonFinite, status);
-        GiWorldBuilder.Release(world, tables, registry);
+        GiWorldBuilder.Release(world);
     }
 
     public static TheoryData<GiPlaneAxes, int, int> Directions() => new()
@@ -461,9 +403,8 @@ public sealed class FrameColumnsTests
         var plane = new GiPlane(axes, 0f, 0f);
         var heading = plane.Heading(qx, qy, qz, qw);
 
-        var registry = new GiStampRegistry();
         var spec = Standard();
-        Assert.Equal(GiBuildStatus.Built, Build(spec, registry, out var world, out var tables));
+        Assert.Equal(GiBuildStatus.Built, Build(spec, out var world, out var tables));
         tables.TryLayer(new GiLayerKey(1), out var layer);
         tables.TryStamp(new GiStampKey(2), out var cone);
         tables.TryGrid(1, out var grid);
@@ -476,6 +417,6 @@ public sealed class FrameColumnsTests
         Assert.True(best > 0);
         var cell = (int)(32.5f * (1 << 7) / 64f);
         Assert.True((bx - cell) * dx + (by - cell) * dy > 0, $"{axes} {dx},{dy}: peak ({bx},{by}) around {cell}");
-        GiWorldBuilder.Release(world, tables, registry);
+        GiWorldBuilder.Release(world);
     }
 }

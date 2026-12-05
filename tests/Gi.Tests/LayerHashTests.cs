@@ -55,7 +55,7 @@ public sealed unsafe class LayerHashTests
         var world = World.New();
         Grid.New(world, 6, 0f, 0f, 64f);
         var layer = Layer.New(world);
-        var stamp = Stamp.Box(4, 4, 20);
+        var stamp = Stamp.Box(world, 4, 4, 20);
 
         Assert.Equal(0ul, World.LayerHash(world, 0, layer));
         World.Place(world, layer, 10f, 10f, stamp, 3);
@@ -69,7 +69,6 @@ public sealed unsafe class LayerHashTests
         World.Process(world);
         Assert.Equal(0ul, World.LayerHash(world, 0, layer));
         Assert.True(World.Free(world));
-        Assert.True(Stamp.Free(stamp));
     }
 
     [Fact]
@@ -82,8 +81,8 @@ public sealed unsafe class LayerHashTests
         var threat = Layer.New(world);
         var derived = Layer.Sum(world, food, 1, threat, -1);
         var transient = Layer.New(world, Layer.Residency.Transient, Layer.Precision.Half);
-        var box = Stamp.Box(8, 8, 40);
-        var cone = Stamp.Cone(6, 60, 180);
+        var box = Stamp.Box(world, 8, 8, 40);
+        var cone = Stamp.Cone(world, 6, 60, 180);
         var page = new short[128 * 128];
 
         var ids = new World.SourceId[24];
@@ -128,8 +127,6 @@ public sealed unsafe class LayerHashTests
             Assert.Equal(0ul, World.LayerHash(world, 0, layer));
 
         Assert.True(World.Free(world));
-        Assert.True(Stamp.Free(box));
-        Assert.True(Stamp.Free(cone));
     }
 
     [Fact]
@@ -138,7 +135,7 @@ public sealed unsafe class LayerHashTests
         var world = World.New();
         Grid.New(world, 6, 0f, 0f, 64f);
         var layer = Layer.New(world);
-        var box = Stamp.Box(4, 4, 30);
+        var box = Stamp.Box(world, 4, 4, 30);
         Assert.Equal(0ul, World.TileHash(world, 0, layer, 0));
         World.Place(world, layer, 10f, 10f, box, 3);
         World.Process(world);
@@ -150,7 +147,6 @@ public sealed unsafe class LayerHashTests
         Assert.Equal(0ul, World.TileHash(world, 0, (byte)(layer + 1), 0));
         Assert.Equal(0ul, World.TileHash(250, 0, layer, 0));
         Assert.True(World.Free(world));
-        Assert.True(Stamp.Free(box));
     }
 
     [Fact]
@@ -182,7 +178,7 @@ public sealed unsafe class LayerHashTests
 
         var first = Build();
         var second = Build();
-        var stamp = Stamp.Tent(10, 10, 50);
+        var stamp = SharedStamp.In(w => Stamp.Tent(w, 10, 10, 50), first, second);
         for (var frame = 0; frame < 20; frame++)
         {
             for (var w = 0; w < 2; w++)
@@ -204,6 +200,5 @@ public sealed unsafe class LayerHashTests
 
         Assert.True(World.Free(first));
         Assert.True(World.Free(second));
-        Assert.True(Stamp.Free(stamp));
     }
 }

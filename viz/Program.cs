@@ -45,11 +45,11 @@ void Combat()
     var trailL = scene.Layer(w, "trail", "#40c4ff");
     var danger = scene.Layer(w, "danger", "#69f0ae");
 
-    var boss = Gaussian(48, 120);
+    var boss = Gaussian(w, 48, 120);
     World.Place(w, threat, 140f, 120f, boss, 16);
     scene.Mark(140f, 120f, threat, "boss");
 
-    var minion = Stamp.Box(10, 10, 45);
+    var minion = Stamp.Box(w, 10, 10, 45);
     var rng = new Random(7);
     for (var i = 0; i < 7; i++)
     {
@@ -59,7 +59,7 @@ void Combat()
         World.Place(w, threat, x, y, minion, (sbyte)(4 + rng.Next(7)));
     }
 
-    var trailStamp = Stamp.Box(8, 8, 28);
+    var trailStamp = Stamp.Box(w, 8, 8, 28);
     for (var i = 0; i < 28; i++)
     {
         var t = i / 27.0;
@@ -67,9 +67,9 @@ void Combat()
             205f - (float)(t * 140) + (float)(Math.Sin(t * 9) * 9), trailStamp, (sbyte)(14 - i / 2));
     }
 
-    World.Place(w, danger, 62f, 60f, Gaussian(36, -100), 12);
+    World.Place(w, danger, 62f, 60f, Gaussian(w, 36, -100), 12);
     scene.Mark(62f, 60f, danger, "water");
-    var fear = Stamp.Box(6, 6, -60);
+    var fear = Stamp.Box(w, 6, 6, -60);
     for (var i = 0; i < 3; i++)
         World.Place(w, danger, 180f + (float)(rng.NextDouble() * 50), 170f + (float)(rng.NextDouble() * 50), fear, 6);
 
@@ -88,26 +88,26 @@ void BrushZoo()
     var g = Grid.New(w, 8, 0f, 0f, 256f);
     var brushes = scene.Layer(w, "brushes", "#ffb74d");
 
-    World.Place(w, brushes, 70f, 84f, Gaussian(48, 110), 14);
+    World.Place(w, brushes, 70f, 84f, Gaussian(w, 48, 110), 14);
     scene.Mark(70f, 84f, brushes, "gaussian");
 
-    var diamond = Shape(25, 25,
+    var diamond = Shape(w, 25, 25,
         (dx, dy, r) => (sbyte)(Math.Abs(dx) + Math.Abs(dy) <= r ? 70 - 5 * (Math.Abs(dx) + Math.Abs(dy)) : 0));
     World.Place(w, brushes, 158f, 66f, diamond, 12);
     scene.Mark(158f, 66f, brushes, "diamond");
 
-    var streak = Shape(28, 9,
+    var streak = Shape(w, 28, 9,
         (x, y, _) => (sbyte)(Math.Abs(x - 3.2 * y - 2) < 1.5 ? 70 : Math.Abs(x - 3.2 * y - 2) < 3 ? 35 : 0));
     World.Place(w, brushes, 52f, 190f, streak, 10);
     scene.Mark(52f, 190f, brushes, "streak");
 
-    World.Place(w, brushes, 206f, 186f, Noise(21, 60, 3), 10);
+    World.Place(w, brushes, 206f, 186f, Noise(w, 21, 60, 3), 10);
     scene.Mark(206f, 186f, brushes, "noise");
 
-    World.Place(w, brushes, 118f, 196f, Letters(), 12);
+    World.Place(w, brushes, 118f, 196f, Letters(w), 12);
     scene.Mark(118f, 196f, brushes, "letters");
 
-    World.Place(w, brushes, 110f, 108f, Gaussian(30, -110), 10);
+    World.Place(w, brushes, 110f, 108f, Gaussian(w, 30, -110), 10);
     scene.Mark(110f, 108f, brushes, "pit");
 
     World.Process(w);
@@ -124,7 +124,7 @@ void SubCellEdges()
     var g = Grid.New(w, 8, 0f, 0f, 256f);
     var phases = scene.Layer(w, "phases", "#4dd0e1");
 
-    var box = Stamp.Box(12, 12, 60);
+    var box = Stamp.Box(w, 12, 12, 60);
     var spots = new float[8];
     for (var i = 0; i < 8; i++)
     {
@@ -132,10 +132,10 @@ void SubCellEdges()
         World.Place(w, phases, spots[i], 40f, box, 8);
     }
 
-    World.Place(w, phases, 44f, 120f, Stamp.Box(40, 40, 55), 10);
-    World.Place(w, phases, 84.5f, 120f, Stamp.Box(40, 40, 55), 10);
+    World.Place(w, phases, 44f, 120f, Stamp.Box(w, 40, 40, 55), 10);
+    World.Place(w, phases, 84.5f, 120f, Stamp.Box(w, 40, 40, 55), 10);
 
-    var gauss = Gaussian(21, 70);
+    var gauss = Gaussian(w, 21, 70);
     for (var i = 0; i < 8; i++)
         World.Place(w, phases, 20f + i * 28.25f, 208f, gauss, 10);
 
@@ -162,7 +162,7 @@ void MoveVsTrail()
     var moved = scene.Layer(w, "moved", "#7c4dff");
     var trailL = scene.Layer(w, "trail", "#40c4ff");
 
-    var stamp = Gaussian(9, 50);
+    var stamp = Gaussian(w, 9, 50);
     const int steps = 90;
     var mover = default(World.SourceId);
     for (var i = 0; i < steps; i++)
@@ -175,7 +175,7 @@ void MoveVsTrail()
         World.Place(w, trailL, x, y, stamp, (sbyte)(3 + i / 45));
     }
 
-    var beacon = World.Place(w, trailL, 216f, 32f, Stamp.Box(20, 20, 70), 9);
+    var beacon = World.Place(w, trailL, 216f, 32f, Stamp.Box(w, 20, 20, 70), 9);
     World.Process(w);
     var before = World.Query(w, g, trailL, 200, 20, 30, 30);
     World.Remove(w, beacon);
@@ -203,7 +203,7 @@ void MultiGridLod()
     var brush = scene.Layer(w, "brush", "#4dd0e1");
 
     var rng = new Random(21);
-    var box = Stamp.Box(12, 12, 40);
+    var box = Stamp.Box(w, 12, 12, 40);
     for (var i = 0; i < 30; i++)
     {
         var x = (rng.Next(54) + 1) * 4;
@@ -211,7 +211,7 @@ void MultiGridLod()
         World.Place(w, boxes, x, y, box, (sbyte)(4 + rng.Next(9)));
     }
 
-    World.Place(w, brush, 128f, 128f, Gaussian(32, 90), 10);
+    World.Place(w, brush, 128f, 128f, Gaussian(w, 32, 90), 10);
 
     World.Process(w);
     var s1 = World.Query(w, g1, boxes, 0, 0, 256, 256);
@@ -239,7 +239,7 @@ void SparseWorld()
     var cover = scene.Layer(w, "coverage", "#69f0ae");
 
     var rng = new Random(5);
-    var stamp = Gaussian(40, 100);
+    var stamp = Gaussian(w, 40, 100);
     (float, float)[] clusters = [(700f, 700f), (2200f, 1500f), (3200f, 3400f)];
     foreach (var (cx, cy) in clusters)
         for (var i = 0; i < 60; i++)
@@ -276,7 +276,7 @@ void ThousandSources()
     var rng = new Random(13);
     var stamps = new byte[12];
     for (var i = 0; i < stamps.Length; i++)
-        stamps[i] = Stamp.Box((ushort)(4 + i), (ushort)(4 + i), (sbyte)(20 + i * 4));
+        stamps[i] = Stamp.Box(w, (ushort)(4 + i), (ushort)(4 + i), (sbyte)(20 + i * 4));
     var placeSw = Stopwatch.StartNew();
     for (var i = 0; i < 5000; i++)
         World.Place(w, density, (float)(rng.NextDouble() * 1024), (float)(rng.NextDouble() * 1024),
@@ -315,16 +315,16 @@ void RoundTurntable()
     var turnedL = scene.Layer(w, "turned", "#ff8a65");
     var scaledL = scene.Layer(w, "scaled", "#4fc3f7");
 
-    World.Place(w, shapes, 36f, 44f, Stamp.Disk(14, 90), 9);
+    World.Place(w, shapes, 36f, 44f, Stamp.Disk(w, 14, 90), 9);
     scene.Mark(36f, 44f, shapes, "disk");
-    World.Place(w, shapes, 96.5f, 44.5f, Stamp.Cone(22, 100), 9);
+    World.Place(w, shapes, 96.5f, 44.5f, Stamp.Cone(w, 22, 100), 9);
     scene.Mark(96.5f, 44.5f, shapes, "cone");
-    World.Place(w, shapes, 156f, 44f, Stamp.Dome(20, 100), 9);
+    World.Place(w, shapes, 156f, 44f, Stamp.Dome(w, 20, 100), 9);
     scene.Mark(156f, 44f, shapes, "dome");
-    World.Place(w, shapes, 218f, 44f, Stamp.Cone(22, 100, 60), 9);
+    World.Place(w, shapes, 218f, 44f, Stamp.Cone(w, 22, 100, 60), 9);
     scene.Mark(218f, 44f, shapes, "60-degree arc");
 
-    var cone = Stamp.Cone(22, 100, 80);
+    var cone = Stamp.Cone(w, 22, 100, 80);
     var spun = new World.SourceId[8];
     for (var i = 0; i < 8; i++)
     {
@@ -334,7 +334,7 @@ void RoundTurntable()
         scene.Mark(x, 140f, turnedL, (i * 45).ToString(CultureInfo.InvariantCulture) + "°");
     }
 
-    var dome = Stamp.Dome(16, 100);
+    var dome = Stamp.Dome(w, 16, 100);
     float[] ladder = [0.5f, 1f, 1.5f, 2f];
     for (var i = 0; i < ladder.Length; i++)
     {
@@ -366,13 +366,13 @@ void RoundTurntable()
     var wa = World.New();
     var ga = Grid.New(wa, 8, 0f, 0f, 256f);
     var la = Layer.New(wa);
-    var scaled = World.Place(wa, la, 128f, 128f, Stamp.Disk(10, 80), 8);
+    var scaled = World.Place(wa, la, 128f, 128f, Stamp.Disk(wa, 10, 80), 8);
     World.Scale(wa, scaled, 2f);
     World.Process(wa);
     var wb = World.New();
     var gb = Grid.New(wb, 8, 0f, 0f, 256f);
     var lb = Layer.New(wb);
-    World.Place(wb, lb, 128f, 128f, Stamp.Disk(20, 80), 8);
+    World.Place(wb, lb, 128f, 128f, Stamp.Disk(wb, 20, 80), 8);
     World.Process(wb);
     var sumA = World.Query(wa, ga, la, 0, 0, 256, 256);
     var sumB = World.Query(wb, gb, lb, 0, 0, 256, 256);
@@ -398,11 +398,11 @@ void CombinedLayers()
     {
         var x = 40f + (float)(rng.NextDouble() * 176);
         var y = 36f + (float)(rng.NextDouble() * 90);
-        World.Place(w, food, x, y, Stamp.Dome(12, 90), 6);
+        World.Place(w, food, x, y, Stamp.Dome(w, 12, 90), 6);
         scene.Mark(x, y, food, "berries");
     }
 
-    var fang = Stamp.Cone(26, 110, 70);
+    var fang = Stamp.Cone(w, 26, 110, 70);
     for (var i = 0; i < 3; i++)
     {
         var x = 60f + i * 68f;
@@ -460,7 +460,7 @@ void FadingTrail()
     var g = Grid.New(w, 8, 0f, 0f, 256f);
     var scent = scene.Layer(w, "scent", "#4dd0e1");
 
-    var crumb = Stamp.Dome(8, 90);
+    var crumb = Stamp.Dome(w, 8, 90);
     var crumbs = new World.SourceId[6];
     for (var i = 0; i < 6; i++)
     {
@@ -470,7 +470,7 @@ void FadingTrail()
         scene.Mark(x, 88f, scent, (16 + i * 8).ToString(CultureInfo.InvariantCulture) + "t");
     }
 
-    var beacon = World.Place(w, scent, 196f, 190f, Stamp.Bell(24, 24, 100), 10);
+    var beacon = World.Place(w, scent, 196f, 190f, Stamp.Bell(w, 24, 24, 100), 10);
     World.Expire(w, beacon, 40);
     scene.Mark(196f, 190f, scent, "expires t40");
 
@@ -510,7 +510,7 @@ void FadingTrail()
     scenes.Add(scene);
 }
 
-byte Gaussian(int size, int peak)
+byte Gaussian(byte w, int size, int peak)
 {
     var s = new sbyte[size * size];
     var c = (size - 1) / 2.0;
@@ -524,27 +524,27 @@ byte Gaussian(int size, int peak)
         s[y * size + x] = (sbyte)Math.Clamp(Math.Round(v), -128, 127);
     }
 
-    return Stamp.New(s, (ushort)size, (ushort)size);
+    return Stamp.New(w, s, (ushort)size, (ushort)size);
 }
 
-byte Shape(int width, int height, Func<int, int, int, sbyte> sample)
+byte Shape(byte w, int width, int height, Func<int, int, int, sbyte> sample)
 {
     var s = new sbyte[width * height];
     for (var y = 0; y < height; y++)
     for (var x = 0; x < width; x++)
         s[y * width + x] = sample(x, y, Math.Min(width, height) / 2);
-    return Stamp.New(s, (ushort)width, (ushort)height);
+    return Stamp.New(w, s, (ushort)width, (ushort)height);
 }
 
-byte Noise(int size, int amp, int seed)
+byte Noise(byte w, int size, int amp, int seed)
 {
     var rng = new Random(seed);
     var s = new sbyte[size * size];
     for (var i = 0; i < s.Length; i++) s[i] = (sbyte)(rng.Next(amp * 2 + 1) - amp);
-    return Stamp.New(s, (ushort)size, (ushort)size);
+    return Stamp.New(w, s, (ushort)size, (ushort)size);
 }
 
-byte Letters()
+byte Letters(byte w)
 {
     string[] rows =
     [
@@ -562,7 +562,7 @@ byte Letters()
     for (var x = 0; x < width; x++)
         if (rows[y][x] != '.')
             s[y * width + x] = 100;
-    return Stamp.New(s, (ushort)width, (ushort)rows.Length);
+    return Stamp.New(w, s, (ushort)width, (ushort)rows.Length);
 }
 
 int FirstCovered(byte w, byte g, byte layer, int y, int x0, int x1)

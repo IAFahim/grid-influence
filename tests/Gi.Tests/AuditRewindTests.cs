@@ -8,7 +8,7 @@ public sealed unsafe class AuditRewindTests
     public void RewindMustRestoreSubAnchorPositionsOfTheSourceColumns()
     {
         var world = World.New();
-        var box = Stamp.Box(4, 4, 10);
+        var box = Stamp.Box(world, 4, 4, 10);
         try
         {
             Grid.New(world, 7, 0f, 0f, 128f);
@@ -27,7 +27,6 @@ public sealed unsafe class AuditRewindTests
         finally
         {
             World.Free(world);
-            Stamp.Free(box);
         }
     }
 
@@ -35,7 +34,7 @@ public sealed unsafe class AuditRewindTests
     public void RewindMustRestoreSubAnchorPositionsWrittenByColumnSync()
     {
         var world = World.New();
-        var box = Stamp.Box(4, 4, 10);
+        var box = Stamp.Box(world, 4, 4, 10);
         var ids = stackalloc World.SourceId[3];
         var xs = stackalloc float[3];
         var ys = stackalloc float[3];
@@ -72,7 +71,6 @@ public sealed unsafe class AuditRewindTests
         finally
         {
             World.Free(world);
-            Stamp.Free(box);
         }
     }
 
@@ -80,7 +78,7 @@ public sealed unsafe class AuditRewindTests
     public void RewindMustRestoreSubTurnAnglesOfTheSourceColumns()
     {
         var world = World.New();
-        var box = Stamp.Box(4, 4, 10);
+        var box = Stamp.Box(world, 4, 4, 10);
         try
         {
             Grid.New(world, 7, 0f, 0f, 128f);
@@ -100,7 +98,6 @@ public sealed unsafe class AuditRewindTests
         finally
         {
             World.Free(world);
-            Stamp.Free(box);
         }
     }
 }

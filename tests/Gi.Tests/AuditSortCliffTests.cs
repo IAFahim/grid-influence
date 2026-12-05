@@ -33,7 +33,7 @@ public sealed unsafe class AuditSortCliffTests
     private (int Changed, double Milliseconds) MeasureProcess(int power, bool shuffled)
     {
         var world = World.New();
-        var stamp = Stamp.Box(4, 4, 50);
+        var stamp = Stamp.Box(world, 4, 4, 50);
         try
         {
             var size = 1 << power;
@@ -76,7 +76,6 @@ public sealed unsafe class AuditSortCliffTests
         finally
         {
             World.Free(world);
-            Stamp.Free(stamp);
         }
     }
 
@@ -110,7 +109,7 @@ public sealed unsafe class AuditSortCliffTests
     private double MeasureExpiryWave(int count, bool shuffled)
     {
         var world = World.New();
-        var stamp = Stamp.Box(2, 2, 10);
+        var stamp = Stamp.Box(world, 2, 2, 10);
         try
         {
             Grid.New(world, 10, 0f, 0f, 1024f);
@@ -139,7 +138,6 @@ public sealed unsafe class AuditSortCliffTests
         finally
         {
             World.Free(world);
-            Stamp.Free(stamp);
         }
     }
 
@@ -167,7 +165,7 @@ public sealed unsafe class AuditSortCliffTests
     public void ChangedTilesSinceNegativeCost(int power)
     {
         var world = World.New();
-        var stamp = Stamp.Box(4, 4, 50);
+        var stamp = Stamp.Box(world, 4, 4, 50);
         try
         {
             var size = 1 << power;
@@ -203,7 +201,6 @@ public sealed unsafe class AuditSortCliffTests
         finally
         {
             World.Free(world);
-            Stamp.Free(stamp);
         }
     }
 }

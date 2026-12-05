@@ -6,11 +6,12 @@ public sealed unsafe class ColumnBudgetTests : IDisposable
 {
     private readonly byte _grid;
     private readonly byte _layer;
-    private readonly byte _stamp = Stamp.Box(7, 5, 37);
+    private readonly byte _stamp;
     private readonly byte _world = World.New();
 
     public ColumnBudgetTests()
     {
+        _stamp = Stamp.Box(_world, 7, 5, 37);
         _grid = Grid.New(_world, 7, 0f, 0f, 128f);
         _layer = Layer.New(_world);
     }
@@ -18,7 +19,6 @@ public sealed unsafe class ColumnBudgetTests : IDisposable
     public void Dispose()
     {
         World.Free(_world);
-        Assert.True(Stamp.Free(_stamp));
     }
 
     [Fact]
@@ -69,7 +69,7 @@ public sealed unsafe class ColumnBudgetTests : IDisposable
     [Fact]
     public void ColumnPointCoordinatesKeepFloorSemanticsAtAdjacentFloats()
     {
-        var raster = Stamp.New(new sbyte[] { 17, 61, -42, 99 }, 2, 2);
+        var raster = Stamp.New(_world, new sbyte[] { 17, 61, -42, 99 }, 2, 2);
         try
         {
             World.Place(_world, _layer, 32f, 32f, raster, 1);
@@ -106,7 +106,7 @@ public sealed unsafe class ColumnBudgetTests : IDisposable
         finally
         {
             World.Clear(_world);
-            Assert.True(Stamp.Free(raster));
+            Assert.True(Stamp.Free(_world, raster));
         }
     }
 

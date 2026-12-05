@@ -10,7 +10,7 @@ using Gi;
 byte world = World.New();
 byte grid  = Grid.New(world, power: 8, x: 0f, y: 0f, size: 256f);
 byte food  = Layer.New(world);
-byte dome  = Stamp.Dome(6, 40);
+byte dome  = Stamp.Dome(world, 6, 40);
 World.SourceId me = World.Place(world, food, 128.5f, 64f, dome, gain: 8);
 World.Process(world);
 ```
@@ -41,7 +41,7 @@ World.Token token = World.Capture(world);   // seals (world id, revision); IsVal
 `Free` only frees a live handle; a stale one is an inert no-op, like every stale handle in
 Gi. `CopyWorldIds` copies at most the span's length but always returns the live count —
 call it once with an empty span to size the buffer. It is a process-wide scan: serialize it
-with `World.New`, `World.Free`, and `Stamp.Free`. `Revision` never changes on mutation or
+with `World.New` and `World.Free`. `Revision` never changes on mutation or
 `Process`; a dead slot keeps its last value, so a captured `(world, revision)` pair never
 matches again until the slot is reused — which bumps it once more. Tokens are checked by Gi,
 not advisory: rejected consumption leaves results, sources, pending operations, schedules,
@@ -74,24 +74,27 @@ registry.
 ## Stamps
 
 ```csharp
-byte box   = Stamp.Box(16, 16, 90);        // flat plateau, width/height 1–256
-byte tent  = Stamp.Tent(12, 9, 90);        // linear pyramid to the edges
-byte bell  = Stamp.Bell(12, 12, 90);       // paraboloid dome
-byte disk  = Stamp.Disk(8, 90);            // round plateau, radius 1–128
-byte cone  = Stamp.Cone(24, 90, arc: 90);  // linear falloff inside a facing sector
-byte dome  = Stamp.Dome(8, 90, arc: 120);  // round paraboloid, arc 1–360 (default 360)
+byte box   = Stamp.Box(world, 16, 16, 90);        // flat plateau, width/height 1–256
+byte tent  = Stamp.Tent(world, 12, 9, 90);        // linear pyramid to the edges
+byte bell  = Stamp.Bell(world, 12, 12, 90);       // paraboloid dome
+byte disk  = Stamp.Disk(world, 8, 90);            // round plateau, radius 1–128
+byte cone  = Stamp.Cone(world, 24, 90, arc: 90);  // linear falloff inside a facing sector
+byte dome  = Stamp.Dome(world, 8, 90, arc: 120);  // round paraboloid, arc 1–360 (default 360)
 
 var samples = new sbyte[6 * 6];
 for (var i = 0; i < samples.Length; i++) samples[i] = (sbyte)(i % 7);
-byte raster = Stamp.New(samples, 6, 6);    // your own w×h raster (span or sbyte*)
+byte raster = Stamp.New(world, samples, 6, 6);    // your own w×h raster (span or sbyte*)
 
-Stamp.Free(raster);                       // returns the id once nothing uses it
+Stamp.Free(world, raster);                       // returns the id once nothing uses it
 ```
 
 `value` is `sbyte`. All kernels share the box's units — every stamp peaks at `value·gain` at
-its centre, so shapes swap without retuning. The catalog holds 255 live stamps; `Free`
-returns ids once no source, pending op, or rewind journal in any world references the stamp.
-Out-of-range axes throw `ArgumentOutOfRangeException` at bake time.
+its centre, so shapes swap without retuning. Each world owns its catalog of 255 live stamps:
+an id names a stamp only in the world that made it, the same build order gives the same ids
+in every world, and `World.Free` releases the catalog with the world. `Free` returns an id
+once no source, pending op, or rewind journal in that world references the stamp.
+Out-of-range axes throw `ArgumentOutOfRangeException` at bake time; a dead world throws
+`ArgumentOutOfRangeException` for `world`.
 
 ## Layers
 
@@ -314,7 +317,7 @@ zero managed allocation and bit-identical to the per-agent API.
 | live worlds | 255 |
 | grids per world | 32, `power` 5–14 (32²–16384² cells) |
 | layers per world | 32 total (`World.MaxLayers`), deposited + derived share it |
-| live stamps | 255 (`Stamp.Free` returns ids) |
+| live stamps | 255 per world (`Stamp.Free` returns ids; `World.Free` releases them all) |
 | stamp width/height | 1–256; radius 1–128; arc 1–360; `value` is `sbyte` |
 | gain | `sbyte`, clamps to ±16 on place/schedule paths |
 | recipe weights | ±32767, shift 0–15 |

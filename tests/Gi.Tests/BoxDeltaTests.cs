@@ -29,11 +29,11 @@ public unsafe class BoxDeltaTests
         var precision = PrecisionOf(kind);
         var rng = new Random(11 + kind);
         var w = World.New();
-        var rw = new ReferenceWorld();
+        var rw = new ReferenceWorld(w);
         var stamps = new List<byte>();
         try
         {
-            foreach (var (width, height, value) in Boxes) stamps.Add(Stamp.Box((ushort)width, (ushort)height, value));
+            foreach (var (width, height, value) in Boxes) stamps.Add(Stamp.Box(w, (ushort)width, (ushort)height, value));
 
             var g0 = Grid.New(w, 6, 0f, 0f, 64f);
             Assert.Equal(g0, rw.AddGrid(6, 0f, 0f, 64f));
@@ -106,7 +106,6 @@ public unsafe class BoxDeltaTests
         finally
         {
             World.Free(w);
-            foreach (var s in stamps) Stamp.Free(s);
         }
     }
 

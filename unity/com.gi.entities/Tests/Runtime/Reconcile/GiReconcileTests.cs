@@ -17,7 +17,7 @@ namespace Gi.Entities.Tests
         public void SetUp()
         {
             GiRuntime.CompleteAll();
-            GiOrphans.Reclaim(GiRuntime.Stamps);
+            GiLiveWorlds.Reclaim();
         }
 
         [Test]
@@ -210,7 +210,7 @@ namespace Gi.Entities.Tests
 
             var frame = fixture.Frame;
             Assert.That(frame.Generation, Is.EqualTo(2u));
-            Assert.That(GiOrphans.LiveWorlds(), Is.EqualTo(1));
+            Assert.That(GiLiveWorlds.Count(), Is.EqualTo(1));
             foreach (var entity in entities)
             {
                 var source = fixture.Manager.GetComponentData<GiSource>(entity);

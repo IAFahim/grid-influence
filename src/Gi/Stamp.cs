@@ -35,49 +35,93 @@ internal static unsafe class StampCatalog
     internal const int MaxStamps = ValidationRules.MaxStamps;
     private const int FullArc = ValidationRules.FullArc;
 
-    internal static int Count { get => Runtime.Root.StampCount; private set => Runtime.Root.StampCount = value; }
-
     [MethodImpl(Jit.Hot)]
-    internal static StampVariant* Get(byte id)
+    internal static StampVariant* Get(WorldCtx* w, byte id)
     {
-        return Runtime.Stamps + id;
-    }
-    [MethodImpl(Jit.Hot)]
-    internal static StampVariant* Get(GiRoot* root, byte id)
-    {
-        return root->Stamps + id;
-    }
-    [MethodImpl(Jit.Hot)]
-    internal static bool Valid(GiRoot* root, byte id)
-    {
-        return id != 0 && id < root->StampCount && root->Stamps[id].Live != 0;
+        return w->Stamps + id;
     }
 
     [MethodImpl(Jit.Hot)]
-    internal static bool Valid(byte id)
+    internal static bool Valid(WorldCtx* w, byte id)
     {
-        return id != 0 && id < Count && Runtime.Stamps[id].Live != 0;
+        return id != 0 && id < w->StampCount && w->Stamps[id].Live != 0;
     }
 
     [MethodImpl(Jit.Hot)]
-    internal static ulong Fingerprint(byte id)
+    internal static ulong Fingerprint(WorldCtx* w, byte id)
     {
-        var v = Runtime.Stamps + id;
-        var hash = PageHash.Offset;
-        hash = Mix(hash, (byte)v->Kind);
-        hash = Mix(hash, v->Width);
-        hash = Mix(hash, v->Height);
-        hash = Mix(hash, v->Pitch);
-        hash = Mix(hash, v->OriginQ8X);
-        hash = Mix(hash, v->OriginQ8Y);
-        hash = Mix(hash, v->Constant);
-        hash = Mix(hash, v->Arc);
+        var v = w->Stamps + id;
+        var hash = Header(v->Kind, v->Width, v->Height, v->Pitch, v->OriginQ8X, v->OriginQ8Y, v->Constant, v->Arc);
         if (v->Data == null) return hash;
 
         var bordered = v->Data - v->Pitch - 1;
         var end = bordered + (long)v->Pitch * (v->Height + 2);
         for (var p = bordered; p < end; p++) hash = (hash ^ (ulong)*p) * PageHash.Prime;
         return hash;
+    }
+
+    [MethodImpl(Jit.Hot)]
+    internal static ulong Fingerprint(StampKind kind, int width, int height, sbyte value, int arc, sbyte* samples)
+    {
+        var raster = kind == StampKind.Raster || kind == StampKind.Bell;
+        var hash = Header(kind, width, height, raster ? width + 2 : 0, -(width * 128), -(height * 128), value, arc);
+        if (!raster) return hash;
+        var row = stackalloc sbyte[width];
+        var pitch = width + 2;
+        for (var i = 0; i < pitch; i++) hash *= PageHash.Prime;
+        for (var y = 0; y < height; y++)
+        {
+            if (kind == StampKind.Raster) new ReadOnlySpan<sbyte>(samples + (long)y * width, width).CopyTo(new Span<sbyte>(row, width));
+            else
+                for (var x = 0; x < width; x++) row[x] = TileBake.BellSample(x, y, width, height, value);
+            hash *= PageHash.Prime;
+            for (var x = 0; x < width; x++) hash = (hash ^ (ulong)row[x]) * PageHash.Prime;
+            hash *= PageHash.Prime;
+        }
+
+        for (var i = 0; i < pitch; i++) hash *= PageHash.Prime;
+        return hash;
+    }
+
+    [MethodImpl(Jit.Hot)]
+    internal static bool Producible(StampKind kind, int width, int height, sbyte value, int arc, sbyte* samples)
+    {
+        switch (kind)
+        {
+            case StampKind.ConstantRectangle:
+            case StampKind.Tent:
+            case StampKind.Bell:
+                return ValidationRules.IsAxis(width) && ValidationRules.IsAxis(height) && arc == 0;
+            case StampKind.Raster:
+                if (!ValidationRules.IsAxis(width) || !ValidationRules.IsAxis(height) || arc != 0 || value != 0) return false;
+                for (var i = 1; i < width * height; i++)
+                    if (samples[i] != samples[0])
+                        return true;
+                return false;
+            case StampKind.Disk:
+            case StampKind.Cone:
+            case StampKind.Dome:
+                if (width != height || (width & 1) != 0 || !ValidationRules.IsRadius(width >> 1)) return false;
+                if (arc == 0) return true;
+                var degrees = (int)(((long)arc * FullArc + 32767) / 32768);
+                return degrees > 0 && degrees < FullArc && degrees * 32768 / FullArc == arc;
+            default:
+                return false;
+        }
+    }
+
+    [MethodImpl(Jit.Hot)]
+    private static ulong Header(StampKind kind, int width, int height, int pitch, int originX, int originY, sbyte value, int arc)
+    {
+        var hash = PageHash.Offset;
+        hash = Mix(hash, (byte)kind);
+        hash = Mix(hash, width);
+        hash = Mix(hash, height);
+        hash = Mix(hash, pitch);
+        hash = Mix(hash, originX);
+        hash = Mix(hash, originY);
+        hash = Mix(hash, value);
+        return Mix(hash, arc);
     }
 
     [MethodImpl(Jit.Hot)]
@@ -91,37 +135,38 @@ internal static unsafe class StampCatalog
     }
 
     [MethodImpl(Jit.Hot)]
-    public static bool Free(byte id)
+    internal static bool Free(WorldCtx* w, byte id)
     {
-        if (!Valid(id) || World.UsesStamp(id)) return false;
+        if (!Valid(w, id) || World.UsesStamp(w, id)) return false;
 
-        var v = Runtime.Stamps + id;
+        var v = w->Stamps + id;
         if (v->Data != null) NativeHeap.Free(v->Data - v->Pitch - 1);
         if (v->Mips != null) NativeHeap.Free(v->Mips);
         *v = default;
-        World.FlushKernels();
+        w->Kernels.RequestFlush();
         return true;
     }
 
     [MethodImpl(Jit.Hot)]
-    internal static void Release()
+    internal static void Release(WorldCtx* w)
     {
-        for (var id = 1; id < Count; id++)
+        if (w->Stamps == null) return;
+        for (var id = 1; id < w->StampCount; id++)
         {
-            var v = Runtime.Stamps + id;
+            var v = w->Stamps + id;
             if (v->Data != null) NativeHeap.Free(v->Data - v->Pitch - 1);
             if (v->Mips != null) NativeHeap.Free(v->Mips);
-            *v = default;
         }
 
-        Count = 1;
+        NativeHeap.Free(w->Stamps);
+        w->Stamps = null;
+        w->StampCount = 0;
     }
 
     [MethodImpl(Jit.Hot)]
-    public static byte Bake(sbyte* data, int width, int height)
+    internal static byte Bake(WorldCtx* w, sbyte* data, int width, int height)
     {
         Validate(width, height);
-        Runtime.Ensure();
 
         var uniform = true;
         var first = data[0];
@@ -132,10 +177,10 @@ internal static unsafe class StampCatalog
                 break;
             }
 
-        if (uniform) return Box(width, height, first);
+        if (uniform) return Box(w, width, height, first);
 
-        var id = Reserve();
-        var v = Runtime.Stamps + id;
+        var id = Reserve(w);
+        var v = w->Stamps + id;
         v->Kind = StampKind.Raster;
         StoreRaster(v, data, width, height);
         return (byte)id;
@@ -225,13 +270,12 @@ internal static unsafe class StampCatalog
     }
 
     [MethodImpl(Jit.Hot)]
-    public static byte Box(int width, int height, sbyte value)
+    internal static byte Box(WorldCtx* w, int width, int height, sbyte value)
     {
         Validate(width, height);
-        Runtime.Ensure();
 
-        var id = Reserve();
-        var v = Runtime.Stamps + id;
+        var id = Reserve(w);
+        var v = w->Stamps + id;
         v->Kind = StampKind.ConstantRectangle;
         v->Width = width;
         v->Height = height;
@@ -242,13 +286,12 @@ internal static unsafe class StampCatalog
     }
 
     [MethodImpl(Jit.Hot)]
-    public static byte Tent(int width, int height, sbyte value)
+    internal static byte Tent(WorldCtx* w, int width, int height, sbyte value)
     {
         Validate(width, height);
-        Runtime.Ensure();
 
-        var id = Reserve();
-        var v = Runtime.Stamps + id;
+        var id = Reserve(w);
+        var v = w->Stamps + id;
         v->Kind = StampKind.Tent;
         v->Width = width;
         v->Height = height;
@@ -259,13 +302,12 @@ internal static unsafe class StampCatalog
     }
 
     [MethodImpl(Jit.Hot)]
-    public static byte Bell(int width, int height, sbyte value)
+    internal static byte Bell(WorldCtx* w, int width, int height, sbyte value)
     {
         Validate(width, height);
-        Runtime.Ensure();
 
-        var id = Reserve();
-        var v = Runtime.Stamps + id;
+        var id = Reserve(w);
+        var v = w->Stamps + id;
         v->Kind = StampKind.Bell;
         v->Constant = value;
         var samples = (sbyte*)NativeHeap.AlignedAlloc((nuint)(width * height));
@@ -276,14 +318,13 @@ internal static unsafe class StampCatalog
     }
 
     [MethodImpl(Jit.Hot)]
-    public static byte Round(StampKind kind, int radius, sbyte value, int arc)
+    internal static byte Round(WorldCtx* w, StampKind kind, int radius, sbyte value, int arc)
     {
         if (!ValidationRules.IsRadius(radius)) throw new ArgumentOutOfRangeException(nameof(radius));
         if (!ValidationRules.IsArc(arc)) throw new ArgumentOutOfRangeException(nameof(arc));
-        Runtime.Ensure();
 
-        var id = Reserve();
-        var v = Runtime.Stamps + id;
+        var id = Reserve(w);
+        var v = w->Stamps + id;
         v->Kind = kind;
         v->Width = 2 * radius;
         v->Height = 2 * radius;
@@ -308,17 +349,70 @@ internal static unsafe class StampCatalog
     }
 
     [MethodImpl(Jit.Hot)]
-    private static int Reserve()
+    internal static bool Rebuild(WorldCtx* w, byte id, StampKind kind, int width, int height, sbyte value, int arc, sbyte* samples)
     {
-        var id = 1;
-        while (id < Count && Runtime.Stamps[id].Live != 0) id++;
-        if (id == Count)
+        if (id == 0 || (w->Stamps != null && id < w->StampCount && w->Stamps[id].Live != 0)) return false;
+
+        Catalog(w);
+        if (id >= w->StampCount) w->StampCount = id + 1;
+        var v = w->Stamps + id;
+        *v = new StampVariant { Live = 1, Kind = kind, Constant = value };
+        if (kind == StampKind.Raster)
         {
-            if (Count >= MaxStamps) throw new InvalidOperationException("Stamp catalog is full.");
-            Count++;
+            StoreRaster(v, samples, width, height);
+            return true;
         }
 
-        Runtime.Stamps[id] = new StampVariant { Live = 1 };
+        if (kind == StampKind.Bell)
+        {
+            var bell = (sbyte*)NativeHeap.AlignedAlloc((nuint)(width * height));
+            TileBake.BellSamples(bell, width, height, value);
+            StoreRaster(v, bell, width, height);
+            NativeHeap.AlignedFree(bell);
+            return true;
+        }
+
+        v->Width = width;
+        v->Height = height;
+        v->OriginQ8X = -(width * 128);
+        v->OriginQ8Y = -(height * 128);
+        if (arc == 0) return true;
+
+        v->Arc = arc;
+        v->ArcCos = TileBake.Cos(arc);
+        v->ArcSin = TileBake.Sin(arc);
+        return true;
+    }
+
+    [MethodImpl(Jit.Hot)]
+    internal static void Samples(StampVariant* v, sbyte* target)
+    {
+        for (var y = 0; y < v->Height; y++)
+            Buffer.MemoryCopy(v->Data + (long)y * v->Pitch, target + (long)y * v->Width, v->Width, v->Width);
+    }
+
+    [MethodImpl(Jit.Hot)]
+    private static void Catalog(WorldCtx* w)
+    {
+        if (w->Stamps != null) return;
+
+        w->Stamps = (StampVariant*)NativeHeap.AllocZeroed((nuint)(MaxStamps * sizeof(StampVariant)));
+        w->StampCount = 1;
+    }
+
+    [MethodImpl(Jit.Hot)]
+    private static int Reserve(WorldCtx* w)
+    {
+        Catalog(w);
+        var id = 1;
+        while (id < w->StampCount && w->Stamps[id].Live != 0) id++;
+        if (id == w->StampCount)
+        {
+            if (w->StampCount >= MaxStamps) throw new InvalidOperationException("Stamp catalog is full.");
+            w->StampCount++;
+        }
+
+        w->Stamps[id] = new StampVariant { Live = 1 };
         return id;
     }
 }
@@ -337,12 +431,13 @@ public static unsafe class Stamp
     }
 
     [MethodImpl(Jit.Hot)]
-    public static bool TryGetSpec(byte stamp, out Spec spec)
+    public static bool TryGetSpec(byte world, byte stamp, out Spec spec)
     {
         spec = default;
-        if (!StampCatalog.Valid(stamp)) return false;
+        var w = World.GetContext(world);
+        if (w == null || !StampCatalog.Valid(w, stamp)) return false;
 
-        var v = StampCatalog.Get(stamp);
+        var v = StampCatalog.Get(w, stamp);
         spec = new Spec(
             ShapeOf(v->Kind),
             v->Width,
@@ -370,62 +465,72 @@ public static unsafe class Stamp
     }
 
     [MethodImpl(Jit.Hot)]
-    public static byte New(sbyte* data, ushort width, ushort height)
+    public static byte New(byte world, sbyte* data, ushort width, ushort height)
     {
-        return StampCatalog.Bake(data, width, height);
+        return StampCatalog.Bake(Owner(world), data, width, height);
     }
 
     [MethodImpl(Jit.Hot)]
-    public static byte New(ReadOnlySpan<sbyte> data, ushort width, ushort height)
+    public static byte New(byte world, ReadOnlySpan<sbyte> data, ushort width, ushort height)
     {
         if (data.Length < width * height)
             throw new ArgumentException("Sample span is smaller than width*height.", nameof(data));
+        var w = Owner(world);
         fixed (sbyte* p = data)
         {
-            return StampCatalog.Bake(p, width, height);
+            return StampCatalog.Bake(w, p, width, height);
         }
     }
 
     [MethodImpl(Jit.Hot)]
-    public static byte Box(ushort width, ushort height, sbyte value)
+    public static byte Box(byte world, ushort width, ushort height, sbyte value)
     {
-        return StampCatalog.Box(width, height, value);
+        return StampCatalog.Box(Owner(world), width, height, value);
     }
 
     [MethodImpl(Jit.Hot)]
-    public static byte Tent(ushort width, ushort height, sbyte value)
+    public static byte Tent(byte world, ushort width, ushort height, sbyte value)
     {
-        return StampCatalog.Tent(width, height, value);
+        return StampCatalog.Tent(Owner(world), width, height, value);
     }
 
     [MethodImpl(Jit.Hot)]
-    public static byte Bell(ushort width, ushort height, sbyte value)
+    public static byte Bell(byte world, ushort width, ushort height, sbyte value)
     {
-        return StampCatalog.Bell(width, height, value);
+        return StampCatalog.Bell(Owner(world), width, height, value);
     }
 
     [MethodImpl(Jit.Hot)]
-    public static byte Disk(ushort radius, sbyte value, ushort arc = 360)
+    public static byte Disk(byte world, ushort radius, sbyte value, ushort arc = 360)
     {
-        return StampCatalog.Round(StampKind.Disk, radius, value, arc);
+        return StampCatalog.Round(Owner(world), StampKind.Disk, radius, value, arc);
     }
 
     [MethodImpl(Jit.Hot)]
-    public static byte Cone(ushort radius, sbyte value, ushort arc = 360)
+    public static byte Cone(byte world, ushort radius, sbyte value, ushort arc = 360)
     {
-        return StampCatalog.Round(StampKind.Cone, radius, value, arc);
+        return StampCatalog.Round(Owner(world), StampKind.Cone, radius, value, arc);
     }
 
     [MethodImpl(Jit.Hot)]
-    public static byte Dome(ushort radius, sbyte value, ushort arc = 360)
+    public static byte Dome(byte world, ushort radius, sbyte value, ushort arc = 360)
     {
-        return StampCatalog.Round(StampKind.Dome, radius, value, arc);
+        return StampCatalog.Round(Owner(world), StampKind.Dome, radius, value, arc);
     }
 
     [MethodImpl(Jit.Hot)]
-    public static bool Free(byte stamp)
+    private static WorldCtx* Owner(byte world)
     {
-        return StampCatalog.Free(stamp);
+        var w = World.GetContext(world);
+        if (w == null) throw new ArgumentOutOfRangeException(nameof(world));
+        return w;
+    }
+
+    [MethodImpl(Jit.Hot)]
+    public static bool Free(byte world, byte stamp)
+    {
+        var w = World.GetContext(world);
+        return w != null && StampCatalog.Free(w, stamp);
     }
 
     public readonly struct Spec

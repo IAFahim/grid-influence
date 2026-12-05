@@ -2,6 +2,29 @@
 
 ## Unreleased
 
+### Changed (breaking)
+
+* **Each world owns its stamp catalog (#179).** Every stamp factory and stamp call now takes
+  the world first: `Stamp.Box/Tent/Bell(world, width, height, value)`,
+  `Stamp.Disk/Cone/Dome(world, radius, value, arc)`, `Stamp.New(world, samples, width, height)`,
+  `Stamp.Free(world, stamp)` and `Stamp.TryGetSpec(world, stamp, out spec)`. A stamp id names a
+  stamp only in the world that made it, and the same build order gives the same ids in every
+  world. `World.Free` releases the catalog with the world, and a reused handle starts with an
+  empty catalog. `Stamp.Free` checks and flushes only its own world. The factories throw
+  `ArgumentOutOfRangeException` (`world`) for a dead world; `Free` and `TryGetSpec` return
+  false. The process-wide catalog, `World.FlushKernels` and the stamp part of
+  `World.Teardown` are gone. Cell values, the pinned corpus and frame checksums are unchanged.
+* **Snapshot format `GISN` version 4.** A snapshot carries every live stamp's definition
+  (kind, size, value, arc, and raster samples) with its fingerprint. `TryRestore` rebuilds a
+  missing stamp at its id, keeps an identical one, keeps stamps the snapshot does not name, and
+  refuses a stamp that differs. Version 3 snapshots are refused.
+* **Unity adapter.** `GiWorldBuilder` bakes the profile's stamps into the world it builds;
+  `GiWorldBuilder.TryBuild` and `Release` lose the registry argument, and `GiWorldBuilder.Bake`
+  makes one stamp in a given world. `GiStampRegistry`, `GiRuntime.Stamps` and
+  `GiBuildStatus.StampLimit` are removed. `GiOrphans` becomes `GiLiveWorlds` (`Count`,
+  `Reclaim`), which frees leftover worlds and with them their stamps. The runtime panel's
+  "Stamps used" row reads the selected world.
+
 ## 2.0.0-alpha.4 (2026-12-02)
 
 ### Added

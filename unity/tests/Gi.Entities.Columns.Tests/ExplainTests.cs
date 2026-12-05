@@ -337,7 +337,7 @@ public sealed class ExplainTests
     public void AOneInputSumTracesWithoutASecondLayer()
     {
         var world = GiWorld.New();
-        var stamp = GiStamp.Box(3, 3, 20);
+        var stamp = GiStamp.Box(world, 3, 3, 20);
         try
         {
             GiGrid.New(world, 6, 0f, 0f, 64f);
@@ -362,7 +362,6 @@ public sealed class ExplainTests
         finally
         {
             GiWorld.Free(world);
-            GiStamp.Free(stamp);
         }
     }
 }

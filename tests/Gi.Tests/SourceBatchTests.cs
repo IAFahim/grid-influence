@@ -22,9 +22,13 @@ public sealed class SourceBatchTests : IDisposable
 
         _stamps =
         [
-            Stamp.Box(3, 3, 5), Stamp.Tent(5, 5, 20), Stamp.Bell(5, 5, 20),
-            Stamp.Disk(3, 10), Stamp.Cone(3, 10, 90), Stamp.Dome(3, 10),
-            Stamp.New(new sbyte[] { 1, 2, 3, 4, 5, 6, 7, 8, 9 }, 3, 3)
+            SharedStamp.In(w => Stamp.Box(w, 3, 3, 5), _batchWorld, _serialWorld),
+            SharedStamp.In(w => Stamp.Tent(w, 5, 5, 20), _batchWorld, _serialWorld),
+            SharedStamp.In(w => Stamp.Bell(w, 5, 5, 20), _batchWorld, _serialWorld),
+            SharedStamp.In(w => Stamp.Disk(w, 3, 10), _batchWorld, _serialWorld),
+            SharedStamp.In(w => Stamp.Cone(w, 3, 10, 90), _batchWorld, _serialWorld),
+            SharedStamp.In(w => Stamp.Dome(w, 3, 10), _batchWorld, _serialWorld),
+            SharedStamp.In(w => Stamp.New(w, new sbyte[] { 1, 2, 3, 4, 5, 6, 7, 8, 9 }, 3, 3), _batchWorld, _serialWorld)
         ];
     }
 
@@ -32,7 +36,6 @@ public sealed class SourceBatchTests : IDisposable
     {
         World.Free(_batchWorld);
         World.Free(_serialWorld);
-        foreach (var stamp in _stamps) Assert.True(Stamp.Free(stamp));
     }
 
     [Fact]

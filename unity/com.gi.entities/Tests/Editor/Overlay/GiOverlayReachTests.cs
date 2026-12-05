@@ -36,7 +36,7 @@ namespace Gi.Entities.Editor.Tests
         public void SetUp()
         {
             GiRuntime.CompleteAll();
-            GiOrphans.Reclaim(GiRuntime.Stamps);
+            GiLiveWorlds.Reclaim();
         }
 
         private static GiBindingField Field<T>(string name)

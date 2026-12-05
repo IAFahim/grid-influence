@@ -38,9 +38,6 @@ public sealed unsafe class HostedHeapTests
         Span<byte> ids = stackalloc byte[World.MaxWorlds];
         var count = World.CopyWorldIds(ids);
         for (var i = 0; i < count; i++) World.Free(ids[i]);
-        for (var id = 1; id < StampCatalog.Count; id++)
-            if (StampCatalog.Get((byte)id)->Live != 0)
-                Stamp.Free((byte)id);
         World.Teardown();
     }
 
@@ -52,7 +49,6 @@ public sealed unsafe class HostedHeapTests
         try
         {
             Assert.Throws<InvalidOperationException>(() => World.New());
-            Assert.Throws<InvalidOperationException>(() => Stamp.Box(3, 3, 10));
         }
         finally
         {
@@ -62,12 +58,11 @@ public sealed unsafe class HostedHeapTests
         var world = World.New();
         Grid.New(world, 6, 0f, 0f, 64f);
         var layer = Layer.New(world);
-        var stamp = Stamp.Box(3, 3, 10);
+        var stamp = Stamp.Box(world, 3, 3, 10);
         World.Place(world, layer, 10.5f, 10.5f, stamp, 1);
         World.Process(world);
         Assert.Equal(10, World.QueryAt(world, 0, layer, 10.5f, 10.5f));
         Assert.True(World.Free(world));
-        Assert.True(Stamp.Free(stamp));
         Assert.True(World.Teardown());
     }
 
@@ -83,7 +78,7 @@ public sealed unsafe class HostedHeapTests
         var persistent = Layer.New(world);
         var transient = Layer.New(world, Layer.Residency.Transient, Layer.Precision.Exact);
         var derived = Layer.Sum(world, persistent, 1, transient, 1);
-        var tent = Stamp.Tent(12, 12, 40);
+        var tent = Stamp.Tent(world, 12, 12, 40);
         var xs = new float[32];
         var ys = new float[32];
         for (var i = 0; i < xs.Length; i++)
@@ -99,7 +94,6 @@ public sealed unsafe class HostedHeapTests
         Assert.True(HostedTestAllocator.Allocations > allocationsBefore);
 
         Assert.True(World.Free(world));
-        Assert.True(Stamp.Free(tent));
         Assert.True(World.Teardown());
         Assert.Equal(HostedTestAllocator.Allocations - allocationsBefore, HostedTestAllocator.Frees - freesBefore);
     }

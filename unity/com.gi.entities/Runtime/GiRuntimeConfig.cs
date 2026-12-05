@@ -11,7 +11,7 @@ namespace Gi.Entities
         {
         }
 
-        [GiConfigVar("gi.runtime.keep-orphans", false, "Do not free Gi worlds and stamps that no adapter instance owns when code loads.")]
+        [GiConfigVar("gi.runtime.keep-orphans", false, "Do not free Gi worlds that no adapter instance owns when code loads.")]
         public static readonly SharedStatic<bool> KeepOrphans = SharedStatic<bool>.GetOrCreate<KeepOrphansKey>();
     }
 }

@@ -5,14 +5,15 @@ internal static partial class Verification
 {
     public static int SweepProfile()
     {
-        ProfileCase("B1-like: 200k boxes 8x8, all move 0.5 cells", 200_000, Stamp.Box(8, 8, 50), false);
-        ProfileCase("random: 200k boxes 8x8, all move random", 200_000, Stamp.Box(8, 8, 50), true);
+        ProfileCase("B1-like: 200k boxes 8x8, all move 0.5 cells", 200_000, w => Stamp.Box(w, 8, 8, 50), false);
+        ProfileCase("random: 200k boxes 8x8, all move random", 200_000, w => Stamp.Box(w, 8, 8, 50), true);
         return 0;
     }
 
-    private static void ProfileCase(string name, int count, byte stamp, bool random)
+    private static void ProfileCase(string name, int count, Func<byte, byte> make, bool random)
     {
         var world = World.New();
+        var stamp = make(world);
         Grid.New(world, 12, 0f, 0f, 4096f);
         Layer.New(world);
         var ids = new World.SourceId[count];
@@ -61,6 +62,5 @@ internal static partial class Verification
                           $"prep {ProcessStages.PrepareTicks * micros:F1} us apply {ProcessStages.ApplyTicks * micros:F1} us " +
                           $"({(ProcessStages.PrepareTicks + ProcessStages.ApplyTicks) * micros / count:F2} us/source)");
         World.Free(world);
-        Stamp.Free(stamp);
     }
 }

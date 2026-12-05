@@ -11,12 +11,17 @@ public sealed unsafe class GiContractTests : IDisposable
 
     private static readonly int[] ExpectedTiles = new[] { 0, 1, 2, 3 };
     private readonly List<byte> _worlds = [];
-    private readonly List<byte> _stamps = [];
 
     public void Dispose()
     {
         foreach (var world in _worlds) World.Free(world);
-        foreach (var stamp in _stamps) Stamp.Free(stamp);
+    }
+
+    private static byte Same(Func<byte, byte> make, params byte[] worlds)
+    {
+        var id = make(worlds[0]);
+        for (var i = 1; i < worlds.Length; i++) Assert.Equal(id, make(worlds[i]));
+        return id;
     }
 
     private byte NewWorld()
@@ -26,25 +31,19 @@ public sealed unsafe class GiContractTests : IDisposable
         return world;
     }
 
-    private byte NewBox(int width, int height, sbyte value)
+    private static byte NewBox(byte world, int width, int height, sbyte value)
     {
-        var stamp = Stamp.Box((ushort)width, (ushort)height, value);
-        _stamps.Add(stamp);
-        return stamp;
+        return Stamp.Box(world, (ushort)width, (ushort)height, value);
     }
 
-    private byte NewTent(int width, int height, sbyte value)
+    private static byte NewTent(byte world, int width, int height, sbyte value)
     {
-        var stamp = Stamp.Tent((ushort)width, (ushort)height, value);
-        _stamps.Add(stamp);
-        return stamp;
+        return Stamp.Tent(world, (ushort)width, (ushort)height, value);
     }
 
-    private byte NewCone(int radius, sbyte value, ushort arc)
+    private static byte NewCone(byte world, int radius, sbyte value, ushort arc)
     {
-        var stamp = Stamp.Cone((ushort)radius, value, arc);
-        _stamps.Add(stamp);
-        return stamp;
+        return Stamp.Cone(world, (ushort)radius, value, arc);
     }
 
     [Fact]
@@ -54,7 +53,7 @@ public sealed unsafe class GiContractTests : IDisposable
         Grid.New(world, 7, 0f, 0f, 128f);
         var first = Layer.New(world);
         var second = Layer.New(world);
-        var stamp = NewBox(4, 4, 50);
+        var stamp = NewBox(world, 4, 4, 50);
 
         for (var i = 0; i < 100; i++)
         {
@@ -84,7 +83,7 @@ public sealed unsafe class GiContractTests : IDisposable
         var world = NewWorld();
         Grid.New(world, 7, 0f, 0f, 128f);
         var layer = Layer.New(world);
-        var stamp = NewBox(2, 2, 40);
+        var stamp = NewBox(world, 2, 2, 40);
         var alive = World.Place(world, layer, 20f, 20f, stamp, 4);
         var stale = World.Place(world, layer, 30f, 30f, stamp, 4);
         World.Remove(world, stale);
@@ -138,7 +137,7 @@ public sealed unsafe class GiContractTests : IDisposable
         var world = NewWorld();
         Grid.New(world, 7, 0f, 0f, 128f);
         var layer = Layer.New(world);
-        var stamp = NewBox(1, 1, 30);
+        var stamp = NewBox(world, 1, 1, 30);
 
         var commands = new World.SourceCommand[4096];
         var results = new World.SourceResult[4096];
@@ -186,12 +185,12 @@ public sealed unsafe class GiContractTests : IDisposable
                 Layer.Sum(world, 0, 1, 2, 1, 1);
             }
 
-            stamps[0] = Stamp.Box(3, 3, 50);
-            stamps[1] = Stamp.Tent(5, 5, 40);
-            stamps[2] = Stamp.Cone(6, 30, 60);
+            stamps[0] = Same(w => Stamp.Box(w, 3, 3, 50), a, b);
+            stamps[1] = Same(w => Stamp.Tent(w, 5, 5, 40), a, b);
+            stamps[2] = Same(w => Stamp.Cone(w, 6, 30, 60), a, b);
             var cells = new sbyte[16];
             for (var i = 0; i < cells.Length; i++) cells[i] = (sbyte)(rng.Next(101) - 50);
-            stamps[3] = Stamp.New(cells, 4, 4);
+            stamps[3] = Same(w => Stamp.New(w, cells, 4, 4), a, b);
 
             const int initial = 24;
             var layers = new byte[64];
@@ -405,7 +404,6 @@ public sealed unsafe class GiContractTests : IDisposable
         {
             World.Free(a);
             World.Free(b);
-            foreach (var stamp in stamps) Stamp.Free(stamp);
         }
     }
 
@@ -434,7 +432,7 @@ public sealed unsafe class GiContractTests : IDisposable
     {
         var a = World.New();
         var b = World.New();
-        var stamp = Stamp.Cone(5, 30, 90);
+        var stamp = Same(w => Stamp.Cone(w, 5, 30, 90), a, b);
         try
         {
             foreach (var world in new[] { a, b })
@@ -472,7 +470,6 @@ public sealed unsafe class GiContractTests : IDisposable
         {
             World.Free(a);
             World.Free(b);
-            Stamp.Free(stamp);
         }
     }
 
@@ -483,7 +480,7 @@ public sealed unsafe class GiContractTests : IDisposable
         Grid.New(world, 7, 0f, 0f, 128f);
         var layer = Layer.New(world);
         var transient = Layer.New(world, Layer.Residency.Transient, Layer.Precision.Cell);
-        var stamp = NewBox(4, 4, 50);
+        var stamp = NewBox(world, 4, 4, 50);
         Assert.Equal(0, World.Tick(world));
 
         var id = World.Place(world, layer, 64f, 64f, stamp, 4);
@@ -531,7 +528,7 @@ public sealed unsafe class GiContractTests : IDisposable
         var grid = Grid.New(world, 7, 0f, 0f, 128f);
         var layer = Layer.New(world);
         var transient = Layer.New(world, Layer.Residency.Transient, Layer.Precision.Cell);
-        var stamp = NewBox(4, 4, 50);
+        var stamp = NewBox(world, 4, 4, 50);
         var id = World.Place(world, layer, 64f, 64f, stamp, 4);
 
         var token = World.Capture(world);
@@ -590,9 +587,9 @@ public sealed unsafe class GiContractTests : IDisposable
         var layer = Layer.New(world);
         var transient = Layer.New(world, Layer.Residency.Transient, Layer.Precision.Cell);
         var derived = Layer.Sum(world, layer, 1, 1);
-        var box = NewBox(4, 4, 50);
-        var tent = NewTent(6, 6, 40);
-        var cone = NewCone(8, 30, 120);
+        var box = NewBox(world, 4, 4, 50);
+        var tent = NewTent(world, 6, 6, 40);
+        var cone = NewCone(world, 8, 30, 120);
 
         for (var i = 0; i < 12; i++)
         {
@@ -777,8 +774,7 @@ public sealed unsafe class GiContractTests : IDisposable
         var ids = new World.SourceId[17];
         for (var i = 0; i < stamps.Length; i++)
         {
-            stamps[i] = Stamp.Box((ushort)(i + 1), (ushort)(i + 1), 60);
-            _stamps.Add(stamps[i]);
+            stamps[i] = Stamp.Box(world, (ushort)(i + 1), (ushort)(i + 1), 60);
             ids[i] = World.Place(world, layer, 16f + i * 6.5f, 64f, stamps[i], 4);
         }
 
@@ -837,8 +833,8 @@ public sealed unsafe class GiContractTests : IDisposable
         var unrelated = Layer.New(world);
         var sum = Layer.Sum(world, first, 2, second, 3, 1);
         var min = Layer.Min(world, first, second);
-        var box = NewBox(3, 3, 40);
-        var other = NewBox(2, 2, 60);
+        var box = NewBox(world, 3, 3, 40);
+        var other = NewBox(world, 2, 2, 60);
         var onFirst = World.Place(world, first, 40.5f, 40.5f, box, 6);
         World.Place(world, second, 41.5f, 41.5f, other, -5);
         var onUnrelated = World.Place(world, unrelated, 42.5f, 42.5f, box, 8);
@@ -875,7 +871,7 @@ public sealed unsafe class GiContractTests : IDisposable
         var world = NewWorld();
         Grid.New(world, 7, 0f, 0f, 128f);
         var layer = Layer.New(world);
-        var stamp = NewBox(8, 8, 40);
+        var stamp = NewBox(world, 8, 8, 40);
         World.Place(world, layer, 64f, 64f, stamp, 5);
         World.Process(world);
 
@@ -941,7 +937,7 @@ public sealed unsafe class GiContractTests : IDisposable
         var world = NewWorld();
         Grid.New(world, 7, 0f, 0f, 128f);
         var layer = Layer.New(world);
-        var stamp = NewBox(2, 2, 10);
+        var stamp = NewBox(world, 2, 2, 10);
         World.Place(world, layer, 64f, 64f, stamp, 1);
         World.Process(world);
 
@@ -993,7 +989,7 @@ public sealed unsafe class GiContractTests : IDisposable
         var world = NewWorld();
         var grid = Grid.New(world, 6, 0f, 0f, 64f);
         var layer = Layer.New(world);
-        var stamp = NewBox(40, 40, 5);
+        var stamp = NewBox(world, 40, 40, 5);
         var id = World.Place(world, layer, 32f, 32f, stamp, 4);
         World.Process(world);
         Assert.Equal(1, World.Tick(world));
@@ -1039,7 +1035,7 @@ public sealed unsafe class GiContractTests : IDisposable
         var world = NewWorld();
         var grid = Grid.New(world, 7, 0f, 0f, 128f);
         var layer = Layer.New(world);
-        var stamp = NewBox(5, 5, 70);
+        var stamp = NewBox(world, 5, 5, 70);
         World.Place(world, layer, 64.5f, 64.5f, stamp, 4);
         World.Process(world);
 
@@ -1075,7 +1071,7 @@ public sealed unsafe class GiContractTests : IDisposable
         var world = NewWorld();
         var coarse = Grid.New(world, 6, 0f, 0f, 64f);
         var layer = Layer.New(world);
-        var stamp = NewBox(2, 2, 50);
+        var stamp = NewBox(world, 2, 2, 50);
         var id = World.Place(world, layer, 20f, 20f, stamp, 4);
         World.Process(world);
         Assert.True(World.Query(world, coarse, layer, 20, 20) > 0);
@@ -1093,48 +1089,42 @@ public sealed unsafe class GiContractTests : IDisposable
     }
 
     [Fact]
-    public void C16_StampFreeIsRefusedWhileAnyWorldOrPendingSnapshotUsesIt()
+    public void C16_StampFreeIsRefusedOnlyWhileItsOwnWorldUsesIt()
     {
-        var stamp = NewBox(3, 3, 40);
         var first = NewWorld();
         var second = NewWorld();
-        var third = NewWorld();
-        foreach (var world in new[] { first, second, third })
+        foreach (var world in new[] { first, second })
         {
             Grid.New(world, 6, 0f, 0f, 64f);
             Layer.New(world);
         }
 
+        var stamp = Same(w => NewBox(w, 3, 3, 40), first, second);
         World.Place(first, 0, 20f, 20f, stamp, 4);
-        World.Place(second, 0, 20f, 20f, stamp, 4);
-        Assert.False(Stamp.Free(stamp));
+        Assert.False(Stamp.Free(first, stamp));
+        Assert.True(Stamp.Free(second, stamp));
+        Assert.True(Stamp.TryGetSpec(first, stamp, out _));
 
         World.Free(first);
         _worlds.Remove(first);
-        Assert.False(Stamp.Free(stamp));
+        Assert.False(Stamp.TryGetSpec(first, stamp, out _));
 
-        World.Free(second);
-        _worlds.Remove(second);
-        Assert.True(Stamp.Free(stamp));
-        _stamps.Remove(stamp);
+        var reissued = NewBox(second, 3, 3, 40);
+        Assert.Equal(stamp, reissued);
+        var applied = World.Place(second, 0, 20f, 20f, reissued, 4);
+        World.Process(second);
+        World.Remove(second, applied);
+        Assert.False(Stamp.Free(second, reissued));
+        World.Process(second);
+        Assert.True(Stamp.Free(second, reissued));
 
-        var reissued = NewBox(3, 3, 40);
-        var applied = World.Place(third, 0, 20f, 20f, reissued, 4);
-        World.Process(third);
-        World.Remove(third, applied);
-        Assert.False(Stamp.Free(reissued));
-        World.Process(third);
-        Assert.True(Stamp.Free(reissued));
-        _stamps.Remove(reissued);
-
-        var neverAppliedStamp = NewBox(3, 3, 40);
         var fourth = NewWorld();
         Grid.New(fourth, 6, 0f, 0f, 64f);
         Layer.New(fourth);
+        var neverAppliedStamp = NewBox(fourth, 3, 3, 40);
         var neverApplied = World.Place(fourth, 0, 24f, 24f, neverAppliedStamp, 4);
         World.Remove(fourth, neverApplied);
-        Assert.True(Stamp.Free(neverAppliedStamp));
-        _stamps.Remove(neverAppliedStamp);
+        Assert.True(Stamp.Free(fourth, neverAppliedStamp));
         World.Process(fourth);
     }
 
@@ -1144,7 +1134,7 @@ public sealed unsafe class GiContractTests : IDisposable
         var world = NewWorld();
         var grid = Grid.New(world, 7, 0f, 0f, 128f);
         var layer = Layer.New(world);
-        var stamp = NewBox(3, 3, 60);
+        var stamp = NewBox(world, 3, 3, 60);
 
         var commands = new World.SourceCommand[3];
         commands[0] = World.SourceCommand.Place(layer, 64f, 64f, stamp, 8);
@@ -1176,7 +1166,7 @@ public sealed unsafe class GiContractTests : IDisposable
         NewWorld();
         Grid.New(first, 6, 0f, 0f, 64f);
         Layer.New(first);
-        var stamp = NewBox(3, 3, 40);
+        Assert.Equal(1, NewBox(first, 3, 3, 40));
 
         var beforeFree = World.Capture(first);
         World.Free(first);
@@ -1190,6 +1180,8 @@ public sealed unsafe class GiContractTests : IDisposable
         Assert.Equal(first, recycled);
         Grid.New(recycled, 6, 0f, 0f, 64f);
         Layer.New(recycled);
+        Assert.False(Stamp.TryGetSpec(recycled, 1, out _));
+        var stamp = NewBox(recycled, 3, 3, 40);
 
         var a = World.Place(recycled, 0, 20f, 20f, stamp, 4);
         World.Place(recycled, 0, 30f, 30f, stamp, 4);
@@ -1214,8 +1206,8 @@ public sealed unsafe class GiContractTests : IDisposable
         var grid = Grid.New(world, 8, 0f, 0f, 256f);
         var layer = Layer.New(world);
         var transient = Layer.New(world, Layer.Residency.Transient, Layer.Precision.Cell);
-        var stamp = NewBox(3, 3, 40);
-        var cone = NewCone(4, 30, 90);
+        var stamp = NewBox(world, 3, 3, 40);
+        var cone = NewCone(world, 4, 30, 90);
 
         const int sources = 64;
         const int probes = 128;
@@ -1362,7 +1354,7 @@ public sealed unsafe class GiContractTests : IDisposable
         var grid = Grid.New(world, 6, 0f, 0f, 64f);
         var layer = Layer.New(world);
         var transient = Layer.New(world, Layer.Residency.Transient, Layer.Precision.Cell);
-        var stamp = NewBox(3, 3, 40);
+        var stamp = NewBox(world, 3, 3, 40);
         var id = World.Place(world, layer, 20f, 20f, stamp, 4);
         World.Process(world);
         var token = World.Capture(world);
@@ -1424,7 +1416,7 @@ public sealed unsafe class GiContractTests : IDisposable
             Assert.False(World.TrySenseNearest(world, layer, float.NaN, 1f, 1f, 1, out _, out _, out _));
             Assert.Equal(0, World.Splat(world, layer, new[] { 1f }, new[] { 1f }, stamp, 1));
             Assert.Equal(0, World.Splat(200, transient, new[] { 1f }, new[] { 1f }, stamp, 1));
-            Assert.False(Stamp.TryGetSpec(0, out _));
+            Assert.False(Stamp.TryGetSpec(world, 0, out _));
             Assert.False(World.TryGetSourceSpec(world, default, out _));
             Assert.False(Layer.TryGetPrecision(world, 33, out _));
             Assert.False(Grid.TryGetSpec(world, 33, out _, out _, out _, out _));
@@ -1442,13 +1434,13 @@ public sealed unsafe class GiContractTests : IDisposable
         Assert.Throws<ArgumentOutOfRangeException>(() => Grid.New(world, 6, float.NaN, 0f, 64f));
         Assert.Throws<ArgumentOutOfRangeException>(() => Grid.New(world, 6, 0f, 0f, 0f));
         Assert.Throws<ArgumentOutOfRangeException>(() => Grid.New(world, 5, 0f, 0f, 0.001f));
-        Assert.Throws<ArgumentOutOfRangeException>(() => Stamp.Box(0, 1, 1));
-        Assert.Throws<ArgumentOutOfRangeException>(() => Stamp.Box(257, 1, 1));
-        Assert.Throws<ArgumentOutOfRangeException>(() => Stamp.Disk(0, 1));
-        Assert.Throws<ArgumentOutOfRangeException>(() => Stamp.Disk(129, 1));
-        Assert.Throws<ArgumentOutOfRangeException>(() => Stamp.Cone(4, 1, 0));
-        Assert.Throws<ArgumentOutOfRangeException>(() => Stamp.Cone(4, 1, 361));
-        Assert.Throws<ArgumentException>(() => Stamp.New(new sbyte[3], 2, 2));
+        Assert.Throws<ArgumentOutOfRangeException>(() => Stamp.Box(world, 0, 1, 1));
+        Assert.Throws<ArgumentOutOfRangeException>(() => Stamp.Box(world, 257, 1, 1));
+        Assert.Throws<ArgumentOutOfRangeException>(() => Stamp.Disk(world, 0, 1));
+        Assert.Throws<ArgumentOutOfRangeException>(() => Stamp.Disk(world, 129, 1));
+        Assert.Throws<ArgumentOutOfRangeException>(() => Stamp.Cone(world, 4, 1, 0));
+        Assert.Throws<ArgumentOutOfRangeException>(() => Stamp.Cone(world, 4, 1, 361));
+        Assert.Throws<ArgumentException>(() => Stamp.New(world, new sbyte[3], 2, 2));
 
         Span<byte> live = stackalloc byte[256];
         var liveCount = World.CopyWorldIds(live);
@@ -1485,7 +1477,7 @@ public sealed unsafe class GiContractTests : IDisposable
         Grid.New(batched, 7, 0f, 0f, 128f);
         var layerTurned = Layer.New(turned);
         var layerBatched = Layer.New(batched);
-        var cone = NewCone(12, 80, 60);
+        var cone = Same(w => NewCone(w, 12, 80, 60), turned, batched);
 
         var commands = new World.SourceCommand[1];
         commands[0] = World.SourceCommand.Place(layerBatched, 64.5f, 64.5f, cone, 4, MathF.PI / 2f);

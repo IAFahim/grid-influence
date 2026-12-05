@@ -3,19 +3,21 @@ using Gi;
 
 internal static partial class Verification
 {
-    private static readonly byte CrowdBox4 = Stamp.Box(4, 4, 60);
-    private static readonly byte CrowdBox8 = Stamp.Box(8, 8, 60);
-    private static readonly byte CrowdBox9 = Stamp.Box(9, 9, 55);
-    private static readonly byte CrowdBox12 = Stamp.Box(12, 12, 60);
-    private static readonly byte CrowdBox16 = Stamp.Box(16, 16, 60);
-    private static readonly byte CrowdSenseBox = Stamp.Box(12, 12, 90);
-    private static readonly byte CrowdSenseTent = Stamp.Tent(14, 10, 80);
-    private static readonly byte CrowdSenseBell = Stamp.Bell(18, 18, 100);
+    private static byte CrowdBox(byte world, int width)
+    {
+        return Stamp.Box(world, (ushort)width, (ushort)width, (sbyte)(width == 9 ? 55 : 60));
+    }
+
+    private static byte[] CrowdSenseStamps(byte world)
+    {
+        return new[] { Stamp.Box(world, 12, 12, 90), Stamp.Tent(world, 14, 10, 80), Stamp.Bell(world, 18, 18, 100) };
+    }
 
     private static (byte world, byte grid, byte layer, World.SourceId[] ids, float[] xs, float[] ys) Crowd(int count,
-        int width, byte stamp, int power, int seed)
+        int width, int power, int seed)
     {
         var w = World.New();
+        var stamp = CrowdBox(w, width);
         var g = Grid.New(w, power, 0f, 0f, 1 << power);
         var l = Layer.New(w);
         var rng = new Random(seed);
@@ -33,10 +35,10 @@ internal static partial class Verification
         return (w, g, l, ids, xs, ys);
     }
 
-    private static unsafe bool CrowdedMatchesStepped(int count, int width, byte stamp, int power, int frames, int batch)
+    private static unsafe bool CrowdedMatchesStepped(int count, int width, int power, int frames, int batch)
     {
-        var (crowdedWorld, cg, cl, crowdedIds, crowdedXs, crowdedYs) = Crowd(count, width, stamp, power, 91);
-        var (steppedWorld, _, _, steppedIds, steppedXs, steppedYs) = Crowd(count, width, stamp, power, 91);
+        var (crowdedWorld, cg, cl, crowdedIds, crowdedXs, crowdedYs) = Crowd(count, width, power, 91);
+        var (steppedWorld, _, _, steppedIds, steppedXs, steppedYs) = Crowd(count, width, power, 91);
         var cells = 1 << power;
         var field = new short[2 * cells * cells];
         for (var frame = 0; frame < frames; frame++)
@@ -76,7 +78,7 @@ internal static partial class Verification
 
     private static unsafe bool CrowdedIdleFramesReportNothing()
     {
-        var (w, g, l, ids, xs, ys) = Crowd(200, 9, CrowdBox9, 8, 93);
+        var (w, g, l, ids, xs, ys) = Crowd(200, 9, 8, 93);
         World.Process(w);
         if (World.ChangedTiles(w, g, l, null) == 0) return false;
         for (var i = 0; i < ids.Length; i++)
@@ -97,7 +99,7 @@ internal static partial class Verification
         Grid.New(w, 8, 0f, 0f, 256f);
         Grid.New(w, 8, 128.5f, 64.25f, 256f);
         var l = Layer.New(w);
-        var stamps = new[] { CrowdSenseBox, CrowdSenseTent, CrowdSenseBell };
+        var stamps = CrowdSenseStamps(w);
         var rng = new Random(95);
         for (var i = 0; i < 400; i++)
             World.Place(w, l, (float)(rng.NextDouble() * 1040 - 8), (float)(rng.NextDouble() * 1040 - 8),
@@ -258,7 +260,7 @@ internal static partial class Verification
 
     private static unsafe bool ChangedMaskMatchesChanged()
     {
-        var (w, _, l, ids, _, _) = Crowd(600, 12, CrowdBox12, 8, 97);
+        var (w, _, l, ids, _, _) = Crowd(600, 12, 8, 97);
         World.Process(w);
         var since = World.Tick(w);
         var rng = new Random(99);
@@ -296,11 +298,12 @@ internal static partial class Verification
 
     private static unsafe bool SyncMatchesMove()
     {
-        var (w, _, l, ids, xs, ys) = Crowd(500, 9, CrowdBox9, 8, 101);
+        var (w, _, l, ids, xs, ys) = Crowd(500, 9, 8, 101);
         var oracle = World.New();
         var ol = Layer.New(oracle);
         Grid.New(oracle, 8, 0f, 0f, 256f);
-        for (var i = 0; i < ids.Length; i++) World.Place(oracle, ol, xs[i], ys[i], CrowdBox9, 8);
+        var oracleStamp = CrowdBox(oracle, 9);
+        for (var i = 0; i < ids.Length; i++) World.Place(oracle, ol, xs[i], ys[i], oracleStamp, 8);
         var rng = new Random(103);
         for (var i = 0; i < ids.Length; i++)
         {
@@ -322,7 +325,7 @@ internal static partial class Verification
 
     private static bool WarmCrowdAllocationFree()
     {
-        var (w, _, _, ids, xs, ys) = Crowd(20_000, 8, CrowdBox8, 10, 105);
+        var (w, _, _, ids, xs, ys) = Crowd(20_000, 8, 10, 105);
         World.Process(w);
         for (var frame = 0; frame < 2; frame++)
         {
@@ -351,7 +354,7 @@ internal static partial class Verification
 
     private static unsafe bool WarmColumnAllocationFree()
     {
-        var (w, _, l, ids, _, _) = Crowd(4_000, 12, CrowdBox12, 10, 107);
+        var (w, _, l, ids, _, _) = Crowd(4_000, 12, 10, 107);
         World.Process(w);
         var since = World.Tick(w);
         var rng = new Random(109);
@@ -394,15 +397,15 @@ internal static partial class Verification
 
     public static void CrowdTiming()
     {
-        CrowdSweep(20_000, 8, CrowdBox8, 10, "20k boxes 8x8");
-        CrowdSweep(100_000, 4, CrowdBox4, 10, "100k boxes 4x4");
-        CrowdSweep(4_000, 16, CrowdBox16, 10, "4k boxes 16x16");
+        CrowdSweep(20_000, 8, 10, "20k boxes 8x8");
+        CrowdSweep(100_000, 4, 10, "100k boxes 4x4");
+        CrowdSweep(4_000, 16, 10, "4k boxes 16x16");
         ColumnTiming();
     }
 
-    private static void CrowdSweep(int count, int width, byte stamp, int power, string label)
+    private static void CrowdSweep(int count, int width, int power, string label)
     {
-        var (w, _, l, ids, xs, ys) = Crowd(count, width, stamp, power, 111);
+        var (w, _, l, ids, xs, ys) = Crowd(count, width, power, 111);
         World.Process(w);
         var cells = 1 << power;
         var span = cells - 2 * width - 8;
@@ -453,7 +456,7 @@ internal static partial class Verification
 
     private static unsafe void ColumnTiming()
     {
-        var (w, _, l, ids, _, _) = Crowd(4_000, 12, CrowdBox12, 10, 115);
+        var (w, _, l, ids, _, _) = Crowd(4_000, 12, 10, 115);
         World.Process(w);
         var since = World.Tick(w);
         var rng = new Random(117);
@@ -535,7 +538,7 @@ internal static partial class Verification
 
         Console.WriteLine($"changed loop 100k agents: {best:F0} us ({acc})");
 
-        var (sw, _, _, sids, sxs, sys) = Crowd(100_000, 8, CrowdBox8, 10, 119);
+        var (sw, _, _, sids, sxs, sys) = Crowd(100_000, 8, 10, 119);
         World.Process(sw);
         best = double.MaxValue;
         fixed (World.SourceId* ip = sids)

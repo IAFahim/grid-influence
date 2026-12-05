@@ -16,12 +16,12 @@ public unsafe class HistogramPathTests
         var stamps = new List<byte>();
         for (var width = 1; width <= 9; width += 2)
         for (var height = 2; height <= 9; height += 3)
-            stamps.Add(Stamp.Box((ushort)width, (ushort)height,
+            stamps.Add(Stamp.Box(w, (ushort)width, (ushort)height,
                 (sbyte)(rng.Next(1, 40) * (rng.Next(2) == 0 ? 1 : -1))));
-        stamps.Add(Stamp.Box(4, 4, 7));
-        stamps.Add(Stamp.Box(6, 6, -9));
-        stamps.Add(Stamp.Tent(5, 5, 30));
-        stamps.Add(Stamp.Disk(4, 40));
+        stamps.Add(Stamp.Box(w, 4, 4, 7));
+        stamps.Add(Stamp.Box(w, 6, 6, -9));
+        stamps.Add(Stamp.Tent(w, 5, 5, 30));
+        stamps.Add(Stamp.Disk(w, 4, 40));
         try
         {
             Grid.New(w, 6, 0f, 0f, 64f);
@@ -57,7 +57,6 @@ public unsafe class HistogramPathTests
         finally
         {
             World.Free(w);
-            foreach (var s in stamps) Stamp.Free(s);
         }
     }
 

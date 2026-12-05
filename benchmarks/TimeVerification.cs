@@ -15,7 +15,7 @@ internal static partial class Verification
         var w = World.New();
         var g = Grid.New(w, 6, 0f, 0f, 64f);
         var l = Layer.New(w);
-        var unit = Stamp.Box(1, 1, 1);
+        var unit = Stamp.Box(w, 1, 1, 1);
         var cases = new List<(World.SourceId Id, int Cx, int Cy, int From, int To, int Ticks)>();
         foreach (var from in new[] { -16, -3, 0, 5, 16 })
         foreach (var to in new[] { -16, 0, 7, 16 })
@@ -55,7 +55,7 @@ internal static partial class Verification
         var w = World.New();
         var g = Grid.New(w, 6, 0f, 0f, 64f);
         var l = Layer.New(w);
-        var unit = Stamp.Box(1, 1, 1);
+        var unit = Stamp.Box(w, 1, 1, 1);
 
         int At(int cx)
         {
@@ -115,7 +115,7 @@ internal static partial class Verification
             var l = Layer.New(w);
             Layer.Max(w, l, l);
             var rng = new Random(2121);
-            byte[] stamps = [Stamp.Tent(9, 9, 40), Stamp.Box(5, 5, 30), Stamp.Dome(6, 50)];
+            byte[] stamps = [Stamp.Tent(w, 9, 9, 40), Stamp.Box(w, 5, 5, 30), Stamp.Dome(w, 6, 50)];
             placed = [];
             for (var i = 0; i < 60; i++)
             {
@@ -171,7 +171,7 @@ internal static partial class Verification
         var w = World.New();
         Grid.New(w, 9, 0f, 0f, 512f);
         var l = Layer.New(w);
-        var tent = Stamp.Tent(12, 12, 50);
+        var tent = Stamp.Tent(w, 12, 12, 50);
         var ids = new World.SourceId[400];
         var until = new int[400];
         for (var i = 0; i < ids.Length; i++) ids[i] = World.Place(w, l, i * 1.3f % 500f, i * 2.9f % 500f, tent, 0);
@@ -216,7 +216,7 @@ internal static partial class Verification
         byte[] layers = [l, mix];
         var last = new int[grids.Length, layers.Length, 64];
         var rng = new Random(3131);
-        byte[] stamps = [Stamp.Box(6, 6, 40), Stamp.Cone(5, 60, 120), Stamp.Tent(8, 8, 30)];
+        byte[] stamps = [Stamp.Box(w, 6, 6, 40), Stamp.Cone(w, 5, 60, 120), Stamp.Tent(w, 8, 8, 30)];
         var ids = new List<World.SourceId>();
         var tiles = stackalloc int[64];
         for (var tick = 1; tick <= 60; tick++)

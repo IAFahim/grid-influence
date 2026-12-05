@@ -10,7 +10,7 @@ public sealed class ShapeTests
         var w = World.New();
         var g = Grid.New(w, 7, 0f, 0f, 128f);
         var l = Layer.New(w);
-        foreach (var stamp in new[] { Stamp.Disk(10, 60), Stamp.Cone(10, 60), Stamp.Dome(10, 60) })
+        foreach (var stamp in new[] { Stamp.Disk(w, 10, 60), Stamp.Cone(w, 10, 60), Stamp.Dome(w, 10, 60) })
         {
             var id = World.Place(w, l, 64.5f, 64.5f, stamp, 5);
             World.Process(w);
@@ -27,7 +27,7 @@ public sealed class ShapeTests
             Assert.Equal(0, World.Query(w, g, l, 64 + 12, 64));
             World.Remove(w, id);
             World.Process(w);
-            Assert.True(Stamp.Free(stamp));
+            Assert.True(Stamp.Free(w, stamp));
         }
     }
 
@@ -37,7 +37,7 @@ public sealed class ShapeTests
         var w = World.New();
         var g = Grid.New(w, 7, 0f, 0f, 128f);
         var l = Layer.New(w);
-        var id = World.Place(w, l, 64.5f, 64.5f, Stamp.Cone(20, 100, 60), 1);
+        var id = World.Place(w, l, 64.5f, 64.5f, Stamp.Cone(w, 20, 100, 60), 1);
         World.Process(w);
         Assert.True(World.Query(w, g, l, 74, 64) > 40);
         Assert.Equal(0, World.Query(w, g, l, 54, 64));
@@ -61,12 +61,12 @@ public sealed class ShapeTests
         var g = Grid.New(w, 7, 0f, 0f, 128f);
         var scaled = Layer.New(w);
         var resized = Layer.New(w);
-        var id = World.Place(w, scaled, 40.3f, 70.6f, Stamp.Tent(10, 6, 80), 4);
+        var id = World.Place(w, scaled, 40.3f, 70.6f, Stamp.Tent(w, 10, 6, 80), 4);
         World.Scale(w, id, 2.5f);
-        World.Place(w, resized, 40.3f, 70.6f, Stamp.Tent(25, 15, 80), 4);
-        var box = World.Place(w, scaled, 90.1f, 30.9f, Stamp.Box(6, 6, 50), 3);
+        World.Place(w, resized, 40.3f, 70.6f, Stamp.Tent(w, 25, 15, 80), 4);
+        var box = World.Place(w, scaled, 90.1f, 30.9f, Stamp.Box(w, 6, 6, 50), 3);
         World.Scale(w, box, 2f);
-        World.Place(w, resized, 90.1f, 30.9f, Stamp.Box(12, 12, 50), 3);
+        World.Place(w, resized, 90.1f, 30.9f, Stamp.Box(w, 12, 12, 50), 3);
         World.Process(w);
         var a = new short[128 * 128];
         var b = new short[128 * 128];
@@ -89,7 +89,7 @@ public sealed class ShapeTests
         var w = World.New();
         var g = Grid.New(w, 7, 0f, 0f, 128f);
         var l = Layer.New(w);
-        var id = World.Place(w, l, 50.3f, 60.7f, Stamp.Bell(18, 10, 90), 6);
+        var id = World.Place(w, l, 50.3f, 60.7f, Stamp.Bell(w, 18, 10, 90), 6);
         World.Process(w);
         var before = World.Query(w, g, l, 0, 0, 128, 128);
         var peak = World.QueryMax(w, g, l, out var px, out var py);
@@ -111,26 +111,26 @@ public sealed class ShapeTests
         Grid.New(w, 6, 0f, 0f, 64f);
         var l = Layer.New(w);
         var samples = new sbyte[] { 1, 2, 3, 4, 5, 6 };
-        var stamp = Stamp.New(samples, 3, 2);
+        var stamp = Stamp.New(w, samples, 3, 2);
         var id = World.Place(w, l, 20f, 20f, stamp, 2);
-        Assert.False(Stamp.Free(stamp));
+        Assert.False(Stamp.Free(w, stamp));
         World.Process(w);
-        Assert.False(Stamp.Free(stamp));
+        Assert.False(Stamp.Free(w, stamp));
         World.Remove(w, id);
-        Assert.False(Stamp.Free(stamp));
+        Assert.False(Stamp.Free(w, stamp));
         World.Process(w);
-        Assert.True(Stamp.Free(stamp));
-        Assert.False(Stamp.Free(stamp));
+        Assert.True(Stamp.Free(w, stamp));
+        Assert.False(Stamp.Free(w, stamp));
         Assert.Equal(default, World.Place(w, l, 20f, 20f, stamp, 2));
 
         for (var i = 0; i < 600; i++)
         {
-            var transient = Stamp.Dome((ushort)(1 + i % 100), 40);
+            var transient = Stamp.Dome(w, (ushort)(1 + i % 100), 40);
             var source = World.Place(w, l, 30f, 30f, transient, 1);
             Assert.NotEqual(default, source);
             World.Remove(w, source);
             World.Process(w);
-            Assert.True(Stamp.Free(transient));
+            Assert.True(Stamp.Free(w, transient));
         }
     }
 
@@ -140,7 +140,7 @@ public sealed class ShapeTests
         var w = World.New();
         var g = Grid.New(w, 5, 0f, 0f, 32f);
         var l = Layer.New(w);
-        World.Place(w, l, 2f, 30f, Stamp.Box(100, 100, 20), 1);
+        World.Place(w, l, 2f, 30f, Stamp.Box(w, 100, 100, 20), 1);
         World.Process(w);
         Assert.Equal(32 * 32 * 20, World.Query(w, g, l, 0, 0, 32, 32));
     }
@@ -148,7 +148,9 @@ public sealed class ShapeTests
     [Fact]
     public void New_RejectsShortSampleSpans()
     {
-        Assert.Throws<ArgumentException>(() => Stamp.New((ReadOnlySpan<sbyte>)new sbyte[3], 2, 2));
+        var w = World.New();
+        Assert.Throws<ArgumentException>(() => Stamp.New(w, (ReadOnlySpan<sbyte>)new sbyte[3], 2, 2));
+        World.Free(w);
     }
 
     [Fact]
@@ -156,13 +158,13 @@ public sealed class ShapeTests
     {
         var samples = new sbyte[6];
         for (var i = 0; i < samples.Length; i++) samples[i] = 5;
+        var w = World.New();
         byte stamp;
         fixed (sbyte* p = samples)
         {
-            stamp = Stamp.New(p, 3, 2);
+            stamp = Stamp.New(w, p, 3, 2);
         }
 
-        var w = World.New();
         var g = Grid.New(w, 5, 0f, 0f, 32f);
         var l = Layer.New(w);
         World.Place(w, l, 16.5f, 16.5f, stamp, 2);

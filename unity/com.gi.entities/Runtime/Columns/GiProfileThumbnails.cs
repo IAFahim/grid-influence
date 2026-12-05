@@ -12,8 +12,7 @@ namespace Gi.Entities
         {
             layers = null;
             error = null;
-            var registry = new GiStampRegistry();
-            var status = GiWorldBuilder.TryBuild(spec.Grids, spec.Layers, spec.Stamps, spec.Cells, registry, out var world, out var tables);
+            var status = GiWorldBuilder.TryBuild(spec.Grids, spec.Layers, spec.Stamps, spec.Cells, out var world, out var tables);
             if (status != GiBuildStatus.Built)
             {
                 error = "The profile does not build: " + status + ".";
@@ -58,7 +57,7 @@ namespace Gi.Entities
             }
             finally
             {
-                GiWorldBuilder.Release(world, tables, registry);
+                GiWorldBuilder.Release(world);
             }
         }
 

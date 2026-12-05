@@ -26,22 +26,22 @@ namespace Gi.Entities.Tests
         public void SetUp()
         {
             GiRuntime.CompleteAll();
-            GiOrphans.Reclaim(GiRuntime.Stamps);
+            GiLiveWorlds.Reclaim();
         }
 
-        private sealed class LawStamps : IDisposable
+        private readonly struct LawStamps
         {
-            public readonly byte Cover = Gi.Stamp.Box(24, 24, 100);
-            public readonly byte Tent = Gi.Stamp.Tent(9, 9, 5);
-            public readonly byte Bell = Gi.Stamp.Bell(7, 7, 4);
-            public readonly byte Disk = Gi.Stamp.Disk(4, 3);
+            public readonly byte Cover;
+            public readonly byte Tent;
+            public readonly byte Bell;
+            public readonly byte Disk;
 
-            public void Dispose()
+            public LawStamps(byte world)
             {
-                Gi.Stamp.Free(Disk);
-                Gi.Stamp.Free(Bell);
-                Gi.Stamp.Free(Tent);
-                Gi.Stamp.Free(Cover);
+                Cover = Gi.Stamp.Box(world, 24, 24, 100);
+                Tent = Gi.Stamp.Tent(world, 9, 9, 5);
+                Bell = Gi.Stamp.Bell(world, 7, 7, 4);
+                Disk = Gi.Stamp.Disk(world, 4, 3);
             }
         }
 
@@ -63,9 +63,10 @@ namespace Gi.Entities.Tests
             private readonly float[] _ys;
             private readonly GiWorld.SourceId[] _sources;
 
-            public FieldTwin(LawStamps stamps)
+            public FieldTwin()
             {
                 World = GiWorld.New();
+                var stamps = new LawStamps(World);
                 Grid = Gi.Grid.New(World, GridPower, 0f, 0f, GridSize);
                 Moving = Gi.Layer.New(World);
                 Covering = Gi.Layer.New(World);
@@ -201,9 +202,9 @@ namespace Gi.Entities.Tests
             }
         }
 
-        private static void WaitUntilProcessJobRunsAsBurst(LawStamps stamps)
+        private static void WaitUntilProcessJobRunsAsBurst()
         {
-            using var warmUp = new FieldTwin(stamps);
+            using var warmUp = new FieldTwin();
             using var warmUpProcess = new BurstProcessRunner(warmUp.World);
             warmUp.PlaceEverySource();
             var clock = Stopwatch.StartNew();
@@ -282,11 +283,10 @@ namespace Gi.Entities.Tests
         public void ProcessReportsTheSameChangedTilesInBurstAsInManagedCode()
         {
             var failures = new List<string>();
-            using var stamps = new LawStamps();
-            WaitUntilProcessJobRunsAsBurst(stamps);
+            WaitUntilProcessJobRunsAsBurst();
 
-            using var managed = new FieldTwin(stamps);
-            using var burst = new FieldTwin(stamps);
+            using var managed = new FieldTwin();
+            using var burst = new FieldTwin();
             using var burstProcess = new BurstProcessRunner(burst.World);
 
             ApplyToBoth(managed, burst, twin => twin.PlaceEverySource());

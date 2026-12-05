@@ -15,14 +15,13 @@ public sealed unsafe class RootGrowthTests : IDisposable
         Grid.New(_world, 6, 0f, 0f, 64f);
         _layer = Layer.New(_world);
         _transient = Layer.New(_world, Layer.Residency.Transient, Layer.Precision.Exact);
-        _box = Stamp.Box(1, 1, 1);
+        _box = Stamp.Box(_world, 1, 1, 1);
         World.Process(_world);
     }
 
     public void Dispose()
     {
         World.Free(_world);
-        Assert.True(Stamp.Free(_box));
     }
 
     [Fact]

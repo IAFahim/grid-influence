@@ -8,7 +8,7 @@ internal static class AreaTiming
         var world = World.New();
         Grid.New(world, 10, 0f, 0f, 1024f);
         var layer = Layer.New(world, Layer.Precision.Cell);
-        var box = Stamp.Box(4, 4, 7);
+        var box = Stamp.Box(world, 4, 4, 7);
         var rng = new Random(5);
         for (var i = 0; i < 400_000; i++)
             World.Place(world, layer, (float)(rng.NextDouble() * 1000.0 + 12.0),
@@ -88,9 +88,8 @@ internal static class AreaTiming
         }
 
         ExclusionTiming(world, layer, box, rng);
-        PlaceTiming(box);
+        PlaceTiming(world, box);
         World.Free(world);
-        Stamp.Free(box);
         return ok ? 0 : 1;
     }
 
@@ -190,9 +189,9 @@ internal static class AreaTiming
         }
     }
 
-    private static unsafe void PlaceTiming(byte box)
+    private static unsafe void PlaceTiming(byte world, byte box)
     {
-        var v = StampCatalog.Get(box);
+        var v = StampCatalog.Get(World.GetContext(world), box);
         var best = double.MaxValue;
         long guard = 0;
         for (var pass = 0; pass < 8; pass++)

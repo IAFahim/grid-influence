@@ -13,13 +13,12 @@ public sealed class SyncTransformTests : IDisposable
     {
         _grid = Grid.New(_world, 6, 0f, 0f, 64f);
         _layer = Layer.New(_world);
-        _stamp = Stamp.Box(2, 2, 1);
+        _stamp = Stamp.Box(_world, 2, 2, 1);
     }
 
     public void Dispose()
     {
         World.Free(_world);
-        Assert.True(Stamp.Free(_stamp));
     }
 
     private static unsafe void AssertIdentical(byte a, byte gridA, byte layerA, byte b, byte gridB, byte layerB)
@@ -44,6 +43,7 @@ public sealed class SyncTransformTests : IDisposable
     public unsafe void PositionOnly_MatchesWorldSyncIncludingSignedZeroRejectedNaNAndDuplicates()
     {
         var twin = World.New();
+        Assert.Equal(_stamp, Stamp.Box(twin, 2, 2, 1));
         var twinGrid = Grid.New(twin, 6, 0f, 0f, 64f);
         var twinLayer = Layer.New(twin);
         try
@@ -148,6 +148,7 @@ public sealed class SyncTransformTests : IDisposable
     public unsafe void SmallUnevenRanges_MatchOrderedMoveTurnScale()
     {
         var twin = World.New();
+        Assert.Equal(_stamp, Stamp.Box(twin, 2, 2, 1));
         var twinGrid = Grid.New(twin, 6, 0f, 0f, 64f);
         var twinLayer = Layer.New(twin);
         try
@@ -257,6 +258,7 @@ public sealed class SyncTransformTests : IDisposable
     public unsafe void LargeRanges_MatchOrderedCallsWithPendingMergeAndStaleRows()
     {
         var twin = World.New();
+        Assert.Equal(_stamp, Stamp.Box(twin, 2, 2, 1));
         var twinGrid = Grid.New(twin, 6, 0f, 0f, 64f);
         var twinLayer = Layer.New(twin);
         try
@@ -422,6 +424,7 @@ public sealed class SyncTransformTests : IDisposable
     public unsafe void LargeTransformRangesApplyCleanly()
     {
         var world = World.New();
+        Assert.Equal(_stamp, Stamp.Box(world, 2, 2, 1));
         var grid = Grid.New(world, 6, 0f, 0f, 64f);
         var layer = Layer.New(world);
         try
@@ -475,6 +478,7 @@ public sealed class SyncTransformTests : IDisposable
     public unsafe void WarmLargeSyncAndProcess_AllocateNothing()
     {
         var world = World.New();
+        Assert.Equal(_stamp, Stamp.Box(world, 2, 2, 1));
         var grid = Grid.New(world, 6, 0f, 0f, 64f);
         var layer = Layer.New(world);
         try
@@ -557,6 +561,7 @@ public sealed class SyncTransformTests : IDisposable
     public unsafe void PendingEditsBeforeSync_MergeIntoOneDeposit()
     {
         var twin = World.New();
+        Assert.Equal(_stamp, Stamp.Box(twin, 2, 2, 1));
         var twinGrid = Grid.New(twin, 6, 0f, 0f, 64f);
         var twinLayer = Layer.New(twin);
         try
@@ -616,6 +621,7 @@ public sealed class SyncTransformTests : IDisposable
     public unsafe void FadesAndExpirySurviveSyncAndLandOnSchedule()
     {
         var twin = World.New();
+        Assert.Equal(_stamp, Stamp.Box(twin, 2, 2, 1));
         var twinGrid = Grid.New(twin, 6, 0f, 0f, 64f);
         var twinLayer = Layer.New(twin);
         try
@@ -701,6 +707,7 @@ public sealed class SyncTransformTests : IDisposable
     public unsafe void RecordRewindRestoresPreSyncState_AfterLargeSync()
     {
         var world = World.New();
+        Assert.Equal(_stamp, Stamp.Box(world, 2, 2, 1));
         var grid = Grid.New(world, 6, 0f, 0f, 64f);
         var layer = Layer.New(world);
         try
@@ -922,7 +929,7 @@ public sealed class SyncTransformTests : IDisposable
         var world = World.New();
         Grid.New(world, 6, 0f, 0f, 64f);
         var layer = Layer.New(world);
-        var stamp = Stamp.Box(2, 2, 1);
+        var stamp = Stamp.Box(world, 2, 2, 1);
         try
         {
             var source = World.Place(world, layer, 5f, 5f, stamp, 1);
@@ -991,7 +998,6 @@ public sealed class SyncTransformTests : IDisposable
         finally
         {
             World.Free(world);
-            Stamp.Free(stamp);
         }
     }
 
@@ -1017,6 +1023,7 @@ public sealed class SyncTransformTests : IDisposable
     public unsafe void IndependentWorlds_RemainIsolated()
     {
         var other = World.New();
+        Assert.Equal(_stamp, Stamp.Box(other, 2, 2, 1));
         var otherGrid = Grid.New(other, 6, 0f, 0f, 64f);
         var otherLayer = Layer.New(other);
         try

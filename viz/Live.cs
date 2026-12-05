@@ -30,10 +30,10 @@ internal static class Live
     internal static byte Herd;
     private static byte _calm;
 
-    private static readonly byte FoodCrumb = Stamp.Box(3, 3, 40);
-    private static readonly byte WolfAura = Stamp.Cone(20, 110, 100);
-    private static readonly byte FearBrush = Gaussian(15, 140);
-    private static readonly byte HerdPing = Stamp.Tent(9, 9, 60);
+    private static byte FoodCrumb;
+    private static byte WolfAura;
+    private static byte FearBrush;
+    private static byte HerdPing;
 
     private static Random _rng = new(42);
     private static LiveSheep[] _sheep = [];
@@ -72,6 +72,10 @@ internal static class Live
                 port = p;
 
         WorldId = World.New();
+        FoodCrumb = Stamp.Box(WorldId, 3, 3, 40);
+        WolfAura = Stamp.Cone(WorldId, 20, 110, 100);
+        FearBrush = Gaussian(WorldId, 15, 140);
+        HerdPing = Stamp.Tent(WorldId, 9, 9, 60);
         _gridOne = Grid.New(WorldId, 8, 0f, 0f, WorldUnits);
         _gridHalf = Grid.New(WorldId, 7, 0f, 0f, WorldUnits);
         Food = Layer.New(WorldId);
@@ -545,7 +549,7 @@ internal static class Live
         }
     }
 
-    private static byte Gaussian(int size, int peak)
+    private static byte Gaussian(byte world, int size, int peak)
     {
         var samples = new sbyte[size * size];
         double c = (size - 1) / 2.0, sigma = size / 5.0;
@@ -557,7 +561,7 @@ internal static class Live
             samples[y * size + x] = (sbyte)Math.Clamp((int)Math.Round(v), -128, 127);
         }
 
-        return Stamp.New(samples, (ushort)size, (ushort)size);
+        return Stamp.New(world, samples, (ushort)size, (ushort)size);
     }
 
     private readonly record struct ClientOp(byte Op, float X, float Y);

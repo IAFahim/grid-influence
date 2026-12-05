@@ -13,7 +13,7 @@ public sealed class FadeResumeTests
         public readonly byte B = World.New();
         public readonly byte LayerA;
         public readonly byte LayerB;
-        public readonly byte Stamp = Gi.Stamp.Box(5, 5, 20);
+        public readonly byte Stamp;
 
         public Pair()
         {
@@ -21,13 +21,13 @@ public sealed class FadeResumeTests
             Grid.New(B, 6, 0f, 0f, 64f);
             LayerA = Layer.New(A, Layer.Precision.Cell);
             LayerB = Layer.New(B, Layer.Precision.Cell);
+            Stamp = SharedStamp.In(w => Gi.Stamp.Box(w, 5, 5, 20), A, B);
         }
 
         public void Dispose()
         {
             World.Free(A);
             World.Free(B);
-            Gi.Stamp.Free(Stamp);
         }
     }
 

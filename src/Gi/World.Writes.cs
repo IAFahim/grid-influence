@@ -15,7 +15,7 @@ public static unsafe partial class World
     [MethodImpl(Jit.Hot)]
     private static bool FootprintFits(WorldCtx* w, byte stamp, long scale)
     {
-        var v = StampCatalog.Get(stamp);
+        var v = StampCatalog.Get(w, stamp);
         for (var gi = 0; gi < w->GridCount; gi++)
         {
             var scaleQ8 = w->Grids[gi].ScaleQ8;
@@ -32,7 +32,7 @@ public static unsafe partial class World
     [MethodImpl(Jit.Hot)]
     private static bool FootprintFits(GiRoot* root, WorldCtx* w, byte stamp, long scale)
     {
-        var v = StampCatalog.Get(root, stamp);
+        var v = StampCatalog.Get(w, stamp);
         for (var gi = 0; gi < w->GridCount; gi++)
         {
             var scaleQ8 = w->Grids[gi].ScaleQ8;
@@ -54,7 +54,7 @@ public static unsafe partial class World
         id = default;
         if (layer >= w->LayerCount || IsDerived(w, layer) || IsTransient(w, layer))
             return SourceResultStatus.InvalidLayer;
-        if (!StampCatalog.Valid(root, stamp) || !FootprintFits(root, w, stamp, UnitScale) ||
+        if (!StampCatalog.Valid(w, stamp) || !FootprintFits(root, w, stamp, UnitScale) ||
             (scale != UnitScale && !FootprintFits(root, w, stamp, scale)))
             return SourceResultStatus.InvalidStamp;
         if (!float.IsFinite(x) || !float.IsFinite(y)) return SourceResultStatus.InvalidSource;
@@ -214,7 +214,7 @@ public static unsafe partial class World
         id = default;
         if (layer >= w->LayerCount || IsDerived(w, layer) || IsTransient(w, layer))
             return SourceResultStatus.InvalidLayer;
-        if (!StampCatalog.Valid(stamp) || !FootprintFits(w, stamp, UnitScale) ||
+        if (!StampCatalog.Valid(w, stamp) || !FootprintFits(w, stamp, UnitScale) ||
             (scale != UnitScale && !FootprintFits(w, stamp, scale)))
             return SourceResultStatus.InvalidStamp;
         if (!float.IsFinite(x) || !float.IsFinite(y)) return SourceResultStatus.InvalidSource;

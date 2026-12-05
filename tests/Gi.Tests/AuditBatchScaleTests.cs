@@ -8,7 +8,7 @@ public sealed class AuditBatchScaleTests
     public void BatchPlaceMustHonourTheFootprintCapForItsScale()
     {
         var world = World.New();
-        var box = Stamp.Box(100, 100, 20);
+        var box = Stamp.Box(world, 100, 100, 20);
         try
         {
             Grid.New(world, 8, 0f, 0f, 256f);
@@ -28,7 +28,6 @@ public sealed class AuditBatchScaleTests
         finally
         {
             World.Free(world);
-            Stamp.Free(box);
         }
     }
 
@@ -36,7 +35,7 @@ public sealed class AuditBatchScaleTests
     public void BatchPlaceStoresAFittingScaleExactlyAsScalarScaleDoes()
     {
         var world = World.New();
-        var box = Stamp.Box(4, 4, 20);
+        var box = Stamp.Box(world, 4, 4, 20);
         try
         {
             Grid.New(world, 8, 0f, 0f, 256f);
@@ -58,7 +57,6 @@ public sealed class AuditBatchScaleTests
         finally
         {
             World.Free(world);
-            Stamp.Free(box);
         }
     }
 }

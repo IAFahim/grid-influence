@@ -285,6 +285,8 @@ internal unsafe struct WorldCtx
     public byte Recording;
     public KernelCache Kernels;
     public StageTicks Stages;
+    public StampVariant* Stamps;
+    public int StampCount;
 }
 
 public static unsafe partial class World
@@ -355,6 +357,7 @@ public static unsafe partial class World
         w->TimedList.Free();
         w->TimedDue.Free();
         w->Kernels.Release();
+        StampCatalog.Release(w);
         *w = default;
         Runtime.WorldRevisions[world]++;
         return true;
@@ -375,7 +378,6 @@ public static unsafe partial class World
             if (Runtime.Worlds[i].Grids != null)
                 return false;
 
-        StampCatalog.Release();
         Runtime.Release();
         Runtime.Root.WorldCount = 0;
         return true;
@@ -519,7 +521,7 @@ public static unsafe partial class World
         {
             if (s->Alive[i] == 0) continue;
 
-            var v = StampCatalog.Get(s->Stamp[i]);
+            var v = StampCatalog.Get(w, s->Stamp[i]);
             var sampling = ((long)scaleQ8 * s->Scale[i]) >> 8;
             if (!ValidationRules.IsFootprint((v->Width * sampling + 255) >> 8) ||
                 !ValidationRules.IsFootprint((v->Height * sampling + 255) >> 8))
@@ -668,7 +670,7 @@ public static unsafe partial class World
         var w = GetContext(world);
         if (w == null || layer >= w->LayerCount || IsDerived(w, layer)) status = WriteStatus.InvalidLayer;
         else if (IsTransient(w, layer)) status = WriteStatus.WrongResidency;
-        else if (!StampCatalog.Valid(stamp) || !FootprintFits(w, stamp, UnitScale)) status = WriteStatus.InvalidStamp;
+        else if (!StampCatalog.Valid(w, stamp) || !FootprintFits(w, stamp, UnitScale)) status = WriteStatus.InvalidStamp;
         else if (!float.IsFinite(x) || !float.IsFinite(y)) status = WriteStatus.NonFinite;
         else
             status = PlaceSlot(w, layer, x, y, stamp, gain, UnitScale, out id) == SourceResultStatus.Applied
@@ -872,19 +874,13 @@ public static unsafe partial class World
     }
 
     [MethodImpl(Jit.Hot)]
-    internal static bool UsesStamp(byte stamp)
+    internal static bool UsesStamp(WorldCtx* w, byte stamp)
     {
-        for (var wi = 0; wi < Runtime.Root.WorldCount; wi++)
-        {
-            var w = Runtime.Worlds + wi;
-            var s = &w->Sources;
-            for (var i = 0; i < s->Count; i++)
-                if (s->Alive[i] != 0 && s->Stamp[i] == stamp)
-                    return true;
-            if (References(w->Pending, stamp) || References(w->Journal, stamp) || HasPendingSplats(w, stamp)) return true;
-        }
-
-        return false;
+        var s = &w->Sources;
+        for (var i = 0; i < s->Count; i++)
+            if (s->Alive[i] != 0 && s->Stamp[i] == stamp)
+                return true;
+        return References(w->Pending, stamp) || References(w->Journal, stamp) || HasPendingSplats(w, stamp);
     }
 
     [MethodImpl(Jit.Hot)]
@@ -901,16 +897,6 @@ public static unsafe partial class World
         }
 
         return false;
-    }
-
-    [MethodImpl(Jit.Hot)]
-    internal static void FlushKernels()
-    {
-        for (var wi = 0; wi < Runtime.Root.WorldCount; wi++)
-        {
-            var w = Runtime.Worlds + wi;
-            if (w->Grids != null) w->Kernels.RequestFlush();
-        }
     }
 
     [MethodImpl(Jit.Hot)]

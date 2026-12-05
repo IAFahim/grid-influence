@@ -8,7 +8,7 @@ const float speed = 0.1f;
 var world = World.New();
 var grid = Grid.New(world, 10, 0f, 0f, 1024f);
 var crowd = Layer.New(world, Layer.Residency.Transient, Layer.Precision.Cell);
-var body = Stamp.Box(4, 4, 1);
+var body = Stamp.Box(world, 4, 4, 1);
 
 var rng = new Random(21);
 var xs = new float[agents];

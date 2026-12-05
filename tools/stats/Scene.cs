@@ -28,11 +28,11 @@ internal readonly struct Scene(
         {
             Span<sbyte> samples = stackalloc sbyte[size * size];
             for (var i = 0; i < samples.Length; i++) samples[i] = (sbyte)(i % 61 - 30);
-            stamp = Stamp.New(samples, size, size);
+            stamp = Stamp.New(world, samples, size, size);
         }
         else
         {
-            stamp = Stamp.Box(size, size, 60);
+            stamp = Stamp.Box(world, size, size, 60);
         }
 
         var ids = new World.SourceId[options.Sources];

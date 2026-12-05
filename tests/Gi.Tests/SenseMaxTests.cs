@@ -11,7 +11,7 @@ public class SenseMaxTests
     {
         var rng = new Random(seed);
         var world = World.New();
-        var stamps = new[] { Stamp.Box(6, 6, 9), Stamp.Box(3, 9, -4), Stamp.Tent(9, 9, 20), Stamp.Disk(5, 7) };
+        var stamps = new[] { Stamp.Box(world, 6, 6, 9), Stamp.Box(world, 3, 9, -4), Stamp.Tent(world, 9, 9, 20), Stamp.Disk(world, 5, 7) };
         try
         {
             var grid = Grid.New(world, 8, 0f, 0f, 256f);
@@ -63,7 +63,6 @@ public class SenseMaxTests
         finally
         {
             World.Free(world);
-            foreach (var s in stamps) Stamp.Free(s);
         }
     }
 }

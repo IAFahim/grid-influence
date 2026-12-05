@@ -48,7 +48,7 @@ public static unsafe partial class World
         if (!own.Active) return Applied(w, g, id, layer, out source);
         source = default;
         var gain = Math.Clamp((int)own.Gain, -MaxGain, MaxGain);
-        if (gain == 0 || !IsTransient(w, layer) || !StampCatalog.Valid(root, own.Stamp)) return false;
+        if (gain == 0 || !IsTransient(w, layer) || !StampCatalog.Valid(w, own.Stamp)) return false;
         if (!float.IsFinite(own.X) || !float.IsFinite(own.Y) || g->ScaleQ8 == 0) return false;
         var mask = w->Recipes[layer].AnchorMask;
         source.Ax = TileBake.AnchorQ8(own.X, g->OriginX, g->ScaleQ8, mask);
@@ -699,7 +699,7 @@ public static unsafe partial class World
     {
         var shape = new Shape { Gain = source.Gain };
         var precision = LayerPrecision(w, source.Layer);
-        if (!TileBake.PlaceAnchored(source.Ax, source.Ay, g->ScaleQ8, g->Size, StampCatalog.Get(root, source.Stamp),
+        if (!TileBake.PlaceAnchored(source.Ax, source.Ay, g->ScaleQ8, g->Size, StampCatalog.Get(w, source.Stamp),
                 source.Angle, source.Size, precision, out shape.P))
             return shape;
 

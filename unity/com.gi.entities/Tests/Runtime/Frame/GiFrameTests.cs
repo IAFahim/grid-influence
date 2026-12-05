@@ -17,11 +17,11 @@ namespace Gi.Entities.Tests
 {
     public sealed class GiFrameTests
     {
-        private static int DefinedStamps()
+        private static int DefinedStamps(byte world)
         {
             var count = 0;
             for (var stamp = 1; stamp < 256; stamp++)
-                if (GiStamp.TryGetSpec((byte)stamp, out _))
+                if (GiStamp.TryGetSpec(world, (byte)stamp, out _))
                     count++;
             return count;
         }
@@ -30,7 +30,7 @@ namespace Gi.Entities.Tests
         public void SetUp()
         {
             GiRuntime.CompleteAll();
-            GiOrphans.Reclaim(GiRuntime.Stamps);
+            GiLiveWorlds.Reclaim();
         }
 
         [Test]
@@ -45,7 +45,7 @@ namespace Gi.Entities.Tests
             Assert.That(frame.Alive, Is.True);
             Assert.That(frame.Generation, Is.EqualTo(1u));
             Assert.That(frame.Tick, Is.EqualTo(1));
-            Assert.That(GiOrphans.LiveWorlds(), Is.EqualTo(1));
+            Assert.That(GiLiveWorlds.Count(), Is.EqualTo(1));
             Assert.That(frame.Tables.LayerCount, Is.EqualTo(GiScenarioProfile.Standard().Layers.Length));
             Assert.That(frame.ProfileHash, Is.EqualTo(GiScenarioProfile.Standard().ToSpec().Hash));
 
@@ -76,10 +76,10 @@ namespace Gi.Entities.Tests
             var second = fixture.Frame;
             Assert.That(second.Generation, Is.EqualTo(2u));
             Assert.That(second.ProfileHash, Is.Not.EqualTo(first.ProfileHash));
-            Assert.That(GiOrphans.LiveWorlds(), Is.EqualTo(1));
+            Assert.That(GiLiveWorlds.Count(), Is.EqualTo(1));
             Assert.That(fixture.Manager.GetComponentData<GiSource>(source).Placed, Is.False);
             Assert.That(fixture.Manager.GetComponentData<GiSource>(source).Gain, Is.EqualTo((sbyte)4));
-            Assert.That(DefinedStamps(), Is.EqualTo(GiScenarioProfile.Standard().Stamps.Length));
+            Assert.That(DefinedStamps(second.World), Is.EqualTo(GiScenarioProfile.Standard().Stamps.Length));
         }
 
         public struct GiProbeValue : IComponentData
@@ -124,7 +124,7 @@ namespace Gi.Entities.Tests
             Assert.That(second.Generation, Is.EqualTo(first.Generation + 1u));
             Assert.That(second.ProfileHash, Is.EqualTo(changed.Hash));
             Assert.That(second.Faults.Has(GiFaultKind.Profile), Is.False);
-            Assert.That(GiOrphans.LiveWorlds(), Is.EqualTo(1));
+            Assert.That(GiLiveWorlds.Count(), Is.EqualTo(1));
             var kept = fixture.Manager.GetComponentData<GiSource>(emitter);
             Assert.That(kept.Id, Is.EqualTo(placed.Id));
             Assert.That(kept.Placed, Is.True);
@@ -136,14 +136,12 @@ namespace Gi.Entities.Tests
             using var fixture = new GiEcsFixture();
             fixture.SetStandardProfile();
             fixture.Tick();
-            Assert.That(GiOrphans.LiveWorlds(), Is.EqualTo(1));
+            Assert.That(GiLiveWorlds.Count(), Is.EqualTo(1));
 
             fixture.ClearProfile();
             fixture.Tick();
             Assert.That(fixture.Frame.Alive, Is.False);
-            Assert.That(GiOrphans.LiveWorlds(), Is.EqualTo(0));
-            Assert.That(DefinedStamps(), Is.EqualTo(0));
-            Assert.That(GiRuntime.Stamps.LiveCount, Is.EqualTo(0));
+            Assert.That(GiLiveWorlds.Count(), Is.EqualTo(0));
         }
 
         [Test]
@@ -159,8 +157,7 @@ namespace Gi.Entities.Tests
             var frame = fixture.Frame;
             Assert.That(frame.Alive, Is.False);
             Assert.That(frame.Faults.Has(GiFaultKind.Profile), Is.True);
-            Assert.That(GiOrphans.LiveWorlds(), Is.EqualTo(0));
-            Assert.That(DefinedStamps(), Is.EqualTo(0));
+            Assert.That(GiLiveWorlds.Count(), Is.EqualTo(0));
 
             fixture.SetStandardProfile();
             fixture.Tick();
@@ -186,7 +183,7 @@ namespace Gi.Entities.Tests
         }
 
         [Test]
-        public void TwoEcsWorldsOnOneProfileShareStampsAndFreeThemTogether()
+        public void TwoEcsWorldsOnOneProfileEachOwnTheirStamps()
         {
             var spec = GiScenarioProfile.Standard().ToSpec();
             var expected = spec.Stamps.Length;
@@ -198,13 +195,16 @@ namespace Gi.Entities.Tests
                 second.SetProfile(spec);
                 first.Tick();
                 second.Tick();
-                Assert.That(GiOrphans.LiveWorlds(), Is.EqualTo(2));
-                Assert.That(DefinedStamps(), Is.EqualTo(expected));
+                Assert.That(GiLiveWorlds.Count(), Is.EqualTo(2));
+                Assert.That(DefinedStamps(first.Frame.World), Is.EqualTo(expected));
+                Assert.That(DefinedStamps(second.Frame.World), Is.EqualTo(expected));
                 Assert.That(first.Frame.World, Is.Not.EqualTo(second.Frame.World));
 
+                var firstWorld = first.Frame.World;
                 first.Dispose();
-                Assert.That(GiOrphans.LiveWorlds(), Is.EqualTo(1));
-                Assert.That(DefinedStamps(), Is.EqualTo(expected));
+                Assert.That(GiLiveWorlds.Count(), Is.EqualTo(1));
+                Assert.That(DefinedStamps(firstWorld), Is.EqualTo(0));
+                Assert.That(DefinedStamps(second.Frame.World), Is.EqualTo(expected));
             }
             finally
             {
@@ -212,8 +212,7 @@ namespace Gi.Entities.Tests
                 second.Dispose();
             }
 
-            Assert.That(GiOrphans.LiveWorlds(), Is.EqualTo(0));
-            Assert.That(DefinedStamps(), Is.EqualTo(0));
+            Assert.That(GiLiveWorlds.Count(), Is.EqualTo(0));
         }
 
         [Test]
@@ -227,10 +226,7 @@ namespace Gi.Entities.Tests
                 fixture.Tick();
             }
 
-            Assert.That(GiOrphans.LiveWorlds(), Is.EqualTo(0));
-            Assert.That(DefinedStamps(), Is.EqualTo(0));
-            Assert.That(GiRuntime.Stamps.LiveCount, Is.EqualTo(0));
-            Assert.That(GiRuntime.Stamps.DeferredCount, Is.EqualTo(0));
+            Assert.That(GiLiveWorlds.Count(), Is.EqualTo(0));
         }
 
         [Test]
@@ -264,13 +260,13 @@ namespace Gi.Entities.Tests
             Assert.That(load, Is.Not.Null);
 
             var world = GiWorld.New();
-            var stamp = GiStamp.Box(2, 2, 10);
+            var stamp = GiStamp.Box(world, 2, 2, 10);
             GiRuntimeConfig.KeepOrphans.Data = true;
             try
             {
                 load.Invoke(null, null);
-                Assert.That(GiOrphans.LiveWorlds(), Is.EqualTo(1));
-                Assert.That(GiStamp.TryGetSpec(stamp, out _), Is.True);
+                Assert.That(GiLiveWorlds.Count(), Is.EqualTo(1));
+                Assert.That(GiStamp.TryGetSpec(world, stamp, out _), Is.True);
             }
             finally
             {
@@ -278,8 +274,8 @@ namespace Gi.Entities.Tests
             }
 
             load.Invoke(null, null);
-            Assert.That(GiOrphans.LiveWorlds(), Is.EqualTo(0));
-            Assert.That(GiStamp.TryGetSpec(stamp, out _), Is.False);
+            Assert.That(GiLiveWorlds.Count(), Is.EqualTo(0));
+            Assert.That(GiStamp.TryGetSpec(world, stamp, out _), Is.False);
             Assert.That(GiWorld.Free(world), Is.False);
         }
 

@@ -13,13 +13,12 @@ public sealed class BatchSemanticsTests : IDisposable
     {
         _grid = Grid.New(_world, 6, 0f, 0f, 64f);
         _layer = Layer.New(_world);
-        _stamp = Stamp.Box(1, 1, 1);
+        _stamp = Stamp.Box(_world, 1, 1, 1);
     }
 
     public void Dispose()
     {
         World.Free(_world);
-        Assert.True(Stamp.Free(_stamp));
     }
 
     [Fact]

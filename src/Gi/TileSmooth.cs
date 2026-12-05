@@ -114,21 +114,23 @@ internal static unsafe partial class TileBake
     [MethodImpl(Jit.Hot)]
     internal static void BellSamples(sbyte* samples, int width, int height, sbyte value)
     {
+        for (var y = 0; y < height; y++)
+        for (var x = 0; x < width; x++)
+            samples[y * width + x] = BellSample(x, y, width, height, value);
+    }
+
+    [MethodImpl(Jit.Inline)]
+    internal static sbyte BellSample(int x, int y, int width, int height, sbyte value)
+    {
         var w2 = (long)width * width;
         var h2 = (long)height * height;
-        for (var y = 0; y < height; y++)
-        {
-            var ey = 2L * y + 1 - height;
-            var wy = h2 - ey * ey;
-            for (var x = 0; x < width; x++)
-            {
-                var ex = 2L * x + 1 - width;
-                var wx = w2 - ex * ex;
-                var numerator = value * wx * wy;
-                var denominator = w2 * h2;
-                var magnitude = ((numerator < 0 ? -numerator : numerator) + denominator / 2) / denominator;
-                samples[y * width + x] = (sbyte)(numerator < 0 ? -magnitude : magnitude);
-            }
-        }
+        var ey = 2L * y + 1 - height;
+        var wy = h2 - ey * ey;
+        var ex = 2L * x + 1 - width;
+        var wx = w2 - ex * ex;
+        var numerator = value * wx * wy;
+        var denominator = w2 * h2;
+        var magnitude = ((numerator < 0 ? -numerator : numerator) + denominator / 2) / denominator;
+        return (sbyte)(numerator < 0 ? -magnitude : magnitude);
     }
 }

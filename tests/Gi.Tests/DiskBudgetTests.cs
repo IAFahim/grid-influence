@@ -71,8 +71,8 @@ public sealed class DiskBudgetTests
             const int size = 64;
             var grid = Grid.New(world, 6, 0, 0, size);
             var layer = Layer.New(world);
-            var box = Stamp.Box(8, 7, 91);
-            var tent = Stamp.Tent(19, 13, 103);
+            var box = Stamp.Box(world, 8, 7, 91);
+            var tent = Stamp.Tent(world, 19, 13, 103);
             for (var i = 0; i < 45; i++)
                 World.Place(world, layer, i * 13 % size + 0.25f, i * 29 % size + 0.75f,
                     (i & 1) == 0 ? box : tent, (sbyte)(i % 9 - 4));
@@ -118,7 +118,7 @@ public sealed class DiskBudgetTests
         {
             Grid.New(world, 6, 0, 0, 64);
             var layer = Layer.New(world);
-            World.Place(world, layer, 32.5f, 32.5f, Stamp.Box(1, 1, 79), 1);
+            World.Place(world, layer, 32.5f, 32.5f, Stamp.Box(world, 1, 1, 79), 1);
             World.Process(world);
             foreach (var reach in new[] { 0f, 1 / 256f, 0.125f })
             {
@@ -145,7 +145,7 @@ public sealed class DiskBudgetTests
         {
             Grid.New(world, 7, 0, 0, 128);
             var layer = Layer.New(world);
-            var stamp = Stamp.Box(1, 1, 95);
+            var stamp = Stamp.Box(world, 1, 1, 95);
             World.Place(world, layer, 32.5f, 31.5f, stamp, 1);
             World.Place(world, layer, 31.5f, 32.5f, stamp, 1);
             World.Place(world, layer, 33.5f, 32.5f, stamp, 1);
@@ -170,7 +170,7 @@ public sealed class DiskBudgetTests
         {
             Grid.New(world, 6, 0, 0, 64);
             var layer = Layer.New(world);
-            World.Place(world, layer, 32.5f, 32.5f, Stamp.Box(1, 1, 37), 1);
+            World.Place(world, layer, 32.5f, 32.5f, Stamp.Box(world, 1, 1, 37), 1);
             World.Process(world);
             var since = World.Tick(world) - 1;
             Assert.False(World.Changed(world, layer, 31.99f, 31.99f, 0.5f, since));
@@ -191,7 +191,7 @@ public sealed class DiskBudgetTests
         {
             Grid.New(world, 6, 0, 0, 64);
             var layer = Layer.New(world);
-            World.Place(world, layer, 0.5f, 0.5f, Stamp.Box(1, 1, 63), 1);
+            World.Place(world, layer, 0.5f, 0.5f, Stamp.Box(world, 1, 1, 63), 1);
             World.Process(world);
             foreach (var invalid in new[] { float.NaN, float.NegativeInfinity, float.PositiveInfinity })
             {
@@ -272,15 +272,15 @@ public sealed class DiskBudgetTests
             var layer = derived ? Layer.Sum(world, sourceLayer, 1, otherLayer, -2) : sourceLayer;
             var stamp = kind switch
             {
-                0 => Stamp.Box(17, 13, 127),
-                1 => Stamp.Tent(17, 13, 127),
-                2 => Stamp.Bell(17, 13, 127),
-                _ => Stamp.New(new sbyte[] { -127, 120, 127, -40, 80, 127, 100, -90, 127 }, 3, 3)
+                0 => Stamp.Box(world, 17, 13, 127),
+                1 => Stamp.Tent(world, 17, 13, 127),
+                2 => Stamp.Bell(world, 17, 13, 127),
+                _ => Stamp.New(world, new sbyte[] { -127, 120, 127, -40, 80, 127, 100, -90, 127 }, 3, 3)
             };
-            var background = Stamp.Box(80, 80, 127);
+            var background = Stamp.Box(world, 80, 80, 127);
             for (var i = 0; i < 60; i++)
                 World.Place(world, sourceLayer, 64, 64, background, (sbyte)(sign * (i < 38 ? 16 : -16)));
-            World.Place(world, otherLayer, 65, 66, Stamp.Bell(40, 30, 113), -16);
+            World.Place(world, otherLayer, 65, 66, Stamp.Bell(world, 40, 30, 113), -16);
             var excluded = World.Place(world, sourceLayer, 63.875f, 64.125f, stamp, (sbyte)(16 * sign));
             World.Turn(world, excluded, 0.7f);
             World.Scale(world, excluded, 1.25f);
@@ -318,7 +318,7 @@ public sealed class DiskBudgetTests
         {
             Grid.New(world, 8, 0, 0, 256);
             var layer = Layer.New(world);
-            var source = World.Place(world, layer, 128.25f, 128.75f, Stamp.Tent(17, 13, 127), 16);
+            var source = World.Place(world, layer, 128.25f, 128.75f, Stamp.Tent(world, 17, 13, 127), 16);
             World.Process(world);
             long consumed = 0;
 

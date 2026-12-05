@@ -50,7 +50,7 @@ public sealed class EngineTests
         var w = World.New();
         var g = Grid.New(w, 8, 0f, 0f, 256f);
         var l = Layer.New(w);
-        var stamp = Stamp.Box(16, 16, 100);
+        var stamp = Stamp.Box(w, 16, 16, 100);
         var sources = new List<Oracle>();
         var rng = new Random(42);
         for (var i = 0; i < 200; i++)
@@ -78,7 +78,7 @@ public sealed class EngineTests
         var l = Layer.New(w);
         var samples = new sbyte[7 * 9];
         for (var i = 0; i < samples.Length; i++) samples[i] = (sbyte)(i * 37 % 21 - 10);
-        var stamp = Stamp.New(samples, 7, 9);
+        var stamp = Stamp.New(w, samples, 7, 9);
         var sources = new List<Oracle>();
         var rng = new Random(7);
         for (var i = 0; i < 60; i++)
@@ -105,10 +105,10 @@ public sealed class EngineTests
         var w = World.New();
         var g = Grid.New(w, 8, 0f, 0f, 256f);
         var l = Layer.New(w);
-        var box = Stamp.Box(20, 12, 40);
+        var box = Stamp.Box(w, 20, 12, 40);
         var samples = new sbyte[40 * 5];
         for (var i = 0; i < samples.Length; i++) samples[i] = (sbyte)(i % 7 - 3);
-        var raster = Stamp.New(samples, 40, 5);
+        var raster = Stamp.New(w, samples, 40, 5);
         var sources = new List<Oracle>
         {
             Oracle.Box(31.4f, 30.9f, 0f, 0f, 1f, 20, 12, 40, 16),
@@ -134,7 +134,7 @@ public sealed class EngineTests
         var gFine = Grid.New(w, 8, 0f, 0f, 256f);
         var gCoarse = Grid.New(w, 5, 0f, 0f, 256f);
         var l = Layer.New(w);
-        var stamp = Stamp.Box(8, 8, 90);
+        var stamp = Stamp.Box(w, 8, 8, 90);
         var sources = new List<Oracle>();
         var coarse = new List<Oracle>();
         var rng = new Random(11);
@@ -174,7 +174,7 @@ public sealed class EngineTests
         var l = Layer.New(w);
         var samples = new sbyte[9 * 7];
         for (var i = 0; i < samples.Length; i++) samples[i] = (sbyte)(i * 29 % 37 - 18);
-        var stamp = Stamp.New(samples, 9, 7);
+        var stamp = Stamp.New(w, samples, 9, 7);
 
         var one = new List<Oracle>();
         var dbl = new List<Oracle>();
@@ -227,7 +227,7 @@ public sealed class EngineTests
         var gHalf = Grid.New(w, 7, 0f, 0f, 256f);
         var gQuarter = Grid.New(w, 6, 0f, 0f, 256f);
         var l = Layer.New(w);
-        var stamp = Stamp.Box(16, 16, 100);
+        var stamp = Stamp.Box(w, 16, 16, 100);
         for (var i = 0; i < 12; i++)
             World.Place(w, l, 20f + i * 16, 24f + i % 5 * 32, stamp, 8);
 
@@ -249,14 +249,16 @@ public sealed class EngineTests
             20, -20, -60, -100,
             -20, -60, -100, 127
         };
-        var stamp = Stamp.New(samples, 4, 4);
-        var v = StampCatalog.Get(stamp);
+        var world = World.New();
+        var stamp = Stamp.New(world, samples, 4, 4);
+        var v = StampCatalog.Get(World.GetContext(world), stamp);
         Assert.Equal(2, v->MipCount);
         Assert.Equal((sbyte)60, v->Mips[5]);
         Assert.Equal((sbyte)-20, v->Mips[6]);
         Assert.Equal((sbyte)-20, v->Mips[9]);
         Assert.Equal((sbyte)-33, v->Mips[10]);
         Assert.Equal((sbyte)-3, v->Mips[20]);
+        World.Free(world);
     }
 
     [Fact]
@@ -265,12 +267,12 @@ public sealed class EngineTests
         var w = World.New();
         var g = Grid.New(w, 6, 0f, 0f, 64f);
         var l = Layer.New(w);
-        var stamp = Stamp.Box(4, 4, 127);
+        var stamp = Stamp.Box(w, 4, 4, 127);
         for (var i = 0; i < 200; i++) World.Place(w, l, 32f, 32f, stamp, 16);
         World.Process(w);
         Assert.Equal(32767, World.Query(w, g, l, 32, 32));
 
-        var neg = Stamp.Box(4, 4, -128);
+        var neg = Stamp.Box(w, 4, 4, -128);
         for (var i = 0; i < 200; i++) World.Place(w, l, 8f, 8f, neg, 16);
         World.Process(w);
         Assert.Equal(-32768, World.Query(w, g, l, 8, 8));
@@ -282,7 +284,7 @@ public sealed class EngineTests
         var w = World.New();
         var g = Grid.New(w, 6, 0f, 0f, 64f);
         var l = Layer.New(w);
-        var stamp = Stamp.Box(8, 8, 100);
+        var stamp = Stamp.Box(w, 8, 8, 100);
         var a = World.Place(w, l, 32f, 32f, stamp, 8);
         var b = World.Place(w, l, 38f, 32f, stamp, 8);
         World.Process(w);
@@ -305,7 +307,7 @@ public sealed class EngineTests
         var w = World.New();
         var g = Grid.New(w, 6, 0f, 0f, 64f);
         var l = Layer.New(w);
-        var stamp = Stamp.Box(8, 8, 100);
+        var stamp = Stamp.Box(w, 8, 8, 100);
         var s = World.Place(w, l, 32f, 32f, stamp, 8);
         World.Process(w);
         Assert.Equal(800, World.Query(w, g, l, 32, 32));
@@ -322,7 +324,7 @@ public sealed class EngineTests
         var w = World.New();
         var g = Grid.New(w, 6, 0f, 0f, 64f);
         var l = Layer.New(w);
-        var stamp = Stamp.Box(8, 8, 100);
+        var stamp = Stamp.Box(w, 8, 8, 100);
         var s = World.Place(w, l, 32f, 32f, stamp, 8);
         World.Process(w);
         Assert.Equal(800, World.Query(w, g, l, 32, 32));
@@ -342,7 +344,7 @@ public sealed class EngineTests
         var w = World.New();
         var g = Grid.New(w, 6, 0f, 0f, 64f);
         var l = Layer.New(w);
-        var stamp = Stamp.Box(3, 3, 10);
+        var stamp = Stamp.Box(w, 3, 3, 10);
         World.Place(w, l, 16.5f, 16.5f, stamp, 100);
         World.Place(w, l, 40.5f, 16.5f, stamp, -100);
         World.Process(w);
@@ -356,7 +358,7 @@ public sealed class EngineTests
         var w = World.New();
         var g = Grid.New(w, 6, 0f, 0f, 64f);
         var l = Layer.New(w);
-        var stamp = Stamp.Box(4, 4, 64);
+        var stamp = Stamp.Box(w, 4, 4, 64);
 
         World.Place(w, l, 32f, 32f, stamp, 1);
         World.Process(w);
@@ -366,7 +368,7 @@ public sealed class EngineTests
         var w2 = World.New();
         var g2 = Grid.New(w2, 6, 0f, 0f, 64f);
         var l2 = Layer.New(w2);
-        World.Place(w2, l2, 32.5f, 32f, stamp, 1);
+        World.Place(w2, l2, 32.5f, 32f, Stamp.Box(w2, 4, 4, 64), 1);
         World.Process(w2);
         Assert.Equal(32, World.Query(w2, g2, l2, 30, 32));
         Assert.Equal(64, World.Query(w2, g2, l2, 32, 32));
@@ -380,7 +382,7 @@ public sealed class EngineTests
         var w = World.New();
         var g = Grid.New(w, 6, -128f, -128f, 256f);
         var l = Layer.New(w);
-        var stamp = Stamp.Box(8, 8, 50);
+        var stamp = Stamp.Box(w, 8, 8, 50);
         World.Place(w, l, -64f, -64f, stamp, 4);
         World.Process(w);
         var cell = (int)((-64f + 128f) * 64 / 256);
@@ -394,7 +396,7 @@ public sealed class EngineTests
         var w = World.New();
         var g = Grid.New(w, 7, 0f, 0f, 128f);
         var l = Layer.New(w);
-        var stamp = Stamp.Box(16, 16, 25);
+        var stamp = Stamp.Box(w, 16, 16, 25);
         World.Place(w, l, 40f, 40f, stamp, 4);
         World.Process(w);
 
@@ -412,7 +414,7 @@ public sealed class EngineTests
         var w = World.New();
         var g = Grid.New(w, 7, 0f, 0f, 128f);
         var l = Layer.New(w);
-        var stamp = Stamp.Box(12, 12, 77);
+        var stamp = Stamp.Box(w, 12, 12, 77);
         var rng = new Random(3);
         for (var i = 0; i < 100; i++)
             World.Place(w, l, (float)(rng.NextDouble() * 120), (float)(rng.NextDouble() * 120), stamp, 7);
@@ -440,7 +442,7 @@ public sealed class EngineTests
         var w = World.New();
         var g = Grid.New(w, 6, 0f, 0f, 64f);
         var l = Layer.New(w);
-        var stamp = Stamp.Box(8, 8, 100);
+        var stamp = Stamp.Box(w, 8, 8, 100);
         World.Place(w, l, 32f, 32f, stamp, 8);
         World.Process(w);
         Assert.NotEqual(0, World.Query(w, g, l, 32, 32));
@@ -457,7 +459,7 @@ public sealed class EngineTests
         var g = Grid.New(w, 6, 0f, 0f, 64f);
         var l0 = Layer.New(w);
         var l1 = Layer.New(w);
-        var stamp = Stamp.Box(8, 8, 60);
+        var stamp = Stamp.Box(w, 8, 8, 60);
         World.Place(w, l0, 32f, 32f, stamp, 4);
         World.Process(w);
         Assert.Equal(240, World.Query(w, g, l0, 32, 32));
@@ -470,7 +472,7 @@ public sealed class EngineTests
         var w = World.New();
         var g = Grid.New(w, 7, 0f, 0f, 256f);
         var l = Layer.New(w);
-        var stamp = Stamp.Box(8, 8, 100);
+        var stamp = Stamp.Box(w, 8, 8, 100);
         World.Place(w, l, 128f, 128f, stamp, 4);
         World.Process(w);
         Assert.Equal(400, World.QueryAt(w, g, l, 128f, 128f));
@@ -507,7 +509,7 @@ public sealed class EngineTests
         var w = World.New();
         var g = Grid.New(w, 6, 0f, 0f, 64f);
         var l = Layer.New(w);
-        var stamp = Stamp.Box(4, 4, 100);
+        var stamp = Stamp.Box(w, 4, 4, 100);
         try
         {
             Assert.Equal(default, World.Place(w, l, x, y, stamp, 2));
@@ -520,7 +522,6 @@ public sealed class EngineTests
         finally
         {
             World.Free(w);
-            Assert.True(Stamp.Free(stamp));
         }
     }
 
@@ -529,7 +530,7 @@ public sealed class EngineTests
     {
         var w = World.New();
         var l = Layer.New(w);
-        var stamp = Stamp.Box(4, 4, 100);
+        var stamp = Stamp.Box(w, 4, 4, 100);
         try
         {
             var commands = new[]
@@ -547,7 +548,6 @@ public sealed class EngineTests
         finally
         {
             World.Free(w);
-            Assert.True(Stamp.Free(stamp));
         }
     }
 
@@ -557,7 +557,7 @@ public sealed class EngineTests
         var w = World.New();
         var g = Grid.New(w, 6, 0f, 0f, 64f);
         var l = Layer.New(w);
-        World.Place(w, l, 32f, 32f, Stamp.Box(8, 8, 10), 1);
+        World.Place(w, l, 32f, 32f, Stamp.Box(w, 8, 8, 10), 1);
         World.Process(w);
         Assert.Equal(360, World.Query(w, g, l, 30, 30, int.MaxValue, int.MaxValue));
         Assert.Equal(0, World.Query(w, g, l, int.MaxValue, int.MaxValue, int.MaxValue, int.MaxValue));
@@ -570,7 +570,7 @@ public sealed class EngineTests
         var w = World.New();
         var g = Grid.New(w, 6, 0f, 0f, 64f);
         var l = Layer.New(w);
-        var source = World.Place(w, l, 32.25f, 32.5f, Stamp.Box(8, 8, 60), 4);
+        var source = World.Place(w, l, 32.25f, 32.5f, Stamp.Box(w, 8, 8, 60), 4);
         World.Process(w);
         var before = Inspection.Read(w);
         var sum = World.Query(w, g, l, 0, 0, 64, 64);
@@ -617,7 +617,7 @@ public sealed class EngineTests
         var g = Grid.New(w, 6, 0f, 0f, 64f);
         var l = Layer.New(w);
         var empty = Inspection.Read(w);
-        World.Place(w, l, 16f, 16f, Stamp.Box(4, 4, 60), 2);
+        World.Place(w, l, 16f, 16f, Stamp.Box(w, 4, 4, 60), 2);
         var pending = Inspection.Read(w);
         Assert.Equal(1, pending.LiveSources);
         Assert.Equal(0, pending.LiveTiles);
@@ -653,8 +653,8 @@ public sealed class EngineTests
         var w = World.New();
         var g = Grid.New(w, 6, 0f, 0f, 64f);
         var l = Layer.New(w);
-        World.Place(w, l, 16f, 16f, Stamp.Box(4, 4, 60), 2);
-        World.Place(w, l, 40f, 40f, Stamp.Tent(4, 4, 60), 2);
+        World.Place(w, l, 16f, 16f, Stamp.Box(w, 4, 4, 60), 2);
+        World.Place(w, l, 40f, 40f, Stamp.Tent(w, 4, 4, 60), 2);
 
         var pending = Inspection.Read(w);
         Assert.Equal(0, pending.LiveTiles);
@@ -684,8 +684,8 @@ public sealed class EngineTests
         var g = Grid.New(w, 14, 0f, 0f, 16384f);
         var l = Layer.New(w);
         Assert.Equal(0, World.Query(w, g, l, 0, 0, 16384, 16384));
-        var a = World.Place(w, l, 31.5f, 31.5f, Stamp.Box(4, 4, 64), 1);
-        World.Place(w, l, 16000f, 16000f, Stamp.Box(4, 4, -32), 1);
+        var a = World.Place(w, l, 31.5f, 31.5f, Stamp.Box(w, 4, 4, 64), 1);
+        World.Place(w, l, 16000f, 16000f, Stamp.Box(w, 4, 4, -32), 1);
         World.Process(w);
         Assert.Equal(512, World.Query(w, g, l, 0, 0, 16384, 16384));
         Assert.Equal(512, World.Query(w, g, l, -1, -1, int.MaxValue, int.MaxValue));
@@ -700,10 +700,10 @@ public sealed class EngineTests
         var w = World.New();
         var g = Grid.New(w, 7, 0f, 0f, 128f);
         var l = Layer.New(w);
-        var box = Stamp.Box(12, 8, 90);
+        var box = Stamp.Box(w, 12, 8, 90);
         var samples = new sbyte[5 * 5];
         for (var i = 0; i < samples.Length; i++) samples[i] = (sbyte)(i * 11 % 30 - 15);
-        var raster = Stamp.New(samples, 5, 5);
+        var raster = Stamp.New(w, samples, 5, 5);
         var rng = new Random(31);
         for (var i = 0; i < 80; i++)
         {
@@ -753,7 +753,7 @@ public sealed class EngineTests
 
         Assert.All(untouched, v => Assert.Equal(0, v));
 
-        var source = World.Place(w, l, 32f, 32f, Stamp.Box(8, 8, 50), 6);
+        var source = World.Place(w, l, 32f, 32f, Stamp.Box(w, 8, 8, 50), 6);
         World.Process(w);
         var placed = new short[64 * 64];
         fixed (short* p = placed)
@@ -780,10 +780,10 @@ public sealed class EngineTests
         var w = World.New();
         var g = Grid.New(w, 8, 0f, 0f, 256f);
         var l = Layer.New(w);
-        var box = Stamp.Box(14, 14, 80);
+        var box = Stamp.Box(w, 14, 14, 80);
         var samples = new sbyte[6 * 9];
         for (var i = 0; i < samples.Length; i++) samples[i] = (sbyte)(i * 17 % 40 - 20);
-        var raster = Stamp.New(samples, 6, 9);
+        var raster = Stamp.New(w, samples, 6, 9);
         var rng = new Random(63);
         for (var i = 0; i < 300; i++)
         {
@@ -827,7 +827,7 @@ public sealed class EngineTests
         var w = World.New();
         var g = Grid.New(w, 14, 0f, 0f, 10000f);
         var l = Layer.New(w);
-        var stamp = Stamp.Box(4, 4, 60);
+        var stamp = Stamp.Box(w, 4, 4, 60);
         var scale = 16384f / 10000f;
         var scaleQ8 = (int)(scale * 256f);
         var rng = new Random(97);
@@ -863,7 +863,7 @@ public sealed class EngineTests
         var g = Grid.New(w, 6, 0f, 0f, 64f);
         var red = Layer.New(w);
         var blue = Layer.New(w);
-        var stamp = Stamp.Box(8, 8, 50);
+        var stamp = Stamp.Box(w, 8, 8, 50);
         var pos = World.Place(w, red, 32f, 32f, stamp, 8);
         var neg = World.Place(w, blue, 32f, 32f, stamp, -3);
         World.Process(w);
@@ -890,7 +890,7 @@ public sealed class EngineTests
         var w = World.New();
         var g = Grid.New(w, 6, 0f, 0f, 64f);
         var l = Layer.New(w);
-        var stamp = Stamp.Box(4, 4, 40);
+        var stamp = Stamp.Box(w, 4, 4, 40);
         var survivor = World.Place(w, l, 12f, 12f, stamp, 5);
         var first = default(World.SourceId);
         for (var i = 0; i < 500; i++)
@@ -923,7 +923,7 @@ public sealed class EngineTests
     {
         var w = World.New();
         var l = Layer.New(w);
-        var stamp = Stamp.Box(2, 2, 10);
+        var stamp = Stamp.Box(w, 2, 2, 10);
         Assert.Equal(new World.SourceId(0, 1), World.Place(w, l, 1f, 1f, stamp, 1));
         for (var i = 0; i < 200; i++) World.Place(w, l, 2f, 2f, stamp, 1);
         Assert.Equal(new World.SourceId(201, 1), World.Place(w, l, 3f, 3f, stamp, 1));
@@ -937,7 +937,7 @@ public sealed class EngineTests
         var w = World.New();
         var g = Grid.New(w, 8, 0f, 0f, 256f);
         var l = Layer.New(w);
-        var stamp = Stamp.Box(12, 12, 40);
+        var stamp = Stamp.Box(w, 12, 12, 40);
         var rng = new Random(61);
         var ids = new World.SourceId[40];
         for (var i = 0; i < ids.Length; i++)
@@ -980,11 +980,8 @@ public sealed class EngineTests
     public unsafe void DeferredMutations_MatchSteppedProcessing()
     {
         var rng = new Random(71);
-        var stampA = Stamp.Box(10, 6, 55);
-        var stampB = Stamp.Box(4, 4, 30);
         var samples = new sbyte[49];
         for (var i = 0; i < samples.Length; i++) samples[i] = (sbyte)(i % 11 - 5);
-        var stampC = Stamp.New(samples, 7, 7);
 
         for (var round = 0; round < 6; round++)
         {
@@ -994,6 +991,9 @@ public sealed class EngineTests
             var gs = Grid.New(stepped, 8, 0f, 0f, 256f);
             var lb = Layer.New(batched);
             var ls = Layer.New(stepped);
+            var stampA = SharedStamp.In(w => Stamp.Box(w, 10, 6, 55), batched, stepped);
+            var stampB = SharedStamp.In(w => Stamp.Box(w, 4, 4, 30), batched, stepped);
+            var stampC = SharedStamp.In(w => Stamp.New(w, samples, 7, 7), batched, stepped);
             var ids = new World.SourceId[30];
             var live = new bool[30];
             for (var step = 0; step < 120; step++)
@@ -1052,7 +1052,7 @@ public sealed class EngineTests
         var w = World.New();
         var g = Grid.New(w, 8, 0f, 0f, 256f);
         var l = Layer.New(w);
-        var stamp = Stamp.Box(12, 12, 40);
+        var stamp = Stamp.Box(w, 12, 12, 40);
         var ids = new World.SourceId[200];
         for (var i = 0; i < ids.Length; i++)
             ids[i] = World.Place(w, l, i * 13.7f % 240f + 8f, i * 7.3f % 240f + 8f, stamp, 7);
@@ -1125,7 +1125,7 @@ public sealed class EngineTests
         var rng = new Random(83);
         var widths = new[] { 1, 2, 3, 5, 8, 13, 24 };
         var tents = new byte[widths.Length];
-        for (var k = 0; k < widths.Length; k++) tents[k] = Stamp.Tent((ushort)widths[k], (ushort)widths[k], 40);
+        for (var k = 0; k < widths.Length; k++) tents[k] = Stamp.Tent(w, (ushort)widths[k], (ushort)widths[k], 40);
         const int count = 80;
         var ids = new World.SourceId[count];
         var sx = new float[count];
@@ -1222,7 +1222,7 @@ public sealed class EngineTests
         var rng = new Random(97);
         var widths = new[] { 2, 3, 5, 8, 13, 24 };
         var bells = new byte[widths.Length];
-        for (var k = 0; k < widths.Length; k++) bells[k] = Stamp.Bell((ushort)widths[k], (ushort)widths[k], 40);
+        for (var k = 0; k < widths.Length; k++) bells[k] = Stamp.Bell(w, (ushort)widths[k], (ushort)widths[k], 40);
         const int count = 80;
         var ids = new World.SourceId[count];
         var sx = new float[count];
@@ -1308,8 +1308,8 @@ public sealed class EngineTests
         var boxes = stackalloc int[16];
 
         Assert.Equal(0, World.ChangedTiles(w, g, red, null));
-        var a = World.Place(w, red, 32f, 32f, Stamp.Box(16, 16, 50), 4);
-        var b = World.Place(w, red, 8f, 8f, Stamp.Box(8, 8, 30), 4);
+        var a = World.Place(w, red, 32f, 32f, Stamp.Box(w, 16, 16, 50), 4);
+        var b = World.Place(w, red, 8f, 8f, Stamp.Box(w, 8, 8, 30), 4);
         World.Process(w);
         var count = World.ChangedTiles(w, g, red, boxes);
         Assert.Equal(4, count);
@@ -1379,7 +1379,7 @@ public sealed class EngineTests
         var w = World.New();
         var g = Grid.New(w, 8, 0f, 0f, 256f);
         var l = Layer.New(w);
-        var box = Stamp.Box(12, 12, 40);
+        var box = Stamp.Box(w, 12, 12, 40);
         var rng = new Random(37);
         for (var i = 0; i < 40; i++)
             World.Place(w, l, (float)(rng.NextDouble() * 244 + 6), (float)(rng.NextDouble() * 244 + 6), box,
@@ -1420,7 +1420,7 @@ public sealed class EngineTests
         var w = World.New();
         var g = Grid.New(w, 8, 0f, 0f, 256f);
         var l = Layer.New(w);
-        var box = Stamp.Box(10, 10, 60);
+        var box = Stamp.Box(w, 10, 10, 60);
         var rng = new Random(41);
         for (var i = 0; i < 30; i++)
             World.Place(w, l, (float)(rng.NextDouble() * 236 + 10), (float)(rng.NextDouble() * 236 + 10), box,
@@ -1468,7 +1468,7 @@ public sealed class EngineTests
         var w = World.New();
         var g = Grid.New(w, 8, 0f, 0f, 256f);
         var l = Layer.New(w);
-        var box = Stamp.Box(12, 12, 40);
+        var box = Stamp.Box(w, 12, 12, 40);
         var rng = new Random(31);
         var ids = new World.SourceId[60];
         for (var i = 0; i < ids.Length; i++)
@@ -1506,7 +1506,7 @@ public sealed class EngineTests
         Assert.Equal((short)0, World.QueryMax(w, g, l, out var x0, out var y0));
         Assert.Equal((0, 0), (x0, y0));
 
-        var source = World.Place(w, l, 64f, 64f, Stamp.Box(10, 10, 50), 9);
+        var source = World.Place(w, l, 64f, 64f, Stamp.Box(w, 10, 10, 50), 9);
         World.Process(w);
         Assert.Equal((short)450, World.QueryMax(w, g, l, out _, out _));
 
@@ -1515,7 +1515,7 @@ public sealed class EngineTests
         Assert.Equal((short)0, World.QueryMax(w, g, l, out var x1, out var y1));
         Assert.Equal((0, 0), (x1, y1));
 
-        World.Place(w, l, 64f, 64f, Stamp.Box(10, 10, 50), 9);
+        World.Place(w, l, 64f, 64f, Stamp.Box(w, 10, 10, 50), 9);
         World.Process(w);
         World.Clear(w);
         Assert.Equal((short)0, World.QueryMax(w, g, l, out var x2, out var y2));
@@ -1528,7 +1528,7 @@ public sealed class EngineTests
         var w = World.New();
         var g = Grid.New(w, 6, 0f, 0f, 64f);
         var l = Layer.New(w);
-        var stamp = Stamp.Box(24, 24, 30);
+        var stamp = Stamp.Box(w, 24, 24, 30);
         for (var cy = 0; cy < 4; cy++)
         for (var cx = 0; cx < 4; cx++)
             World.Place(w, l, 8f + cx * 16, 8f + cy * 16, stamp, -4);
@@ -1544,7 +1544,7 @@ public sealed class EngineTests
         var w = World.New();
         var g = Grid.New(w, 6, 0f, 0f, 64f);
         var l = Layer.New(w);
-        var stamp = Stamp.Box(16, 16, 60);
+        var stamp = Stamp.Box(w, 16, 16, 60);
         for (var i = 0; i < 40; i++) World.Place(w, l, 32f, 32f, stamp, 16);
 
         World.Process(w);
@@ -1561,7 +1561,7 @@ public sealed class EngineTests
         var red = Layer.New(w);
         var blue = Layer.New(w);
         var rng = new Random(47);
-        var stamp = Stamp.Box(10, 10, 35);
+        var stamp = Stamp.Box(w, 10, 10, 35);
         for (var i = 0; i < 30; i++)
             World.Place(w, (i & 1) == 0 ? red : blue,
                 (float)(rng.NextDouble() * 480 + 16),
@@ -1581,7 +1581,7 @@ public sealed class EngineTests
         var g = Grid.New(w, 10, 0f, 0f, 1024f);
         var layers = new byte[3];
         for (var i = 0; i < layers.Length; i++) layers[i] = Layer.New(w);
-        var stamp = Stamp.Box(20, 20, 25);
+        var stamp = Stamp.Box(w, 20, 20, 25);
         var rng = new Random(53);
         var ids = new World.SourceId[120];
         for (var round = 0; round < 4; round++)
@@ -1634,7 +1634,7 @@ public sealed class EngineTests
         var w = World.New();
         var g = Grid.New(w, 8, 0f, 0f, 256f);
         var l = Layer.New(w);
-        var stamp = Stamp.Box(8, 8, 50);
+        var stamp = Stamp.Box(w, 8, 8, 50);
 
         var keep1 = World.Place(w, l, 20f, 20f, stamp, 8);
         var keep2 = World.Place(w, l, 100f, 100f, stamp, 6);
@@ -1669,7 +1669,7 @@ public sealed class EngineTests
         var w = World.New();
         var g = Grid.New(w, 8, 0f, 0f, 256f);
         var l = Layer.New(w);
-        var stamp = Stamp.Box(8, 8, 40);
+        var stamp = Stamp.Box(w, 8, 8, 40);
 
         var s1 = World.Place(w, l, 30f, 30f, stamp, 8);
         World.Process(w);
@@ -1700,7 +1700,7 @@ public sealed class EngineTests
         var w = World.New();
         var g = Grid.New(w, 8, 0f, 0f, 256f);
         var l = Layer.New(w);
-        var stamp = Stamp.Box(8, 8, 40);
+        var stamp = Stamp.Box(w, 8, 8, 40);
 
         var s1 = World.Place(w, l, 30f, 30f, stamp, 8);
         World.Process(w);
@@ -1721,7 +1721,7 @@ public sealed class EngineTests
         var w = World.New();
         var g = Grid.New(w, 8, 0f, 0f, 256f);
         var l = Layer.New(w);
-        var stamp = Stamp.Box(8, 8, 40);
+        var stamp = Stamp.Box(w, 8, 8, 40);
 
         var a = World.Place(w, l, 30f, 30f, stamp, 8);
         World.Place(w, l, 200f, 200f, stamp, 4);
@@ -1750,7 +1750,7 @@ public sealed class EngineTests
         var w = World.New();
         Grid.New(w, 8, 0f, 0f, 256f);
         var threat = Layer.New(w);
-        var wolf = Stamp.Box(6, 6, 90);
+        var wolf = Stamp.Box(w, 6, 6, 90);
         World.Place(w, threat, 300f, 128f, wolf, 8);
         World.Place(w, threat, 128f, 128f, wolf, 8);
         World.Process(w);
@@ -1772,7 +1772,7 @@ public sealed class EngineTests
         var coarse = Grid.New(w, 6, 0f, 0f, 1024f);
         var fine = Grid.New(w, 8, 0f, 0f, 256f);
         var threat = Layer.New(w);
-        var wolf = Stamp.Box(6, 6, 90);
+        var wolf = Stamp.Box(w, 6, 6, 90);
         World.Place(w, threat, 262f, 128f, wolf, 8);
         World.Process(w);
 
@@ -1792,7 +1792,7 @@ public sealed class EngineTests
         var w = World.New();
         Grid.New(w, 8, 0f, 0f, 256f);
         var threat = Layer.New(w);
-        var aura = Stamp.Bell(20, 20, 100);
+        var aura = Stamp.Bell(w, 20, 20, 100);
         var me = World.Place(w, threat, 100.4f, 100.7f, aura, 12);
         World.Process(w);
 
@@ -1820,7 +1820,7 @@ public sealed class EngineTests
         var w = World.New();
         var g = Grid.New(w, 6, 0f, 0f, 64f);
         var l = Layer.New(w);
-        var s = World.Place(w, l, 20f, 20f, Stamp.Box(4, 4, 50), 2);
+        var s = World.Place(w, l, 20f, 20f, Stamp.Box(w, 4, 4, 50), 2);
         World.Process(w);
         World.Record(w);
         World.Move(w, s, 40f, 20f);

@@ -7,11 +7,12 @@ public sealed unsafe class DepositRecordTests : IDisposable
 {
     private const int Layers = 3;
     private const int SeedCount = 120;
-    private readonly byte _stamp = Stamp.Box(1, 1, 3);
+    private readonly byte _stamp;
     private readonly byte _world = New();
 
     public DepositRecordTests()
     {
+        _stamp = Stamp.Box(_world, 1, 1, 3);
         Grid.New(_world, 8, 0f, 0f, 256f);
         for (var layer = 0; layer < Layers; layer++) Assert.Equal(layer, Layer.New(_world));
     }
@@ -19,7 +20,6 @@ public sealed unsafe class DepositRecordTests : IDisposable
     public void Dispose()
     {
         Free(_world);
-        Assert.True(Stamp.Free(_stamp));
     }
 
     public static TheoryData<int> Seeds()

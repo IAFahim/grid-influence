@@ -9,8 +9,8 @@ public class CapTests
     public void FootprintsPastFiveHundredTwelveCellsAreRejectedAtPlaceAndScale()
     {
         var world = World.New();
-        var big = Stamp.Box(256, 256, 1);
-        var medium = Stamp.Box(100, 100, 1);
+        var big = Stamp.Box(world, 256, 256, 1);
+        var medium = Stamp.Box(world, 100, 100, 1);
         try
         {
             Grid.New(world, 10, 0f, 0f, 256f);
@@ -28,8 +28,6 @@ public class CapTests
         finally
         {
             World.Free(world);
-            Stamp.Free(big);
-            Stamp.Free(medium);
         }
     }
 
@@ -37,7 +35,7 @@ public class CapTests
     public void ReachPastFourThousandNinetySixCellsIsRejected()
     {
         var world = World.New();
-        var stamp = Stamp.Box(4, 4, 3);
+        var stamp = Stamp.Box(world, 4, 4, 3);
         try
         {
             Grid.New(world, 14, 0f, 0f, 16384f);
@@ -55,7 +53,6 @@ public class CapTests
         finally
         {
             World.Free(world);
-            Stamp.Free(stamp);
         }
     }
 

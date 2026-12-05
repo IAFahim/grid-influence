@@ -6,11 +6,12 @@ namespace Gi.Tests;
 public sealed class SourceIdTests : IDisposable
 {
     private readonly byte _layer;
-    private readonly byte _stamp = Stamp.Box(2, 2, 3);
+    private readonly byte _stamp;
     private readonly byte _world = World.New();
 
     public SourceIdTests()
     {
+        _stamp = Stamp.Box(_world, 2, 2, 3);
         Grid.New(_world, 6, 0f, 0f, 64f);
         _layer = Layer.New(_world);
     }
@@ -18,7 +19,6 @@ public sealed class SourceIdTests : IDisposable
     public void Dispose()
     {
         World.Free(_world);
-        Assert.True(Stamp.Free(_stamp));
     }
 
     [Fact]

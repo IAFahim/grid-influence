@@ -17,11 +17,11 @@ public unsafe class TransientLayerTests
         var w = World.New();
         var stamps = new List<byte>
         {
-            Stamp.Box(3, 3, 40), Stamp.Box(6, 4, -25), Stamp.Tent(6, 6, 35), Stamp.Bell(7, 7, -30),
-            Stamp.Disk(4, 50), Stamp.Cone(5, 60), Stamp.Dome(6, 45), Stamp.Disk(5, 55, 200)
+            Stamp.Box(w, 3, 3, 40), Stamp.Box(w, 6, 4, -25), Stamp.Tent(w, 6, 6, 35), Stamp.Bell(w, 7, 7, -30),
+            Stamp.Disk(w, 4, 50), Stamp.Cone(w, 5, 60), Stamp.Dome(w, 6, 45), Stamp.Disk(w, 5, 55, 200)
         };
         ReadOnlySpan<sbyte> raster = [12, -25, 30, 45, -60, 15, 80, -10, 20, 35, -40, 50, -15, 25, -30, 60];
-        stamps.Add(Stamp.New(raster, 4, 4));
+        stamps.Add(Stamp.New(w, raster, 4, 4));
         try
         {
             Grid.New(w, 6, 0f, 0f, 64f);
@@ -56,7 +56,6 @@ public unsafe class TransientLayerTests
         finally
         {
             World.Free(w);
-            foreach (var s in stamps) Stamp.Free(s);
         }
     }
 
@@ -64,7 +63,7 @@ public unsafe class TransientLayerTests
     public void AnEmptyFrameClearsTheLayerAndChangedReportsTheClearedTilesThenQuiets()
     {
         var w = World.New();
-        var box = Stamp.Box(4, 4, 30);
+        var box = Stamp.Box(w, 4, 4, 30);
         try
         {
             var g = Grid.New(w, 6, 0f, 0f, 64f);
@@ -92,7 +91,6 @@ public unsafe class TransientLayerTests
         finally
         {
             World.Free(w);
-            Stamp.Free(box);
         }
     }
 
@@ -100,7 +98,7 @@ public unsafe class TransientLayerTests
     public void WrongResidencyIsRejectedBothWays()
     {
         var w = World.New();
-        var box = Stamp.Box(3, 3, 20);
+        var box = Stamp.Box(w, 3, 3, 20);
         try
         {
             var g = Grid.New(w, 6, 0f, 0f, 64f);
@@ -124,7 +122,6 @@ public unsafe class TransientLayerTests
         finally
         {
             World.Free(w);
-            Stamp.Free(box);
         }
     }
 
@@ -132,8 +129,8 @@ public unsafe class TransientLayerTests
     public void WriterOverloadsAndInvalidInputsAgreeWithTheSpanOverload()
     {
         var w = World.New();
-        var a = Stamp.Box(3, 3, 25);
-        var b = Stamp.Tent(5, 5, 40);
+        var a = Stamp.Box(w, 3, 3, 25);
+        var b = Stamp.Tent(w, 5, 5, 40);
         try
         {
             var g = Grid.New(w, 6, 0f, 0f, 64f);
@@ -174,8 +171,6 @@ public unsafe class TransientLayerTests
         finally
         {
             World.Free(w);
-            Stamp.Free(a);
-            Stamp.Free(b);
         }
     }
 
@@ -183,7 +178,7 @@ public unsafe class TransientLayerTests
     public void DerivedLayersReadTransientInputsAndWarmFramesAllocateNothing()
     {
         var w = World.New();
-        var box = Stamp.Box(4, 4, 20);
+        var box = Stamp.Box(w, 4, 4, 20);
         try
         {
             var g = Grid.New(w, 6, 0f, 0f, 64f);
@@ -228,7 +223,6 @@ public unsafe class TransientLayerTests
         finally
         {
             World.Free(w);
-            Stamp.Free(box);
         }
     }
 

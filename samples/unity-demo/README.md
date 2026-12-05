@@ -42,6 +42,11 @@ sheep; sheep steer entirely by field queries; you paint fear and food with the m
 
 ## The Gi assembly
 
+The bundled `Gi.dll` is Gi 1.0.1, and the demo's scripts use that API: `int` source ids and
+one process-wide stamp catalog (`Stamp.Box(w, h, value)`). Gi 2.x changed both (source ids
+are `World.SourceId`, and every stamp call takes the world first), so refreshing the dll
+below needs the scripts migrated in the same change.
+
 `Assets/GiDemo/Plugins/Gi.dll` is the `netstandard2.1` build of Gi (the csproj
 multi-targets `net10.0;netstandard2.1`). WebGL is IL2CPP in this editor cycle and
 compiles scripts against the netstandard profile; a net10.0 dll cannot unify there

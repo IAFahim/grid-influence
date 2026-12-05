@@ -36,9 +36,8 @@ public sealed unsafe class FootprintTests
     private static void Alone(GiStampSpec spec, sbyte[] stampCells, float x, float y, float heading, float scale, out int minX, out int minY,
         out int maxX, out int maxY)
     {
-        var registry = new GiStampRegistry();
-        Assert.True(registry.TryAcquire(spec, stampCells, out var stamp));
         var world = GiWorld.New();
+        var stamp = GiWorldBuilder.Bake(world, spec, stampCells);
         try
         {
             GiGrid.New(world, Power, 0f, 0f, Size);
@@ -67,7 +66,6 @@ public sealed unsafe class FootprintTests
         finally
         {
             GiWorld.Free(world);
-            registry.Release(stamp);
         }
     }
 

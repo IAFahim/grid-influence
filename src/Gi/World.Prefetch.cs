@@ -20,7 +20,7 @@ public static unsafe partial class World
             var rec = RecordOf(g, slot);
             if (rec->Alive == 0 || g->ScaleQ8 == 0) continue;
 
-            var v = StampCatalog.Get(root, rec->Stamp);
+            var v = StampCatalog.Get(w, rec->Stamp);
             if (v->Kind != StampKind.ConstantRectangle) continue;
 
             var ld = g->Layers + rec->Layer;

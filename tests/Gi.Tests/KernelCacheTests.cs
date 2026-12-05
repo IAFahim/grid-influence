@@ -113,7 +113,7 @@ public sealed unsafe class KernelCacheTests
     {
         var w = World.GetContext(world);
         Assert.True(w != null);
-        var v = StampCatalog.Get(stamp);
+        var v = StampCatalog.Get(w, stamp);
         var x = PositionFor(v, true, cellX, phaseX, scaleQ8);
         var y = PositionFor(v, false, cellY, phaseY, scaleQ8);
         Assert.True(TileBake.Place(x, y, 0f, 0f, 256, Size, v, angle, scaleQ8, Layer.Precision.Exact, out var p),
@@ -248,13 +248,13 @@ public sealed unsafe class KernelCacheTests
                          { (1, 1), (2, 2), (1, 2), (2, 1), (3, 3), (4, 5), (7, 3), (8, 8), (16, 16) })
             foreach (var value in new sbyte[] { 1, 37, -50, 127, -128 })
             {
-                var stamp = Stamp.Box((ushort)width, (ushort)height, value);
+                var stamp = Stamp.Box(world, (ushort)width, (ushort)height, value);
                 foreach (var scale in Scales)
                 foreach (var angle in Angles)
                 foreach (var gain in Gains)
                     CheckCase(world, stamp, scale, angle, gain,
                         $"box {width}x{height} v{value} s{scale} a{angle} g{gain}");
-                Assert.True(Stamp.Free(stamp));
+                Assert.True(Stamp.Free(world, stamp));
             }
         }
         finally
@@ -274,13 +274,13 @@ public sealed unsafe class KernelCacheTests
                 var samples = RasterSamples(width, height);
                 fixed (sbyte* data = samples)
                 {
-                    var stamp = Stamp.New(data, (ushort)width, (ushort)height);
+                    var stamp = Stamp.New(world, data, (ushort)width, (ushort)height);
                     foreach (var scale in Scales)
                     foreach (var angle in Angles)
                     foreach (var gain in Gains)
                         CheckCase(world, stamp, scale, angle, gain,
                             $"raster {width}x{height} s{scale} a{angle} g{gain}");
-                    Assert.True(Stamp.Free(stamp));
+                    Assert.True(Stamp.Free(world, stamp));
                 }
             }
         }
@@ -298,9 +298,9 @@ public sealed unsafe class KernelCacheTests
         {
             var stamps = new[]
             {
-                Stamp.Tent(1, 1, 60), Stamp.Tent(2, 2, -60), Stamp.Tent(3, 5, 127), Stamp.Tent(8, 8, -128),
-                Stamp.Tent(12, 7, 40), Stamp.Bell(1, 1, 60), Stamp.Bell(2, 2, -60), Stamp.Bell(3, 3, 127),
-                Stamp.Bell(6, 6, -128), Stamp.Bell(9, 4, 40), Stamp.Bell(64, 64, 90)
+                Stamp.Tent(world, 1, 1, 60), Stamp.Tent(world, 2, 2, -60), Stamp.Tent(world, 3, 5, 127), Stamp.Tent(world, 8, 8, -128),
+                Stamp.Tent(world, 12, 7, 40), Stamp.Bell(world, 1, 1, 60), Stamp.Bell(world, 2, 2, -60), Stamp.Bell(world, 3, 3, 127),
+                Stamp.Bell(world, 6, 6, -128), Stamp.Bell(world, 9, 4, 40), Stamp.Bell(world, 64, 64, 90)
             };
             foreach (var stamp in stamps)
             {
@@ -308,8 +308,8 @@ public sealed unsafe class KernelCacheTests
                 foreach (var angle in Angles)
                 foreach (var gain in Gains)
                     CheckCase(world, stamp, scale, angle, gain,
-                        $"smooth {StampCatalog.Get(stamp)->Kind} s{scale} a{angle} g{gain}");
-                Assert.True(Stamp.Free(stamp));
+                        $"smooth {StampCatalog.Get(World.GetContext(world), stamp)->Kind} s{scale} a{angle} g{gain}");
+                Assert.True(Stamp.Free(world, stamp));
             }
         }
         finally
@@ -327,32 +327,32 @@ public sealed unsafe class KernelCacheTests
             foreach (var radius in new[] { 1, 2, 3, 5, 16 })
             foreach (var kind in new[] { StampKind.Disk, StampKind.Cone, StampKind.Dome })
             {
-                var stamp = StampOf(kind, radius, 90, 360);
+                var stamp = StampOf(world, kind, radius, 90, 360);
                 foreach (var scale in Scales)
                 foreach (var angle in Angles)
                 foreach (var gain in Gains)
                     CheckCase(world, stamp, scale, angle, gain, $"{kind} r{radius} s{scale} a{angle} g{gain}");
-                Assert.True(Stamp.Free(stamp));
+                Assert.True(Stamp.Free(world, stamp));
             }
 
             foreach (var radius in new[] { 8, 33, 64 })
             foreach (var arc in new[] { 45, 90, 270 })
             foreach (var kind in new[] { StampKind.Disk, StampKind.Cone, StampKind.Dome })
             {
-                var stamp = StampOf(kind, radius, 100, arc);
+                var stamp = StampOf(world, kind, radius, 100, arc);
                 foreach (var scale in new[] { 128, 256 })
                 foreach (var angle in Angles)
                 foreach (var gain in Gains)
                     CheckCase(world, stamp, scale, angle, gain, $"{kind} r{radius} arc{arc} s{scale} a{angle} g{gain}");
-                Assert.True(Stamp.Free(stamp));
+                Assert.True(Stamp.Free(world, stamp));
             }
 
             foreach (var kind in new[] { StampKind.Disk, StampKind.Cone, StampKind.Dome })
             {
-                var stamp = StampOf(kind, 64, 90, 360);
+                var stamp = StampOf(world, kind, 64, 90, 360);
                 foreach (var gain in Gains)
                     CheckCase(world, stamp, 256, 0, gain, $"{kind} r64 s256 g{gain}");
-                Assert.True(Stamp.Free(stamp));
+                Assert.True(Stamp.Free(world, stamp));
             }
         }
         finally
@@ -369,7 +369,7 @@ public sealed unsafe class KernelCacheTests
         {
             foreach (var (width, height) in new[] { (1, 1), (2, 2), (3, 4), (8, 8), (16, 16) })
             {
-                var stamp = Stamp.Box((ushort)width, (ushort)height, 70);
+                var stamp = Stamp.Box(world, (ushort)width, (ushort)height, 70);
                 foreach (var scale in Scales)
                 foreach (var (cellX, cellY) in new[]
                          {
@@ -384,7 +384,7 @@ public sealed unsafe class KernelCacheTests
                 }
 
                 CheckTaps(world, stamp, 256, 0, 5, -5, -5, 25, 25, true, true, $"left-top box {width}x{height}");
-                Assert.True(Stamp.Free(stamp));
+                Assert.True(Stamp.Free(world, stamp));
             }
         }
         finally
@@ -406,8 +406,8 @@ public sealed unsafe class KernelCacheTests
             for (var width = 1; width <= 8; width++)
             for (var height = 1; height <= 8; height++)
             {
-                var stamp = Stamp.Box((ushort)width, (ushort)height, 37);
-                var variant = StampCatalog.Get(stamp);
+                var stamp = Stamp.Box(world, (ushort)width, (ushort)height, 37);
+                var variant = StampCatalog.Get(w, stamp);
                 var offsetX = ((long)variant->OriginQ8X * 256) >> 8;
                 var offsetY = ((long)variant->OriginQ8Y * 256) >> 8;
                 for (var phaseX = 0; phaseX < 256; phaseX++)
@@ -451,7 +451,7 @@ public sealed unsafe class KernelCacheTests
                     }
                 }
 
-                Assert.True(Stamp.Free(stamp));
+                Assert.True(Stamp.Free(world, stamp));
             }
         }
         finally
@@ -468,29 +468,29 @@ public sealed unsafe class KernelCacheTests
         {
             foreach (var gain in new[] { 1 << 24, -(1 << 24), 1 << 30, -(1 << 30), int.MinValue, int.MaxValue })
             {
-                var box = Stamp.Box(8, 8, 127);
+                var box = Stamp.Box(world, 8, 8, 127);
                 CheckCase(world, box, 256, 0, gain, $"wrap box g{gain}");
-                Assert.True(Stamp.Free(box));
+                Assert.True(Stamp.Free(world, box));
 
-                var turned = Stamp.Box(4, 4, -100);
+                var turned = Stamp.Box(world, 4, 4, -100);
                 CheckCase(world, turned, 947, 16384, gain, $"wrap turned box g{gain}");
-                Assert.True(Stamp.Free(turned));
+                Assert.True(Stamp.Free(world, turned));
             }
 
             foreach (var gain in new[] { 1 << 30, -(1 << 30), int.MaxValue, int.MinValue })
             {
-                var tent = Stamp.Tent(6, 6, 127);
+                var tent = Stamp.Tent(world, 6, 6, 127);
                 CheckCase(world, tent, 256, 0, gain, $"wrap tent g{gain}");
                 CheckCase(world, tent, 256, 8192, gain, $"wrap turned tent g{gain}");
-                Assert.True(Stamp.Free(tent));
+                Assert.True(Stamp.Free(world, tent));
 
-                var bell = Stamp.Bell(9, 9, -128);
+                var bell = Stamp.Bell(world, 9, 9, -128);
                 CheckCase(world, bell, 947, 0, gain, $"wrap bell g{gain}");
-                Assert.True(Stamp.Free(bell));
+                Assert.True(Stamp.Free(world, bell));
 
-                var dome = StampOf(StampKind.Dome, 8, 100, 360);
+                var dome = StampOf(world, StampKind.Dome, 8, 100, 360);
                 CheckCase(world, dome, 256, 0, gain, $"wrap dome g{gain}");
-                Assert.True(Stamp.Free(dome));
+                Assert.True(Stamp.Free(world, dome));
             }
         }
         finally
@@ -506,9 +506,9 @@ public sealed unsafe class KernelCacheTests
         var world = NewWorld();
         try
         {
-            var stamp = Stamp.Tent(6, 6, 127);
+            var stamp = Stamp.Tent(world, 6, 6, 127);
             var w = World.GetContext(world);
-            var variant = StampCatalog.Get(stamp);
+            var variant = StampCatalog.Get(w, stamp);
             var plane = new long[64 * 64];
             var tapsPlane = new long[64 * 64];
             fixed (long* planePtr = plane)
@@ -547,7 +547,7 @@ public sealed unsafe class KernelCacheTests
                 Assert.Equal(tapsPlane, plane);
             }
 
-            Assert.True(Stamp.Free(stamp));
+            Assert.True(Stamp.Free(world, stamp));
         }
         finally
         {
@@ -561,9 +561,9 @@ public sealed unsafe class KernelCacheTests
         var world = NewWorld();
         try
         {
-            var stamp = Stamp.Box(8, 8, 90);
+            var stamp = Stamp.Box(world, 8, 8, 90);
             var w = World.GetContext(world);
-            var variant = StampCatalog.Get(stamp);
+            var variant = StampCatalog.Get(w, stamp);
             var x = ((35 << 8) + 128 - (((long)variant->OriginQ8X * 256) >> 8) + 0.5f) / 256f;
             var y = ((41 << 8) + 128 - (((long)variant->OriginQ8Y * 256) >> 8) + 0.5f) / 256f;
             Assert.True(TileBake.Place(x, y, 0f, 0f, 256, Size, variant, 0, 256, Layer.Precision.Exact, out var mid));
@@ -574,7 +574,7 @@ public sealed unsafe class KernelCacheTests
             CheckTaps(world, stamp, 256, 0, 7, Size - 3, 40, 128, 128, true, false, "right edge reuses phase 128");
             CheckTaps(world, stamp, 256, 0, 7, 40, Size - 3, 128, 128, true, false, "bottom edge reuses phase 128");
             CheckTaps(world, stamp, 256, 0, 7, -5, -5, 25, 25, true, true, "corner clamps to phase 0");
-            Assert.True(Stamp.Free(stamp));
+            Assert.True(Stamp.Free(world, stamp));
         }
         finally
         {
@@ -589,8 +589,8 @@ public sealed unsafe class KernelCacheTests
         try
         {
             var w = World.GetContext(world);
-            var stamp = Stamp.Box(4, 4, 60);
-            var variant = StampCatalog.Get(stamp);
+            var stamp = Stamp.Box(world, 4, 4, 60);
+            var variant = StampCatalog.Get(w, stamp);
 
             Placement PlaceAt(int phase)
             {
@@ -660,16 +660,16 @@ public sealed unsafe class KernelCacheTests
                     "a full table evicts in insertion order");
             Assert.True(w->Kernels.Find(resident[^1].Main, resident[^1].Turn) != null);
 
-            var big = Stamp.Box(100, 100, 60);
-            Assert.True(TileBake.Place(300.5f, 300.5f, 0f, 0f, 256, Size, StampCatalog.Get(big), 0, 256,
+            var big = Stamp.Box(world, 100, 100, 60);
+            Assert.True(TileBake.Place(300.5f, 300.5f, 0f, 0f, 256, Size, StampCatalog.Get(w, big), 0, 256,
                 Layer.Precision.Exact, out var oversized));
             Assert.True(KernelFactory.TryGetTaps(w, 0, big, 0, Layer.Precision.Exact, &oversized, out var bigTaps));
             Assert.True(bigTaps.Width > KernelCache.MaxSide || bigTaps.Height > KernelCache.MaxSide);
             var bigKey = new KernelKey(big, oversized.Sampling, 0, oversized.Fx, oversized.Fy, 0);
             Assert.True(w->Kernels.Find(bigKey.Main, bigKey.Turn) == null);
 
-            Assert.True(Stamp.Free(big));
-            Assert.True(Stamp.Free(stamp));
+            Assert.True(Stamp.Free(world, big));
+            Assert.True(Stamp.Free(world, stamp));
         }
         finally
         {
@@ -684,8 +684,8 @@ public sealed unsafe class KernelCacheTests
         try
         {
             var w = World.GetContext(world);
-            var stamp = Stamp.Box(4, 4, 60);
-            var variant = StampCatalog.Get(stamp);
+            var stamp = Stamp.Box(world, 4, 4, 60);
+            var variant = StampCatalog.Get(w, stamp);
             w->Kernels.BeginFrame();
             for (var phase = 1; phase <= KernelCache.FrameInsertCap + 4; phase++)
             {
@@ -703,7 +703,7 @@ public sealed unsafe class KernelCacheTests
             Assert.True(w->Kernels.CanInsert);
             w->Kernels.InsertsDisabled = true;
             Assert.False(w->Kernels.CanInsert);
-            Assert.True(Stamp.Free(stamp));
+            Assert.True(Stamp.Free(world, stamp));
         }
         finally
         {
@@ -718,15 +718,15 @@ public sealed unsafe class KernelCacheTests
         try
         {
             var w = World.GetContext(world);
-            var full = Stamp.Disk(3, 40);
-            var arc = Stamp.Disk(3, 40, 120);
+            var full = Stamp.Disk(world, 3, 40);
+            var arc = Stamp.Disk(world, 3, 40, 120);
             foreach (var (stamp, shared) in new[] { (full, true), (arc, false) })
             {
                 var seen = new HashSet<long>();
                 foreach (var angle in new[] { 0, 777, 16384, 40000 })
                 {
                     w->Kernels.BeginFrame();
-                    Assert.True(TileBake.Place(35.5f, 41.5f, 0f, 0f, 256, Size, StampCatalog.Get(stamp), angle, 256,
+                    Assert.True(TileBake.Place(35.5f, 41.5f, 0f, 0f, 256, Size, StampCatalog.Get(w, stamp), angle, 256,
                         Layer.Precision.Exact, out var p));
                     Assert.True(KernelFactory.TryGetTaps(w, 0, stamp, angle, Layer.Precision.Exact, &p, out var taps));
                     seen.Add((long)taps.Cells);
@@ -735,8 +735,8 @@ public sealed unsafe class KernelCacheTests
                 Assert.Equal(shared ? 1 : 4, seen.Count);
             }
 
-            Assert.True(Stamp.Free(full));
-            Assert.True(Stamp.Free(arc));
+            Assert.True(Stamp.Free(world, full));
+            Assert.True(Stamp.Free(world, arc));
         }
         finally
         {
@@ -752,12 +752,12 @@ public sealed unsafe class KernelCacheTests
         {
             var w = World.GetContext(world);
             Grid.New(world, GridPower, 0f, 0f, Size);
-            var a = Stamp.Box(4, 4, 60);
-            var b = Stamp.Box(4, 4, 60);
+            var a = Stamp.Box(world, 4, 4, 60);
+            var b = Stamp.Box(world, 4, 4, 60);
 
             void CheckDistinct(byte stampId, int grid, int angle, int scale)
             {
-                Assert.True(TileBake.Place(35.5f, 41.5f, 0f, 0f, 256, Size, StampCatalog.Get(stampId), angle, scale,
+                Assert.True(TileBake.Place(35.5f, 41.5f, 0f, 0f, 256, Size, StampCatalog.Get(w, stampId), angle, scale,
                     Layer.Precision.Exact, out var p));
                 var key = new KernelKey(stampId, p.Sampling, grid, p.Fx, p.Fy, angle);
                 Assert.True(w->Kernels.Find(key.Main, key.Turn) == null);
@@ -770,8 +770,8 @@ public sealed unsafe class KernelCacheTests
             CheckDistinct(b, 1, 0, 256);
             CheckDistinct(a, 0, 0, 128);
             CheckDistinct(a, 0, 16384, 256);
-            Assert.True(Stamp.Free(a));
-            Assert.True(Stamp.Free(b));
+            Assert.True(Stamp.Free(world, a));
+            Assert.True(Stamp.Free(world, b));
         }
         finally
         {
@@ -786,13 +786,13 @@ public sealed unsafe class KernelCacheTests
         try
         {
             var w = World.GetContext(world);
-            var stamp = Stamp.Box(4, 4, 60);
-            Assert.True(TileBake.Place(35.5f, 41.5f, 0f, 0f, 256, Size, StampCatalog.Get(stamp), 0, 256,
+            var stamp = Stamp.Box(world, 4, 4, 60);
+            Assert.True(TileBake.Place(35.5f, 41.5f, 0f, 0f, 256, Size, StampCatalog.Get(w, stamp), 0, 256,
                 Layer.Precision.Exact, out var p));
             Assert.True(KernelFactory.TryGetTaps(w, 0, stamp, 0, Layer.Precision.Exact, &p, out _));
             var key = new KernelKey(stamp, p.Sampling, 0, p.Fx, p.Fy, 0);
             Assert.True(w->Kernels.Find(key.Main, key.Turn) != null);
-            Assert.True(Stamp.Free(stamp));
+            Assert.True(Stamp.Free(world, stamp));
             Assert.True(w->Kernels.Find(key.Main, key.Turn) == null);
         }
         finally
@@ -812,26 +812,26 @@ public sealed unsafe class KernelCacheTests
             byte raster;
             fixed (sbyte* data = samples)
             {
-                raster = Stamp.New(data, 3, 2);
+                raster = Stamp.New(world, data, 3, 2);
             }
 
             var stamps = new[]
             {
-                (Stamp.Box(4, 4, 60), 0, KernelShape.Box, Plane.Difference),
+                (Stamp.Box(world, 4, 4, 60), 0, KernelShape.Box, Plane.Difference),
                 (raster, 0, KernelShape.Dense, Plane.Dense),
-                (Stamp.Tent(5, 5, 60), 0, KernelShape.Separable, Plane.Tent),
-                (Stamp.Bell(5, 5, 60), 0, KernelShape.Separable, Plane.Bell),
-                (StampOf(StampKind.Disk, 8, 60, 360), 0, KernelShape.Spans, Plane.Dense),
-                (StampOf(StampKind.Cone, 8, 60, 360), 0, KernelShape.Spans, Plane.Dense),
-                (StampOf(StampKind.Dome, 8, 60, 360), 0, KernelShape.Spans, Plane.Dense),
-                (StampOf(StampKind.Cone, 8, 60, 90), 0, KernelShape.Dense, Plane.Dense),
-                (Stamp.Box(4, 4, 60), 16384, KernelShape.Dense, Plane.Dense),
-                (Stamp.Tent(5, 5, 60), 8192, KernelShape.Dense, Plane.Tent),
-                (Stamp.Bell(5, 5, 60), 32768, KernelShape.Dense, Plane.Bell)
+                (Stamp.Tent(world, 5, 5, 60), 0, KernelShape.Separable, Plane.Tent),
+                (Stamp.Bell(world, 5, 5, 60), 0, KernelShape.Separable, Plane.Bell),
+                (StampOf(world, StampKind.Disk, 8, 60, 360), 0, KernelShape.Spans, Plane.Dense),
+                (StampOf(world, StampKind.Cone, 8, 60, 360), 0, KernelShape.Spans, Plane.Dense),
+                (StampOf(world, StampKind.Dome, 8, 60, 360), 0, KernelShape.Spans, Plane.Dense),
+                (StampOf(world, StampKind.Cone, 8, 60, 90), 0, KernelShape.Dense, Plane.Dense),
+                (Stamp.Box(world, 4, 4, 60), 16384, KernelShape.Dense, Plane.Dense),
+                (Stamp.Tent(world, 5, 5, 60), 8192, KernelShape.Dense, Plane.Tent),
+                (Stamp.Bell(world, 5, 5, 60), 32768, KernelShape.Dense, Plane.Bell)
             };
             foreach (var (id, angle, shape, plane) in stamps)
             {
-                Assert.True(TileBake.Place(35.5f, 41.5f, 0f, 0f, 256, Size, StampCatalog.Get(id), angle, 256,
+                Assert.True(TileBake.Place(35.5f, 41.5f, 0f, 0f, 256, Size, StampCatalog.Get(w, id), angle, 256,
                     Layer.Precision.Exact, out var p));
                 Assert.True(KernelFactory.TryGetTaps(w, 0, id, angle, Layer.Precision.Exact, &p, out var taps));
                 Assert.Equal(shape, taps.Shape);
@@ -840,7 +840,7 @@ public sealed unsafe class KernelCacheTests
                 Assert.True(taps.MaxTap > 0 || taps.MaxTapQ40 > 0);
             }
 
-            foreach (var (id, _, _, _) in stamps) Assert.True(Stamp.Free(id));
+            foreach (var (id, _, _, _) in stamps) Assert.True(Stamp.Free(world, id));
         }
         finally
         {
@@ -856,13 +856,13 @@ public sealed unsafe class KernelCacheTests
         return samples;
     }
 
-    private static byte StampOf(StampKind kind, int radius, sbyte value, int arc)
+    private static byte StampOf(byte world, StampKind kind, int radius, sbyte value, int arc)
     {
         return kind switch
         {
-            StampKind.Disk => Stamp.Disk((ushort)radius, value, (ushort)arc),
-            StampKind.Cone => Stamp.Cone((ushort)radius, value, (ushort)arc),
-            _ => Stamp.Dome((ushort)radius, value, (ushort)arc)
+            StampKind.Disk => Stamp.Disk(world, (ushort)radius, value, (ushort)arc),
+            StampKind.Cone => Stamp.Cone(world, (ushort)radius, value, (ushort)arc),
+            _ => Stamp.Dome(world, (ushort)radius, value, (ushort)arc)
         };
     }
 }

@@ -16,7 +16,12 @@ public unsafe class RecordRewindTests
         var a = World.New();
         var b = World.New();
         var stamps = new List<byte>
-            { Stamp.Box(3, 3, 30), Stamp.Box(6, 2, -25), Stamp.Tent(6, 6, 40), Stamp.Disk(4, 50) };
+        {
+            SharedStamp.In(w => Stamp.Box(w, 3, 3, 30), a, b),
+            SharedStamp.In(w => Stamp.Box(w, 6, 2, -25), a, b),
+            SharedStamp.In(w => Stamp.Tent(w, 6, 6, 40), a, b),
+            SharedStamp.In(w => Stamp.Disk(w, 4, 50), a, b)
+        };
         try
         {
             var idsA = new List<World.SourceId>();
@@ -112,7 +117,6 @@ public unsafe class RecordRewindTests
         {
             World.Free(a);
             World.Free(b);
-            foreach (var s in stamps) Stamp.Free(s);
         }
     }
 

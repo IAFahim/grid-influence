@@ -13,7 +13,7 @@ public unsafe class FusedColumnTests
     {
         var rng = new Random(seed);
         var w = World.New();
-        var stamps = new List<byte> { Stamp.Box(5, 5, 40), Stamp.Tent(7, 7, -35), Stamp.Disk(5, 50) };
+        var stamps = new List<byte> { Stamp.Box(w, 5, 5, 40), Stamp.Tent(w, 7, 7, -35), Stamp.Disk(w, 5, 50) };
         try
         {
             Grid.New(w, 7, 0f, 0f, 128f);
@@ -91,7 +91,6 @@ public unsafe class FusedColumnTests
         finally
         {
             World.Free(w);
-            foreach (var s in stamps) Stamp.Free(s);
         }
     }
 }

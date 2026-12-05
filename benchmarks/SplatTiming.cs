@@ -11,7 +11,7 @@ internal static unsafe class SplatTiming
         Grid.New(world, 10, 0f, 0f, 1024f);
         var phase = int.Parse(Environment.GetEnvironmentVariable("GI_PHASE") ?? "0", CultureInfo.InvariantCulture);
         var layer = Layer.New(world, Layer.Residency.Transient, new Layer.Precision((byte)phase, 0));
-        var box = Stamp.Box(4, 4, 8);
+        var box = Stamp.Box(world, 4, 4, 8);
         var cost = Environment.GetEnvironmentVariable("GI_COST");
         if (cost != null) World.ConfigureConvolveCost(world, layer, long.Parse(cost, CultureInfo.InvariantCulture));
         var xs = new float[count];
@@ -93,7 +93,6 @@ internal static unsafe class SplatTiming
         Console.WriteLine(
             $"1M Morton splats: splat {bestSplat:F2} ms ({bestSplat * 1e6 / count:F2} ns each), process {bestProcess:F2} ms ({bestProcess * 1e6 / count:F2} ns/agent)");
         World.Free(world);
-        Stamp.Free(box);
         return 0;
     }
 

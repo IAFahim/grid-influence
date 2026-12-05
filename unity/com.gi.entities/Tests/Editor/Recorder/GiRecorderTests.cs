@@ -20,7 +20,7 @@ namespace Gi.Entities.Editor.Tests
         public void SetUp()
         {
             GiRuntime.CompleteAll();
-            GiOrphans.Reclaim(GiRuntime.Stamps);
+            GiLiveWorlds.Reclaim();
             _record = GiDebugConfig.Record.Data;
             _ticks = GiDebugConfig.RecordTicks.Data;
             _keyframe = GiDebugConfig.RecordKeyframe.Data;

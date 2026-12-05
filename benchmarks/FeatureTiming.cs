@@ -24,8 +24,8 @@ internal static partial class Verification
         var food = Layer.New(w);
         var threat = Layer.New(w);
         var rng = new Random(9);
-        var foodBell = Stamp.Bell(24, 24, 40);
-        var threatBell = Stamp.Bell(48, 48, 50);
+        var foodBell = Stamp.Bell(w, 24, 24, 40);
+        var threatBell = Stamp.Bell(w, 48, 48, 50);
         var foodIds = new World.SourceId[3000];
         for (var i = 0; i < foodIds.Length; i++)
             foodIds[i] = World.Place(w, food, (float)rng.NextDouble() * 1024f, (float)rng.NextDouble() * 1024f,
@@ -76,13 +76,15 @@ internal static partial class Verification
         Grid.New(pw, 10, 0f, 0f, 1024f);
         var pf = Layer.New(pw);
         var pt = Layer.New(pw);
+        var plainFood = Stamp.Bell(pw, 24, 24, 40);
+        var plainThreat = Stamp.Bell(pw, 48, 48, 50);
         var plainIds = new World.SourceId[3000];
         var prng = new Random(9);
         for (var i = 0; i < plainIds.Length; i++)
             plainIds[i] = World.Place(pw, pf, (float)prng.NextDouble() * 1024f, (float)prng.NextDouble() * 1024f,
-                foodBell, 4);
+                plainFood, 4);
         for (var i = 0; i < 300; i++)
-            World.Place(pw, pt, (float)prng.NextDouble() * 1024f, (float)prng.NextDouble() * 1024f, threatBell, 4);
+            World.Place(pw, pt, (float)prng.NextDouble() * 1024f, (float)prng.NextDouble() * 1024f, plainThreat, 4);
         World.Process(pw);
         var plainFrame = 0;
         var plain = Best(30, () =>
@@ -98,9 +100,9 @@ internal static partial class Verification
         var mw = World.New();
         Grid.New(mw, 10, 0f, 0f, 1024f);
         var ml = Layer.New(mw);
-        var cone = Stamp.Cone(16, 90, 90);
-        var dome = Stamp.Dome(8, 60);
-        var tent = Stamp.Tent(16, 16, 60);
+        var cone = Stamp.Cone(mw, 16, 90, 90);
+        var dome = Stamp.Dome(mw, 8, 60);
+        var tent = Stamp.Tent(mw, 16, 16, 60);
         var cones = new World.SourceId[200];
         var domes = new World.SourceId[200];
         var tents = new World.SourceId[200];
@@ -138,7 +140,7 @@ internal static partial class Verification
         var fw = World.New();
         Grid.New(fw, 10, 0f, 0f, 1024f);
         var fl = Layer.New(fw);
-        var crumb = Stamp.Tent(6, 6, 40);
+        var crumb = Stamp.Tent(fw, 6, 6, 40);
         var trail = new World.SourceId[2000];
         for (var i = 0; i < trail.Length; i++)
         {

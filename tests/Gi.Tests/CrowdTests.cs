@@ -56,7 +56,7 @@ public sealed unsafe class CrowdTests
         var w = World.New();
         var g = Grid.New(w, 10, 0f, 0f, 1024f);
         var l = Layer.New(w);
-        var box = Catalog.Box8;
+        var box = Catalog.Box8(w);
         var rng = new Random(7);
         const int count = 20_000;
         var crowdedIds = new World.SourceId[count];
@@ -72,6 +72,7 @@ public sealed unsafe class CrowdTests
         }
 
         var oracle = World.New();
+        Assert.Equal(box, Catalog.Box8(oracle));
         var go = Grid.New(oracle, 10, 0f, 0f, 1024f);
         var lo = Layer.New(oracle);
         for (var start = 0; start < count; start += 500)
@@ -108,9 +109,10 @@ public sealed unsafe class CrowdTests
         var coarse = Grid.New(w, 7, 0f, 0f, 512f);
         var l = Layer.New(w);
         var other = Layer.New(w);
-        var stamps = Catalog.Mixed;
+        var stamps = Catalog.Mixed(w);
 
         var oracle = World.New();
+        Assert.Equal(stamps, Catalog.Mixed(oracle));
         var go = Grid.New(oracle, 9, 0f, 0f, 512f);
         var gc = Grid.New(oracle, 7, 0f, 0f, 512f);
         var lo = Layer.New(oracle);
@@ -180,7 +182,7 @@ public sealed unsafe class CrowdTests
         var w = World.New();
         var g = Grid.New(w, 8, 0f, 0f, 256f);
         var l = Layer.New(w);
-        var box = Catalog.Box9;
+        var box = Catalog.Box9(w);
         var rng = new Random(41);
         const int count = 200;
         var ids = new World.SourceId[count];
@@ -223,7 +225,7 @@ public sealed unsafe class CrowdTests
         var w = World.New();
         var g = Grid.New(w, 8, 0f, 0f, 256f);
         var l = Layer.New(w);
-        var box = Catalog.Box7;
+        var box = Catalog.Box7(w);
         var rng = new Random(53);
         const int count = 300;
         var ids = new World.SourceId[count];
@@ -242,6 +244,7 @@ public sealed unsafe class CrowdTests
         World.Process(w);
 
         var oracle = World.New();
+        Assert.Equal(box, Catalog.Box7(oracle));
         var go = Grid.New(oracle, 8, 0f, 0f, 256f);
         var lo = Layer.New(oracle);
         for (var i = 1; i < count; i += 2) World.Place(oracle, lo, xs[i], ys[i], box, 5);
@@ -267,7 +270,7 @@ public sealed unsafe class CrowdTests
         var sum = Layer.Sum(w, l, 2, quiet, 1);
         var max = Layer.Max(w, l, quiet);
         var mask = Layer.Mask(w, l, quiet, 50, 300);
-        var box = Catalog.Box10;
+        var box = Catalog.Box10(w);
         var rng = new Random(59);
         const int count = 250;
         var ids = new World.SourceId[count];
@@ -284,6 +287,7 @@ public sealed unsafe class CrowdTests
         World.Process(w);
 
         var oracle = World.New();
+        Assert.Equal(box, Catalog.Box10(oracle));
         var go = Grid.New(oracle, 8, 0f, 0f, 256f);
         var lo = Layer.New(oracle);
         var qo = Layer.New(oracle);
@@ -325,7 +329,7 @@ public sealed unsafe class CrowdTests
         var w = World.New();
         var g = Grid.New(w, 8, 0f, 0f, 256f);
         var l = Layer.New(w);
-        var box = Catalog.Box9;
+        var box = Catalog.Box9(w);
         var rng = new Random(61);
         const int count = 200;
         var ids = new World.SourceId[count];
@@ -366,7 +370,8 @@ public sealed unsafe class CrowdTests
         Grid.New(w, 8, 128.5f, 64.25f, 256f);
         Grid.New(w, 9, 300f, 300f, 256f);
         var l = Layer.New(w);
-        var stamps = new[] { Catalog.Box12, Catalog.Mixed[2], Catalog.Mixed[3] };
+        var mixed = Catalog.Mixed(w);
+        var stamps = new[] { Catalog.Box12(w), mixed[2], mixed[3] };
 
         var rng = new Random(71);
         for (var i = 0; i < 700; i++)
@@ -411,7 +416,7 @@ public sealed unsafe class CrowdTests
     {
         var w = World.New();
         var l = Layer.New(w);
-        var box = Catalog.Box12;
+        var box = Catalog.Box12(w);
         var rng = new Random(73);
         var ids = new World.SourceId[900];
         for (var i = 0; i < ids.Length; i++)
@@ -458,8 +463,9 @@ public sealed unsafe class CrowdTests
         var w = World.New();
         var g = Grid.New(w, 8, 0f, 0f, 256f);
         var l = Layer.New(w);
-        var box = Catalog.Box9;
+        var box = Catalog.Box9(w);
         var oracle = World.New();
+        Assert.Equal(box, Catalog.Box9(oracle));
         var go = Grid.New(oracle, 8, 0f, 0f, 256f);
         var lo = Layer.New(oracle);
         var rng = new Random(79);
@@ -508,7 +514,7 @@ public sealed unsafe class CrowdTests
         var w = World.New();
         Grid.New(w, 10, 0f, 0f, 1024f);
         var l = Layer.New(w);
-        var box = Catalog.Box8;
+        var box = Catalog.Box8(w);
         var rng = new Random(83);
         const int count = 20_000;
         var ids = new World.SourceId[count];
@@ -544,7 +550,7 @@ public sealed unsafe class CrowdTests
         var w = World.New();
         Grid.New(w, 10, 0f, 0f, 1024f);
         var l = Layer.New(w);
-        var box = Catalog.Box12;
+        var box = Catalog.Box12(w);
         var rng = new Random(89);
         var ids = new World.SourceId[4000];
         for (var i = 0; i < ids.Length; i++)
@@ -591,27 +597,26 @@ public sealed unsafe class CrowdTests
 
     private static class Catalog
     {
-        public static readonly byte Box8 = Stamp.Box(8, 8, 60);
-        public static readonly byte Box7 = Stamp.Box(7, 7, 60);
-        public static readonly byte Box9 = Stamp.Box(9, 9, 55);
-        public static readonly byte Box10 = Stamp.Box(10, 10, 60);
-        public static readonly byte Box12 = Stamp.Box(12, 12, 60);
-        public static readonly byte[] Mixed = BakeMixed();
+        public static byte Box8(byte world) => Stamp.Box(world, 8, 8, 60);
+        public static byte Box7(byte world) => Stamp.Box(world, 7, 7, 60);
+        public static byte Box9(byte world) => Stamp.Box(world, 9, 9, 55);
+        public static byte Box10(byte world) => Stamp.Box(world, 10, 10, 60);
+        public static byte Box12(byte world) => Stamp.Box(world, 12, 12, 60);
 
-        private static byte[] BakeMixed()
+        public static byte[] Mixed(byte world)
         {
             var samples = new sbyte[6 * 9];
             for (var i = 0; i < samples.Length; i++) samples[i] = (sbyte)(i * 17 % 40 - 20);
             return
             [
-                Stamp.Box(6, 10, 70),
-                Stamp.Box(4, 4, -50),
-                Stamp.Tent(12, 12, 80),
-                Stamp.Bell(14, 14, 90),
-                Stamp.New(samples, 6, 9),
-                Stamp.Disk(6, 60),
-                Stamp.Cone(7, 70),
-                Stamp.Dome(5, -80, 120)
+                Stamp.Box(world, 6, 10, 70),
+                Stamp.Box(world, 4, 4, -50),
+                Stamp.Tent(world, 12, 12, 80),
+                Stamp.Bell(world, 14, 14, 90),
+                Stamp.New(world, samples, 6, 9),
+                Stamp.Disk(world, 6, 60),
+                Stamp.Cone(world, 7, 70),
+                Stamp.Dome(world, 5, -80, 120)
             ];
         }
     }

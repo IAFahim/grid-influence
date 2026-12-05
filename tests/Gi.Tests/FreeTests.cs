@@ -17,7 +17,7 @@ public sealed class FreeTests
         var world = World.New();
         var grid = Grid.New(world, 6, 0f, 0f, 64f);
         var layer = Layer.New(world);
-        var stamp = Stamp.Box(3, 3, 10);
+        var stamp = Stamp.Box(world, 3, 3, 10);
         var source = World.Place(world, layer, 10.5f, 10.5f, stamp, 1);
         World.Process(world);
         Assert.Equal(10, World.QueryAt(world, grid, layer, 10.5f, 10.5f));
@@ -40,7 +40,9 @@ public sealed class FreeTests
         World.Rewind(world);
         Assert.Throws<ArgumentOutOfRangeException>(() => Grid.New(world, 6, 0f, 0f, 64f));
         Assert.Throws<ArgumentOutOfRangeException>(() => Layer.New(world));
-        Assert.True(Stamp.Free(stamp));
+        Assert.False(Stamp.TryGetSpec(world, stamp, out _));
+        Assert.False(Stamp.Free(world, stamp));
+        Assert.Throws<ArgumentOutOfRangeException>(() => Stamp.Box(world, 3, 3, 10));
     }
 
     [Fact]
@@ -49,7 +51,7 @@ public sealed class FreeTests
         var first = World.New();
         Grid.New(first, 6, 0f, 0f, 64f);
         Layer.New(first);
-        var stamp = Stamp.Box(3, 3, 10);
+        var stamp = Stamp.Box(first, 3, 3, 10);
         World.Place(first, 0, 10.5f, 10.5f, stamp, 1);
         World.Process(first);
         Assert.True(World.Free(first));
@@ -57,54 +59,58 @@ public sealed class FreeTests
         var second = World.New();
         Assert.True(second <= first);
         Assert.Equal(0, World.Tick(second));
+        Assert.False(Stamp.TryGetSpec(second, stamp, out _));
         Assert.Equal(default, World.Place(second, 0, 10.5f, 10.5f, stamp, 1));
         Assert.Equal(0, Grid.New(second, 6, 0f, 0f, 64f));
         Assert.Equal(0, Layer.New(second));
+        Assert.Equal(default, World.Place(second, 0, 10.5f, 10.5f, stamp, 1));
         Assert.Equal(0, World.QueryAt(second, 0, 0, 10.5f, 10.5f));
         Assert.True(World.Free(second));
-        Assert.True(Stamp.Free(stamp));
     }
 
     [Fact]
     public void Free_LeavesOtherWorldsUntouched()
     {
-        var stamp = Stamp.Box(3, 3, 10);
         var kept = World.New();
         var keptGrid = Grid.New(kept, 6, 0f, 0f, 64f);
         var keptLayer = Layer.New(kept);
+        var stamp = Stamp.Box(kept, 3, 3, 10);
         var keptSource = World.Place(kept, keptLayer, 10.5f, 10.5f, stamp, 1);
         var freed = World.New();
         Grid.New(freed, 6, 0f, 0f, 64f);
         Layer.New(freed);
-        World.Place(freed, 0, 30.5f, 30.5f, stamp, 1);
+        var freedStamp = Stamp.Box(freed, 3, 3, 10);
+        Assert.Equal(stamp, freedStamp);
+        World.Place(freed, 0, 30.5f, 30.5f, freedStamp, 1);
         World.Process(kept);
         World.Process(freed);
 
         Assert.True(World.Free(freed));
 
+        Assert.True(Stamp.TryGetSpec(kept, stamp, out var keptSpec));
+        Assert.Equal(10, keptSpec.Value);
         Assert.Equal(10, World.QueryAt(kept, keptGrid, keptLayer, 10.5f, 10.5f));
         World.Move(kept, keptSource, 40.5f, 40.5f);
         World.Process(kept);
         Assert.Equal(0, World.QueryAt(kept, keptGrid, keptLayer, 10.5f, 10.5f));
         Assert.Equal(10, World.QueryAt(kept, keptGrid, keptLayer, 40.5f, 40.5f));
         Assert.True(World.Free(kept));
-        Assert.True(Stamp.Free(stamp));
     }
 
     [Fact]
-    public void Free_UnblocksStampsTheWorldUsed()
+    public void Free_ReleasesTheStampsTheWorldStillUsed()
     {
         var world = World.New();
         Grid.New(world, 6, 0f, 0f, 64f);
         Layer.New(world);
-        var stamp = Stamp.Box(3, 3, 10);
+        var stamp = Stamp.Box(world, 3, 3, 10);
         var source = World.Place(world, 0, 10.5f, 10.5f, stamp, 1);
         World.Process(world);
         World.Remove(world, source);
-        Assert.False(Stamp.Free(stamp));
+        Assert.False(Stamp.Free(world, stamp));
 
         Assert.True(World.Free(world));
-        Assert.True(Stamp.Free(stamp));
+        Assert.False(Stamp.TryGetSpec(world, stamp, out _));
     }
 
     [Fact]
@@ -122,8 +128,9 @@ public sealed class FreeTests
         Array.Fill(samples, (sbyte)7);
         var stamps = new[]
         {
-            Stamp.Box(9, 9, 20), Stamp.Tent(12, 12, 40), Stamp.Bell(12, 12, 40), Stamp.Disk(8, 30),
-            Stamp.Cone(8, 30, 90), Stamp.Dome(8, 30), Stamp.New(samples, 16, 16)
+            Stamp.Box(world, 9, 9, 20), Stamp.Tent(world, 12, 12, 40), Stamp.Bell(world, 12, 12, 40),
+            Stamp.Disk(world, 8, 30), Stamp.Cone(world, 8, 30, 90), Stamp.Dome(world, 8, 30),
+            Stamp.New(world, samples, 16, 16)
         };
         var first = default(World.SourceId);
         for (var i = 0; i < 300; i++)
@@ -146,17 +153,17 @@ public sealed class FreeTests
         World.Move(world, first, 6f, 6f);
 
         Assert.True(World.Free(world));
-        foreach (var stamp in stamps) Assert.True(Stamp.Free(stamp));
+        foreach (var stamp in stamps) Assert.False(Stamp.TryGetSpec(world, stamp, out _));
     }
 
     [Fact]
     public void RepeatedCreationAndFree_NeverExhaustsHandlesOrMemory()
     {
-        var box = Stamp.Box(256, 256, 3);
         var baseline = PrivateBytes();
         for (var round = 0; round < 300; round++)
         {
             var world = World.New();
+            var box = Stamp.Box(world, 256, 256, 3);
             Grid.New(world, 10, 0f, 0f, 1024f);
             var layer = Layer.New(world);
             Layer.Sum(world, layer, 1);
@@ -172,6 +179,5 @@ public sealed class FreeTests
         }
 
         Assert.True(PrivateBytes() - baseline < 256L << 20);
-        Assert.True(Stamp.Free(box));
     }
 }

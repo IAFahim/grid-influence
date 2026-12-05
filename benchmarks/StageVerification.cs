@@ -14,8 +14,8 @@ internal static partial class Verification
 
         var stamps = new[]
         {
-            Stamp.Box(8, 8, 50), Stamp.Tent(16, 16, 90), Stamp.Bell(16, 16, 80),
-            Stamp.Disk(8, 90), Stamp.Cone(16, 90, 90)
+            Stamp.Box(world, 8, 8, 50), Stamp.Tent(world, 16, 16, 90), Stamp.Bell(world, 16, 16, 80),
+            Stamp.Disk(world, 8, 90), Stamp.Cone(world, 16, 90, 90)
         };
         var rng = new Random(35);
         const int count = 4000;
@@ -65,13 +65,13 @@ internal static partial class Verification
         }
 
         World.Free(world);
-        foreach (var stamp in stamps) matches &= Stamp.Free(stamp);
         return matches && allocated == 0;
     }
 
-    private static void MeasureStages(int count, byte stamp, int movers, int frames)
+    private static void MeasureStages(int count, Func<byte, byte> make, int movers, int frames)
     {
         var world = World.New();
+        var stamp = make(world);
         Grid.New(world, 10, 0f, 0f, 1024f);
         Layer.New(world);
         var ids = new World.SourceId[count];
@@ -104,18 +104,17 @@ internal static partial class Verification
         Console.WriteLine($"prep {ProcessStages.PrepareTicks * micros:F1} us, " +
                           $"apply {ProcessStages.ApplyTicks * micros:F1} us, resolve {ProcessStages.ResolveTicks * micros:F1} us");
         World.Free(world);
-        Stamp.Free(stamp);
     }
 
     public static int StageTiming()
     {
         Console.WriteLine("stage costs per Process (i9-class, min over reps is not applied — mean over frames):");
         Console.WriteLine("4,000 boxes 8x8, 200 moves/frame, 1024^2:");
-        MeasureStages(4000, Stamp.Box(8, 8, 50), 200, 200);
+        MeasureStages(4000, w => Stamp.Box(w, 8, 8, 50), 200, 200);
         Console.WriteLine("4,000 bells 16x16, 200 moves/frame, 1024^2:");
-        MeasureStages(4000, Stamp.Bell(16, 16, 80), 200, 200);
+        MeasureStages(4000, w => Stamp.Bell(w, 16, 16, 80), 200, 200);
         Console.WriteLine("20,000 boxes 8x8, 2,000 moves/frame, 1024^2:");
-        MeasureStages(20000, Stamp.Box(8, 8, 50), 2000, 100);
+        MeasureStages(20000, w => Stamp.Box(w, 8, 8, 50), 2000, 100);
         return 0;
     }
 }

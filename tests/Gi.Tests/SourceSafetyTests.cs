@@ -10,7 +10,7 @@ public sealed class SourceSafetyTests
     public void RecycledSourcesUseRemovalOrderAcrossBatchBoundaries(bool batch)
     {
         var world = World.New();
-        var stamp = Stamp.Box(1, 1, 12);
+        var stamp = Stamp.Box(world, 1, 1, 12);
         try
         {
             var grid = Grid.New(world, 6, 0, 0, 64);
@@ -61,7 +61,6 @@ public sealed class SourceSafetyTests
         finally
         {
             World.Free(world);
-            Stamp.Free(stamp);
         }
     }
 
@@ -71,7 +70,7 @@ public sealed class SourceSafetyTests
     public unsafe void TransformRangesRejectNonfinitePositionsAndKeepTimers(int count)
     {
         var world = World.New();
-        var stamp = Stamp.Box(1, 1, 16);
+        var stamp = Stamp.Box(world, 1, 1, 16);
         try
         {
             Grid.New(world, 6, 0, 0, 64);
@@ -110,7 +109,6 @@ public sealed class SourceSafetyTests
         finally
         {
             World.Free(world);
-            Stamp.Free(stamp);
         }
     }
 }

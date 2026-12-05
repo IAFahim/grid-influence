@@ -36,11 +36,11 @@ public sealed unsafe class AuditKernelCliffTests
         var world = World.New();
         var stamp = stampKind switch
         {
-            "disk" => Stamp.Disk(6, 40),
-            "cone" => Stamp.Cone(6, 40),
-            "tent" => Stamp.Tent(12, 12, 40),
-            "raster" => MakeRaster(),
-            _ => Stamp.Box(12, 12, 40)
+            "disk" => Stamp.Disk(world, 6, 40),
+            "cone" => Stamp.Cone(world, 6, 40),
+            "tent" => Stamp.Tent(world, 12, 12, 40),
+            "raster" => MakeRaster(world),
+            _ => Stamp.Box(world, 12, 12, 40)
         };
         try
         {
@@ -109,17 +109,16 @@ public sealed unsafe class AuditKernelCliffTests
         finally
         {
             World.Free(world);
-            Stamp.Free(stamp);
         }
     }
 
-    private static byte MakeRaster()
+    private static byte MakeRaster(byte world)
     {
         var samples = new sbyte[12 * 12];
         for (var i = 0; i < samples.Length; i++) samples[i] = (sbyte)(10 + i % 7);
         fixed (sbyte* data = samples)
         {
-            return Stamp.New(data, 12, 12);
+            return Stamp.New(world, data, 12, 12);
         }
     }
 

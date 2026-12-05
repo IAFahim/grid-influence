@@ -41,7 +41,7 @@ namespace Gi.Entities.Tests
             Assert.Ignore("GiGuard runs only in checked builds, where ENABLE_UNITY_COLLECTIONS_CHECKS is defined");
 #endif
             GiRuntime.CompleteAll();
-            GiOrphans.Reclaim(GiRuntime.Stamps);
+            GiLiveWorlds.Reclaim();
         }
 
         private static string OverlapThreeTicks(string name, out int violations)

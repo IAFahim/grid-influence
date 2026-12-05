@@ -132,7 +132,7 @@ internal abstract unsafe class FrameCanonical : FrameScenario
         WorldId = Gi.World.New();
         GridId = Gi.Grid.New(WorldId, Power, 0f, 0f, Size);
         BaseLayer = NewLayer();
-        _boxStamp = Stamp.Box(Width, Width, 16);
+        _boxStamp = Stamp.Box(WorldId, Width, Width, 16);
         Ids = Arena.Alloc<World.SourceId>(Entities);
         X = Arena.Alloc<float>(Entities);
         Y = Arena.Alloc<float>(Entities);
@@ -165,7 +165,7 @@ internal abstract unsafe class FrameCanonical : FrameScenario
 
     public override void Dispose()
     {
-        Stamp.Free(_boxStamp);
+        Stamp.Free(WorldId, _boxStamp);
         base.Dispose();
     }
 }
@@ -432,7 +432,7 @@ internal sealed unsafe class FrameCrowd(int entities, int power, ulong seed, boo
         WorldId = Gi.World.New();
         GridId = Gi.Grid.New(WorldId, Power, 0f, 0f, Size);
         _layer = ReadMode.Transient ? Layer.New(WorldId, Layer.Residency.Transient, LayerPrecision) : NewLayer();
-        _stamp = Stamp.Box(Width, Width, 8);
+        _stamp = Stamp.Box(WorldId, Width, Width, 8);
         _ids = Arena.Alloc<World.SourceId>(Entities);
         _idsNext = Arena.Alloc<World.SourceId>(Entities);
         _x = Arena.Alloc<float>(Entities);
@@ -592,7 +592,7 @@ internal sealed unsafe class FrameCrowd(int entities, int power, ulong seed, boo
 
     public override void Dispose()
     {
-        Stamp.Free(_stamp);
+        Stamp.Free(WorldId, _stamp);
         base.Dispose();
     }
 
@@ -719,8 +719,8 @@ internal sealed unsafe class FrameWorld(int entities, int power, ulong seed, boo
         _boxes = NewLayer();
         _tents = NewLayer();
         _derived = Layer.Sum(WorldId, _boxes, 1, _tents, 1);
-        _boxStamp = Stamp.Box(4, 4, 12);
-        _tentStamp = Stamp.Tent(6, 6, 12);
+        _boxStamp = Stamp.Box(WorldId, 4, 4, 12);
+        _tentStamp = Stamp.Tent(WorldId, 6, 6, 12);
         _agentIds = Arena.Alloc<World.SourceId>(Movers);
         _agentX = Arena.Alloc<float>(Movers);
         _agentY = Arena.Alloc<float>(Movers);
@@ -872,8 +872,8 @@ internal sealed unsafe class FrameWorld(int entities, int power, ulong seed, boo
 
     public override void Dispose()
     {
-        Stamp.Free(_boxStamp);
-        Stamp.Free(_tentStamp);
+        Stamp.Free(WorldId, _boxStamp);
+        Stamp.Free(WorldId, _tentStamp);
         base.Dispose();
     }
 

@@ -33,7 +33,10 @@ The rest of this file derives from seven statements.
 
 - A **world** (`World.New`, up to 255 live at once) owns **grids** and **layers**. `World.Free(world)`
   releases the world's memory and its handle: `World.New` reuses the lowest free handle, and a freed
-  handle reads as absent to every call. `World.CopyWorldIds(ids)` copies the allocated ids,
+  handle reads as absent to every call. Each world owns its **stamp catalog** (255 ids, id 0
+  reserved): a stamp id names a stamp only in the world that made it, the catalog is allocated by
+  the world's first stamp, `World.Free` releases it with the world, and a reused handle starts with
+  an empty catalog. `World.CopyWorldIds(ids)` copies the allocated ids,
   ascending, into a span and returns the live count; `World.ProcessAll()` processes every
   allocated world in id order on the calling thread. `World.Teardown()` returns the process-wide
   pools to the OS once no world is live: it returns `false` and changes nothing while any world
@@ -217,11 +220,11 @@ before reading command payloads, writing
   four taps `(ix, iy)`, `(ix+1, iy)`, `(ix, iy+1)`, `(ix+1, iy+1)` of a level of size `w×h`. Taps with
   `ix < −1`, `ix ≥ w`, `iy < −1` or `iy ≥ h` have both samples of an axis outside the border and are zero by
   definition, so both samplers skip them; every tap that is read lies in `[−1, w] × [−1, h]` of the
-  level's `(w+2)×(h+2)` block. Lifetime: the block is owned by the stamp and freed by `Stamp.Free`, which
-  is refused while a world uses the stamp. Aliasing: the block is written once at bake and read-only
+  level's `(w+2)×(h+2)` block. Lifetime: the block is owned by the stamp in its world's catalog and freed
+  by `Stamp.Free(world, stamp)`, which is refused while that world uses the stamp, or by `World.Free`. Aliasing: the block is written once at bake and read-only
   afterwards. Alignment: byte reads. Concurrency: none on the warm path. The apron test copies baked
   stamps into buffers whose surroundings are poisoned and requires identical emission.
-  **Round stamps** `Stamp.Disk`/`Cone`/`Dome(radius, value, arc)` (radius 1–128 world cells,
+  **Round stamps** `Stamp.Disk`/`Cone`/`Dome(world, radius, value, arc)` (radius 1–128 world cells,
   arc 1–360 degrees) are radial kernels evaluated per cell around the source position: with `r`
   the distance from the cell centre to the kernel centre and `R` the radius on that grid, a disk
   weighs `clamp(R − r + ½, 0, 1)` (a one-cell anti-aliased edge, capped at `2R` for sub-cell
@@ -237,13 +240,16 @@ before reading command payloads, writing
   source's facing (below), with a one-cell anti-aliased edge: the coverage is
   `clamp(½ − s, 0, 1)` for `s` the signed cell distance to the sector's edge lines. A cell
   deposits `RoundQ24(value · weight_Q16 · coverage_Q8) · gain` into the `I` plane.
-  `Stamp.Free(stamp)` returns a stamp's id to the catalog — only while no source in any world
-  uses it, no pending snapshot or journal entry names it and no Cell-precision splat waiting for
-  `Process` was charged to it (IAFahim/grid-influence#169) — frees its samples, and the next creation
-  reuses the lowest free id; a freed id places nothing (`Place` returns `-1`) until it is
-  reissued. `Stamp.TryGetSpec(stamp, out spec)` returns a live stamp's `Stamp.Spec`
-  (`Stamp.Shape`, cell width and height, peak `sbyte` value, and exact `ArcDegrees` 1–360) and
-  `false` for `0` or a freed handle.
+  `Stamp.Free(world, stamp)` returns a stamp's id to that world's catalog — only while no source of
+  the world uses it, no pending snapshot or journal entry of the world names it and no Cell-precision
+  splat waiting for `Process` was charged to it (IAFahim/grid-influence#169) — frees its samples, and
+  the world's next creation reuses its lowest free id; a freed id places nothing (`Place` returns
+  `-1`) until it is reissued. Because the same build order gives the same ids, two worlds built
+  alike can share one id table, and freeing a stamp in one world never touches another.
+  `Stamp.TryGetSpec(world, stamp, out spec)` returns a live stamp's `Stamp.Spec` (`Stamp.Shape`,
+  cell width and height, peak `sbyte` value, and exact `ArcDegrees` 1–360) and `false` for `0`, a
+  freed handle or a dead world; the factories throw `ArgumentOutOfRangeException` (`world`) on a
+  dead world.
 - **Sources** are persistent placements: `World.Place(world, layer, x, y, stamp, gain)` returns a
   `World.SourceId(uint Slot, uint Generation)` (`default` when the world, layer, or stamp is
   invalid, the layer is derived, or `x`/`y` is non-finite); `Move`/`SetGain`/`Remove`/`Clear`
@@ -538,7 +544,7 @@ before reading command payloads, writing
   quiescent world: no mutation since the last `Process` (the pending list is empty, and no transient
   splat frame is waiting — neither as histogram charge nor as unpublished dirty tiles) and not
   recording, so derived layers are folded and there is no journal to carry; anything else returns 0
-  or `false`. The format (`GISN`, version 3, little-endian) stores the semantic state verbatim:
+  or `false`. The format (`GISN`, version 4, little-endian) stores the semantic state verbatim:
   the tick and mark epoch, the fold limits, the grid specs (power, origin, world size) and the
   recipe table, every source column up to `Count` including dead slots, then the generation floor
   of every slot ever issued (`Issued`, which `Clear` keeps although it resets `Count`) and the free
@@ -550,10 +556,14 @@ before reading command payloads, writing
   carry planes, summary, epoch, and the transient deferred-clear byte and list. Each layer section
   also carries one flag bit: whether its change-epoch array is allocated, so a layer that only ever
   allocated it — epochs all zero, `ChangedTiles(since < 0)` and `Changed(..., since < 0)` still
-  answer like the capture world — restores identically. Stamps are stored
-  as `(id, fingerprint)` pairs — an FNV-1a over the variant's kind, extents, origins, constant,
-  arc and bordered raster — so a restore demands the same stamp content alive in the process
-  catalog under the same id and refuses on drift instead of silently mis-emitting. Validation
+  answer like the capture world — restores identically. Every live stamp of the world's catalog
+  is stored as its definition — id, kind, width, height, value, arc, and the raw samples for a
+  raster — plus its fingerprint, an FNV-1a over the variant's kind, extents, origins, constant,
+  arc and bordered raster. Validation recomputes the fingerprint from the definition and refuses a
+  definition no factory could produce; the target keeps a live stamp under the same id only if its
+  fingerprint matches, rebuilds a missing one at that id, keeps stamps the snapshot does not name,
+  and refuses on drift instead of silently mis-emitting. Version 3 buffers, which carried only
+  `(id, fingerprint)` pairs against a process-wide catalog, are refused. Validation
 also refuses every state no API sequence can produce: alive source columns and alive deposit
 records naming transient or derived layers, a mark epoch below 1, fold limits outside the
 engine's range, a `Reads` mask that differs from the recomputed union of the recipe's inputs,
@@ -572,8 +582,9 @@ its serialized page. Caches are
   requires an empty world — no grids, no layers, no source chunks — and runs two passes: a
   validation walk that bounds-checks every count and index against the remaining buffer and the
   recomputed grid geometry (strictly ascending live, changed and sparse-epoch tile lists reject
-  duplicates; alive sources must sit on base non-transient layers and reference a fingerprinted
-  stamp), then an apply pass that replays `AddGrid`/`AddLayer`, overwrites the recipes verbatim,
+  duplicates; alive sources must sit on base non-transient layers and reference a stamp the
+  snapshot defines), then an apply pass that rebuilds the missing stamps, replays
+  `AddGrid`/`AddLayer`, overwrites the recipes verbatim,
   restores the columns and planes, and rebuilds the caches — so a rejected restore leaves the
   target world untouched and no malformed buffer can move the apply past a checked read. The
   restored world keeps its tick and epochs, so `Changed(since)` answers across the boundary and
@@ -807,7 +818,7 @@ wide path above instead.
 byte world = World.New();
 byte grid  = Grid.New(world, power: 8, x: 0f, y: 0f, size: 256f);   // 256×256 cells
 byte layer = Layer.New(world);
-byte stamp = Stamp.New(samples, 16, 16);   // or Stamp.Box(8, 8, 100) / Stamp.Tent(12, 12, 90)
+byte stamp = Stamp.New(world, samples, 16, 16);   // or Stamp.Box(world, 8, 8, 100) / Stamp.Tent(world, 12, 12, 90)
 
 World.SourceId source = World.Place(world, layer, x: 128.5f, y: 64f, stamp, gain: 8);
 World.Move(world, source, 129f, 64f);      // relocates — queued, applied at Process
@@ -1203,12 +1214,13 @@ alongside the vector rewrite, not just a class swap.
 
 ## Unsafe proof
 
-- **Lifetime**: the world arena (255 `WorldCtx`), stamp catalog (256 `StampVariant`), shared
-  zero page, revision array, revision floor, heap-call counter, allocator hooks, measuring flag,
-  stamp count, and world count are the eleven fields of one blittable `GiRoot`; `Runtime.Root`
-  is the only static field in the assembly, so no static constructor performs calls and every
-  other former static is a property forwarding into the root. Burst callers never touch the
-  static: allocation, catalog lookup, sort, and emit helpers take the root as an explicit
+- **Lifetime**: the world arena (255 `WorldCtx`), shared zero page, revision array, revision
+  floor, heap-call counter, allocator hooks, measuring flag, and world count are the nine fields
+  of one blittable `GiRoot`; `Runtime.Root` is the only static field in the assembly, so no static
+  constructor performs calls and every other former static is a property forwarding into the root.
+  The stamp catalog is not process state: each `WorldCtx` holds its own `Stamps` array (256
+  `StampVariant`) and `StampCount`, and every catalog lookup takes the owning `WorldCtx*`. Burst
+  callers never touch the static: allocation, sort, and emit helpers take the root as an explicit
   `GiRoot*` first parameter (public cold paths keep the static forwards via a `fixed` root),
   so a Burst-compiled caller passes the pointer captured on the main thread and the compiled
   closure reaches no static field. Buffer growth (`NativeBuffer<T>`) and the slab, store, ring,
@@ -1221,19 +1233,20 @@ alongside the vector rewrite, not just a class swap.
   single-shot writes, column queries).
   `World.Teardown` is the pools' release: it is refused — it returns `false` and touches
   nothing — while any world is live (the same `Grids != null` slot scan `CopyWorldIds` reads),
-  and otherwise frees every stamp's raster and mips, both pools, the shared zero page, and the
-  revision array, and returns the world count, the catalog count (id 0 stays reserved), and the
-  root call counter to their pristine values, so the next creation call performs the same `Ensure`
-  a fresh process would.
-  The precondition is exactly the absence of live worlds: stamps outlive worlds by design and are
-  torn down with the catalog, not refused; every world-scoped block, kernel cache, and taps
-  handle dies with its world before teardown can run, and no pointer into freed storage is
+  and otherwise frees both pools, the shared zero page, and the revision array, and returns the
+  world count and the root call counter to their pristine values, so the next creation call
+  performs the same `Ensure` a fresh process would.
+  The precondition is exactly the absence of live worlds: every stamp, catalog, world-scoped
+  block, kernel cache, and taps handle dies with its world before teardown can run — `World.Free`
+  releases the catalog (each live stamp's raster and mips, then the array) before it clears the
+  context, so after the last `World.Free` Gi holds no stamp memory — and no pointer into freed storage is
   handed out in between because pools, payloads, and counters are reset in the same call. The
   one counter that never resets is the revision floor: `Release` folds the freed array's maximum
   into it and the next `Ensure` seeds every slot with it, so revisions stay increasing across
   teardowns and a token captured before a teardown never validates after the restart. Calling
   `World.Teardown` before any creation call returns `true` without allocating. World contents are
-  `NativeHeap` blocks owned by the context: the grid array, the layer recipe table, the changed-slot
+  `NativeHeap` blocks owned by the context: the stamp catalog (allocated zeroed by the world's
+  first stamp, with each stamp's bordered raster and mip chain), the grid array, the layer recipe table, the changed-slot
   list (`Changed`, `int` slots), the `Pending` and `Journal` buffers of 24 B snapshots — `Pending`
   takes one snapshot of a slot's columns at its first mark of a window and is cleared by
   `Process`, `Journal` receives each slot's first snapshot after `Record` (and the pending ones at
@@ -1288,9 +1301,9 @@ alongside the vector rewrite, not just a class swap.
   `Process`. Entry taps are values
   copied out of the canvas, never pointers into stamp storage, so a freed stamp leaves no
   dangling reference; because a freed id can be re-baked as a different stamp, a successful
-  `Stamp.Free` queues a flush of every live world's cache in the same process-wide scan that
-  already serializes catalog mutation — one aligned flag store per world, never a write to
-  another world's entries. A flagged cache serves no entry (`Find` misses, `World.Memory`
+  `Stamp.Free(world, stamp)` queues a flush of that world's cache — one aligned flag store in the
+  world that owns both the catalog and the cache, never a write to another world. A flagged cache
+  serves no entry (`Find` misses, `World.Memory`
   counts zero live entries), and the owning thread wipes the table at its next `Process` or at
   the first rebuild insert, so a kernel baked for the dead id can never be served for a
   re-baked one. A `KernelTaps` handle points either into its owning entry —
@@ -1311,17 +1324,20 @@ alongside the vector rewrite, not just a class swap.
   is the audited exception, used only where the caller initializes the whole grown region
   before any read: the slab free lists (push then write).
   The layer recipe table (32 entries per world) is allocated by `World.New` and freed by
-  `World.Free`. `Stamp` variants — base samples, mip chain, and box constants — are catalog-owned until
-  `Stamp.Free` succeeds (no live source, pending snapshot, or journal entry in any world names the
-  stamp, so no emission, withdrawal, rewind, or exclusion can still read it — a deposited record
-  outlives its source only in a window whose `Pending` snapshot pins the same stamp), and otherwise for
-  the process. `QueryRegion` writes only the caller's
+  `World.Free`. `Stamp` variants — base samples, mip chain, and box constants — are owned by their
+  world's catalog until `Stamp.Free(world, stamp)` succeeds (no live source, pending snapshot, or
+  journal entry of that world names the stamp, so no emission, withdrawal, rewind, or exclusion can
+  still read it — a deposited record outlives its source only in a window whose `Pending` snapshot
+  pins the same stamp), and otherwise until `World.Free`, which frees them after every reader in the
+  world is gone. A stamp is read only through its own world's catalog, so no other world can
+  observe the free. `QueryRegion` writes only the caller's
   destination; `ChangedTiles` copies from the changed list (stable between `Process` calls,
   swapped — never written in place — on the owning thread) into the caller's buffer. `World.Free` releases each allocation listed above exactly once on the
   owning thread: every live tile unit back to its slab, then per layer the set and plane slabs (each releasing
   its region and free list), the directory, dirty flags, epochs, dirty, rectangle and changed
   lists, and max pyramid, then the layer array and deposited-record buffer of each grid, the grid
-  array, the recipe table, the kernel cache, and every `SourceColumns` and world buffer. It then zeroes
+  array, the recipe table, the kernel cache, every `SourceColumns` and world buffer, and the stamp
+  catalog — each live stamp's raster and mips, then the array. It then zeroes
   the context; a context without a grid array is not a world, so `GetContext` returns null for it
   and every handle-taking call reads a freed handle as absent. No pointer escapes an owner: handles
   are bytes and source ids carry a generation.
@@ -1465,8 +1481,8 @@ alongside the vector rewrite, not just a class swap.
   the buffer nor alias two tiles onto one directory slot; validation completes before the first
   engine mutation, so a rejected restore allocates nothing and leaves the target world's
   zeroed state untouched. *Concurrency*: the same serial-per-world rule as every other `World`
-  call; the only process-global reads are the stamp catalog lookups the fingerprints were
-  checked against. *Finite inputs*: a restore rejects non-finite source coordinates exactly as
+  call; the stamp definitions are checked and rebuilt in the target world's own catalog, so a
+  restore reads and writes no other world. *Finite inputs*: a restore rejects non-finite source coordinates exactly as
   the write paths do.
 - **Aliasing**: each tile's planes are written by emissions and published in place on the
   calling thread; `I`, `T` and `B` writes land on their own tile, and publish's `tentOut` and
@@ -1551,12 +1567,14 @@ alongside the vector rewrite, not just a class swap.
   the allocated ids, ascending, on the calling thread — it adds no parallelism claim, it only
   packages the loop, and freed slots read as absent to it exactly as they do to `Process`.
   World creation, `World.Free`, `World.CopyWorldIds` (which reads the world count and each
-  slot's `Grids` pointer), `World.ProcessAll`, `World.Teardown`, `World.SetAllocator`, and stamp catalog mutation (`Stamp` creation
-  and `Stamp.Free`, which scans every world for references) are process-wide scans:
-  serialize them with one another; `World.Teardown` frees the arenas every one of those scans
-  walks, so it must not overlap any other Gi call at all — its precondition, no live world,
-  already excludes the per-world calls, and what remains to exclude is creation, stamp
-  mutation, process-wide scans, and reads through handles that predate the teardown.
+  slot's `Grids` pointer), `World.ProcessAll`, `World.Teardown`, and `World.SetAllocator` are
+  process-wide scans: serialize them with one another; `World.Teardown` frees the arenas every one
+  of those scans walks, so it must not overlap any other Gi call at all — its precondition, no live
+  world, already excludes the per-world calls, and what remains to exclude is creation,
+  process-wide scans, and reads through handles that predate the teardown. Stamp catalog mutation
+  (`Stamp` creation and `Stamp.Free`) is a per-world write: it touches only the named world's
+  catalog, source columns, pending snapshots, journal, and kernel-cache flag, so it follows the
+  serial-per-world rule of that world's other calls and needs no ordering against other worlds.
   `Grid.Count`, `Grid.CopyIds`, `Grid.TryGetSpec`,
   `Layer.Count`, and `Layer.CopyIds` read the owning world's counts and grid records —
   per-world reads under the same serial-per-world rule as that world's other calls.
@@ -1589,26 +1607,19 @@ alongside the vector rewrite, not just a class swap.
   across warm frames that move and read. Kernel-cache builds run on the owning world's thread
   inside `Process` — the sweep and publish write paths on a cache miss — reading the placement
   and the stamp variant read-only and writing only cache-owned buffers and their own stack.
-  `Stamp.Free` no longer clears a cache it does not own: its only cross-world write is one
-  aligned flag store in every live world's cache, and the owning thread does the clearing.
+  `Stamp.Free(world, stamp)` does not clear the cache itself: it sets one aligned flag in the
+  same world's cache, and the cache clears its table at its next consult.
   *Lifetime*: the flag is an `int` field of the per-world `KernelCache`, so it lives and dies
-  with the `WorldCtx`; it stores only the constant 1, and the writer holds the process-wide
-  catalog scan that also observed the world alive. *Aliasing*: the flag is a distinct field —
-  no other word of any world is written by another thread's `Stamp.Free`, and the freeing
-  thread reads no kernel entry, tap, bucket, or canvas. *Alignment*: a naturally aligned
-  4-byte `int`, so the cross-thread store and the polls are single-copy atomic and cannot
-  tear. *Concurrency*: the flag store is a release (`Volatile.Write`), every poll an acquire
-  (`Volatile.Read`) at the three points a cache consults or repairs its table — `Find`,
-  `BeginFrame`, and `Insert`. A reader that has not yet observed the flag still reads whole
-  entries, because the free wrote nothing else; a reader can only meet a source naming a
-  re-baked id after its own thread synchronized with the free (the catalog rule serializes
-  re-bake and placement with the scan), and the acquire poll keeps the flag read from being
-  served older than that synchronization; and once a poll does observe the flag the cache
-  serves nothing until the owner has wiped the table — at the next `Process`, or inside the
-  first rebuild insert, both before any new key is served. A free that races a world's
-  `Process` can at worst queue a flush the following frame repairs, which is benign, but its
-  `UsesStamp` pass still reads every world's source columns, so catalog mutation keeps its
-  process-wide serialization. Entries and canvas are allocated by the first insert, so warm
+  with the `WorldCtx` that also owns the catalog the free edits. *Aliasing*: the flag is a
+  distinct field, and the freeing call reads no kernel entry, tap, bucket, or canvas.
+  *Alignment*: a naturally aligned 4-byte `int`. *Concurrency*: the free runs under the
+  serial-per-world rule, so it never overlaps that world's `Process` or placement; the flag
+  store is still a release (`Volatile.Write`) and every poll an acquire (`Volatile.Read`) at the
+  three points a cache consults or repairs its table — `Find`, `BeginFrame`, and `Insert` — and
+  once a poll observes the flag the cache serves nothing until it has wiped the table, at the
+  next `Process` or inside the first rebuild insert, both before any new key is served, so a
+  kernel baked for the freed id is never served for a re-baked one. No other world's cache or
+  catalog is read or written. Entries and canvas are allocated by the first insert, so warm
   frames after the first miss make no cache-driven heap calls either. Sensing never builds: its cache use is a read-only
   `TryFindTaps` (a flagged cache misses, exactly as an absent one), and a miss recomputes
   from the stamp into stack scratch, so reads add no
@@ -1616,13 +1627,12 @@ alongside the vector rewrite, not just a class swap.
   Determinism is unaffected: tiles are
   independent, arithmetic is integer-exact, the dead set is a pure function of page content, and
   the order of removals has no observable effect on map contents. Warm `Process`
-  allocates 0 B: every buffer it touches is sized by grow-to-max before steady state. `Process` on different worlds shares no mutable state: the kernel cache and canvas belong to the world, the stage timers accumulate in the `Stages` field of the `WorldCtx` that ran the stage and are summed only when a benchmark reads them, and the root call counter (read as `NativeHeap.Calls`) is advanced with `Interlocked.Increment`, so first-growth allocations on two threads leave it exact. The root measuring flag (set as `ProcessStages.Measuring`) is written only while no `Process` runs. `CrossWorldProcessTests` drives two worlds on two threads for 10,000 ticks of place, move, gain and remove traffic and requires the same layer hashes and the same heap-call count as the same two worlds run one after the other. World creation, `World.Free`, and stamp catalog mutation (creation and `Stamp.Free`, which
-  scans every world's source columns, pending snapshots, and journal) are also serialized
-  across worlds because their arenas and counts are process-wide, `Stamp.Free` must not
-  overlap any world's mutation or `Process` — its `UsesStamp` scan still reads live columns,
-  though its only cross-world write, the kernel-cache flush flag, is tearing-free by
-  construction — and `World.Free` must not overlap any call that
-  takes the freed handle. Arena initialization rides the
+  allocates 0 B: every buffer it touches is sized by grow-to-max before steady state. `Process` on different worlds shares no mutable state: the kernel cache and canvas belong to the world, the stage timers accumulate in the `Stages` field of the `WorldCtx` that ran the stage and are summed only when a benchmark reads them, and the root call counter (read as `NativeHeap.Calls`) is advanced with `Interlocked.Increment`, so first-growth allocations on two threads leave it exact. The root measuring flag (set as `ProcessStages.Measuring`) is written only while no `Process` runs. `CrossWorldProcessTests` drives two worlds on two threads for 10,000 ticks of place, move, gain and remove traffic and requires the same layer hashes and the same heap-call count as the same two worlds run one after the other. World creation and `World.Free` are also serialized
+  across worlds because their arenas and counts are process-wide, and `World.Free` must not
+  overlap any call that takes the freed handle. Stamp catalog mutation is per world: creation
+  and `Stamp.Free` read and write only the named world (its catalog, source columns, pending
+  snapshots, journal, and kernel-cache flag), so they must not overlap that world's own calls and
+  need nothing from any other world. Arena initialization rides the
   same rule: the first creation call allocates both arenas before any handle exists, and handles
   only originate from creation calls, so no query can observe an uninitialized arena.
   `Fade`/`Expire`/`Turn`/`Scale` are mutations like `Move`; timers run on the owning thread at
@@ -1878,7 +1888,7 @@ The unsafe code in the frame and bootstrap is three things: the fixed buffers in
 - **Concurrency.**
   - `GiFrame` is written by `GiBootstrapSystem` only after `GiRuntime.CompleteAll()` and `CompleteAllTrackedJobs()`, so no job is running when the world is built, released or replaced.
   - `Process` mutates the Gi world, so `ProcessJob` is scheduled behind `BeginWrite` and registered with `EndWrite`; any later Gi writer or reader depends on it through the same fences.
-  - `GiStampRegistry` is plain managed state touched only from the main thread (`GiBootstrapSystem`, `GiOrphans`, the lifecycle callbacks).
+  - `GiWorldBuilder` bakes the profile's stamps into the world it builds, on the main thread inside `GiBootstrapSystem` after the fences, and `GiWorldBuilder.Release` frees the world with its catalog; no adapter state outlives a world, so the code-load and code-unload callbacks only free leftover worlds (`GiLiveWorlds.Reclaim`).
 
 ### U-2
 

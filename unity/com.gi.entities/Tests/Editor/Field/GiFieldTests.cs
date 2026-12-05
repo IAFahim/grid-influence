@@ -16,7 +16,7 @@ namespace Gi.Entities.Editor.Tests
         public void SetUp()
         {
             GiRuntime.CompleteAll();
-            GiOrphans.Reclaim(GiRuntime.Stamps);
+            GiLiveWorlds.Reclaim();
         }
 
         private static GiEcsFixture Fixture(string name, int emitters = 30)
@@ -226,7 +226,7 @@ namespace Gi.Entities.Editor.Tests
             foreach (var name in new[] { "Runtime", "Gi plugin", "Gi code path", "Gi version", "CPU", "Live Gi worlds", "Stamps used" })
                 Assert.That(none.ContainsKey(name), Is.True, name);
             Assert.That(none["Store bytes"], Is.EqualTo(GiRuntimeFacts.NotAvailable));
-            Assert.That(none["Stamps used"], Does.EndWith(" of 255"));
+            Assert.That(none["Stamps used"], Is.EqualTo(GiRuntimeFacts.NotAvailable));
             Assert.That(none["Gi plugin"], Does.Contain("Gi "));
 
             using var fixture = Fixture("FieldFacts");
@@ -236,6 +236,8 @@ namespace Gi.Entities.Editor.Tests
             Assert.That(facts["Store bytes"], Is.EqualTo(bytes.ToString()));
             Assert.That(facts["Live tiles"], Is.EqualTo(tiles.ToString()));
             Assert.That(facts["Live sources"], Is.EqualTo(sources.ToString()));
+            Assert.That(facts["Stamps used"], Is.EqualTo(GiRuntimeFacts.DefinedStamps(info.GiWorld) + " of 255"));
+            Assert.That(GiRuntimeFacts.DefinedStamps(info.GiWorld), Is.GreaterThan(0));
             Assert.That(sources, Is.EqualTo(30));
         }
 

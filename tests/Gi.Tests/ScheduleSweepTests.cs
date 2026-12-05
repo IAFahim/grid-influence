@@ -12,8 +12,8 @@ public unsafe class ScheduleSweepTests
     {
         var rng = new Random(seed);
         var w = World.New();
-        var rw = new ReferenceWorld();
-        var stamps = new List<byte> { Stamp.Box(3, 3, 30), Stamp.Box(5, 2, -20), Stamp.Tent(6, 6, 40) };
+        var rw = new ReferenceWorld(w);
+        var stamps = new List<byte> { Stamp.Box(w, 3, 3, 30), Stamp.Box(w, 5, 2, -20), Stamp.Tent(w, 6, 6, 40) };
         try
         {
             var g = Grid.New(w, 6, 0f, 0f, 64f);
@@ -98,7 +98,6 @@ public unsafe class ScheduleSweepTests
         finally
         {
             World.Free(w);
-            foreach (var s in stamps) Stamp.Free(s);
         }
     }
 

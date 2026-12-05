@@ -8,7 +8,7 @@ internal static unsafe class ChangedTiming
         var world = World.New();
         var grid = Grid.New(world, 13, 0f, 0f, 8192f);
         var layer = Layer.New(world, Layer.Precision.Cell);
-        var box = Stamp.Box(4, 4, 7);
+        var box = Stamp.Box(world, 4, 4, 7);
         var rng = new Random(9);
         const int sources = 2000;
         var ids = new World.SourceId[sources];
@@ -58,7 +58,6 @@ internal static unsafe class ChangedTiming
         Console.WriteLine(
             $"ChangedTiles(since) on 65,536 tiles: {best / 1000.0:F1} µs; Changed(disk r=64): {bestDisk:F0} ns; checksum {checksum}");
         World.Free(world);
-        Stamp.Free(box);
         return 0;
     }
 }

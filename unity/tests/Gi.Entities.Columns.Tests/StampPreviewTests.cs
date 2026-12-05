@@ -11,15 +11,6 @@ namespace Gi.Entities.Columns.Tests;
 
 public sealed unsafe class StampPreviewTests
 {
-    private static int DefinedStamps()
-    {
-        var count = 0;
-        for (var stamp = 1; stamp < 256; stamp++)
-            if (GiStamp.TryGetSpec((byte)stamp, out _))
-                count++;
-        return count;
-    }
-
     private static GiStampSpec RandomStamp(ref GiRandom rng, out sbyte[] cells)
     {
         cells = Array.Empty<sbyte>();
@@ -40,9 +31,8 @@ public sealed unsafe class StampPreviewTests
 
     private static ulong Independent(GiStampSpec spec, sbyte[] cells, in GiPreviewPose pose)
     {
-        var registry = new GiStampRegistry();
-        Assert.True(registry.TryAcquire(spec, cells, out var stamp));
         var world = GiWorld.New();
+        var stamp = GiWorldBuilder.Bake(world, spec, cells);
         try
         {
             GiGrid.New(world, GiStampPreview.Power, 0f, 0f, GiStampPreview.Cells);
@@ -72,7 +62,6 @@ public sealed unsafe class StampPreviewTests
         finally
         {
             GiWorld.Free(world);
-            registry.Release(stamp);
         }
     }
 
@@ -116,7 +105,6 @@ public sealed unsafe class StampPreviewTests
     [Fact]
     public void AtMostOneTemporaryStampExistsAtAnyTime()
     {
-        var baseline = DefinedStamps();
         var rng = new GiRandom(77);
         using (var preview = new GiStampPreview())
         {
@@ -125,32 +113,27 @@ public sealed unsafe class StampPreviewTests
                 var spec = RandomStamp(ref rng, out var cells);
                 Assert.True(preview.Set(spec, cells, out var error), error);
                 Assert.True(preview.TemporaryStamps <= 1);
-                Assert.True(DefinedStamps() <= baseline + 1);
             }
 
             Assert.Equal(1, preview.TemporaryStamps);
             preview.Clear();
             Assert.Equal(0, preview.TemporaryStamps);
-            Assert.Equal(baseline, DefinedStamps());
         }
-
-        Assert.Equal(baseline, DefinedStamps());
     }
 
     [Fact]
     public void ClosingThePreviewFreesItsWorldAndItsStamp()
     {
-        var baseline = DefinedStamps();
-        var worlds = GiOrphans.LiveWorlds();
+        var worlds = GiLiveWorlds.Count();
         var preview = new GiStampPreview();
-        Assert.Equal(worlds + 1, GiOrphans.LiveWorlds());
+        Assert.Equal(worlds + 1, GiLiveWorlds.Count());
         Assert.True(preview.Set(new GiStampSpec { Shape = GiStampShape.Disk, Radius = 4, Arc = 360, Value = 30 }, Array.Empty<sbyte>(), out _));
-        Assert.Equal(baseline + 1, DefinedStamps());
+        Assert.Equal(1, preview.TemporaryStamps);
 
         preview.Dispose();
         preview.Dispose();
-        Assert.Equal(worlds, GiOrphans.LiveWorlds());
-        Assert.Equal(baseline, DefinedStamps());
+        Assert.Equal(worlds, GiLiveWorlds.Count());
+        Assert.Equal(0, preview.TemporaryStamps);
     }
 
     [Fact]

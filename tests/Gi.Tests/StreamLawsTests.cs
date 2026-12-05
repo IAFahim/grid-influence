@@ -21,7 +21,6 @@ public sealed unsafe class StreamLawsTests
     [Fact]
     public void Superposition_UnsaturatedBoxAndTurnedDepositsAreAdditive()
     {
-        var box = Stamp.Box(5, 4, 7);
         var rng = new SplitMix64(41);
         var sum = new short[Cells];
         var pageA = new short[Cells];
@@ -36,6 +35,7 @@ public sealed unsafe class StreamLawsTests
             var bothLayer = Field(both, Layer.Precision.Exact);
             var layerA = Field(onlyA, Layer.Precision.Exact);
             var layerB = Field(onlyB, Layer.Precision.Exact);
+            var box = SharedStamp.In(w => Stamp.Box(w, 5, 4, 7), both, onlyA, onlyB);
             var ax = 8f + rng.NextUnit() * 40;
             var ay = 8f + rng.NextUnit() * 40;
             var bx = 8f + rng.NextUnit() * 40;
@@ -70,19 +70,17 @@ public sealed unsafe class StreamLawsTests
             World.Free(onlyA);
             World.Free(onlyB);
         }
-
-        Assert.True(Stamp.Free(box));
     }
 
     [Fact]
     public void Translation_ByWholeCellsShiftsPagesExactly()
     {
-        var stamps = new[] { Stamp.Box(5, 4, 9), Stamp.Tent(6, 5, -7) };
+        var makers = new Func<byte, byte>[] { w => Stamp.Box(w, 5, 4, 9), w => Stamp.Tent(w, 6, 5, -7) };
         var rng = new SplitMix64(97);
         var nearPage = new short[Cells];
         var farPage = new short[Cells];
         foreach (var precision in new[] { Layer.Precision.Exact, Layer.Precision.Quarter })
-        foreach (var stamp in stamps)
+        foreach (var make in makers)
         {
             var dx = rng.NextInt(4, 13);
             var dy = rng.NextInt(4, 13);
@@ -92,6 +90,7 @@ public sealed unsafe class StreamLawsTests
             var far = World.New();
             var nearLayer = Field(near, precision);
             var farLayer = Field(far, precision);
+            var stamp = SharedStamp.In(make, near, far);
             World.Place(near, nearLayer, x, y, stamp, 5);
             World.Place(far, farLayer, x + dx, y + dy, stamp, 5);
             World.Process(near);
@@ -110,17 +109,15 @@ public sealed unsafe class StreamLawsTests
             World.Free(near);
             World.Free(far);
         }
-
-        foreach (var stamp in stamps) Stamp.Free(stamp);
     }
 
     [Fact]
     public void IdleProcess_IsTheIdentityOnPublishedState()
     {
-        var box = Stamp.Box(4, 4, 6);
         var rng = new SplitMix64(1_414);
         var world = World.New();
         var layer = Field(world, Layer.Precision.Exact);
+        var box = Stamp.Box(world, 4, 4, 6);
         for (var i = 0; i < 3; i++)
         {
             World.Place(world, layer, 8f + rng.NextUnit() * 40, 8f + rng.NextUnit() * 40, box,
@@ -149,14 +146,11 @@ public sealed unsafe class StreamLawsTests
         Assert.Equal(0, World.ChangedTiles(world, 0, layer, tick, tiles));
 
         World.Free(world);
-        Assert.True(Stamp.Free(box));
     }
 
     [Fact]
     public void CommandsOnDistinctSourcesCommute()
     {
-        var box = Stamp.Box(5, 5, 8);
-        var tent = Stamp.Tent(4, 6, -9);
         var rng = new SplitMix64(7_777);
         var firstPage = new short[Cells];
         var secondPage = new short[Cells];
@@ -166,6 +160,8 @@ public sealed unsafe class StreamLawsTests
             var second = World.New();
             var firstLayer = Field(first, precision);
             var secondLayer = Field(second, precision);
+            var box = SharedStamp.In(w => Stamp.Box(w, 5, 5, 8), first, second);
+            var tent = SharedStamp.In(w => Stamp.Tent(w, 4, 6, -9), first, second);
             var ax = 10f + rng.NextUnit() * 20;
             var ay = 10f + rng.NextUnit() * 20;
             var bx = 10f + rng.NextUnit() * 20;
@@ -213,18 +209,15 @@ public sealed unsafe class StreamLawsTests
             World.Free(first);
             World.Free(second);
         }
-
-        Assert.True(Stamp.Free(box));
-        Assert.True(Stamp.Free(tent));
     }
 
     [Fact]
     public void RewindAfterRecordRestoresTheRecordedField()
     {
-        var box = Stamp.Box(5, 5, 7);
         var rng = new SplitMix64(31_337);
         var world = World.New();
         var layer = Field(world, Layer.Precision.Exact);
+        var box = Stamp.Box(world, 5, 5, 7);
         var keeper = World.Place(world, layer, 12f, 12f, box, 5);
         World.Process(world);
         World.Record(world);
@@ -269,13 +262,11 @@ public sealed unsafe class StreamLawsTests
         Assert.Equal(recorded.Gain, rewound.Gain);
 
         World.Free(world);
-        Assert.True(Stamp.Free(box));
     }
 
     [Fact]
     public void ExcludingOneSourceSensesTheFieldWithoutIt()
     {
-        var box = Stamp.Box(6, 6, 9);
         var rng = new SplitMix64(55);
         for (var seed = 0; seed < 16; seed++)
         {
@@ -284,6 +275,7 @@ public sealed unsafe class StreamLawsTests
             var withOne = World.New();
             var bothLayer = Field(withBoth, Layer.Precision.Exact);
             var oneLayer = Field(withOne, Layer.Precision.Exact);
+            var box = SharedStamp.In(w => Stamp.Box(w, 6, 6, 9), withBoth, withOne);
             var ax = 10f + rng.NextUnit() * 12;
             var ay = 10f + rng.NextUnit() * 12;
             var bx = 18f + rng.NextUnit() * 24;
@@ -313,16 +305,12 @@ public sealed unsafe class StreamLawsTests
             World.Free(withBoth);
             World.Free(withOne);
         }
-
-        Assert.True(Stamp.Free(box));
     }
 
     [Fact]
     public void MoveSmallerThanTheLayerQuantumChangesNoPublishedBytes()
     {
-        var box = Stamp.Box(5, 4, 6);
-        var tent = Stamp.Tent(6, 4, 8);
-        var stamps = new[] { box, tent };
+        var makers = new Func<byte, byte>[] { w => Stamp.Box(w, 5, 4, 6), w => Stamp.Tent(w, 6, 4, 8) };
         var precisions = new[]
         {
             Layer.Precision.Exact, Layer.Precision.Half, Layer.Precision.Quarter, Layer.Precision.Cell
@@ -331,13 +319,14 @@ public sealed unsafe class StreamLawsTests
         var page = new short[Cells];
         var after = new short[Cells];
         foreach (var precision in precisions)
-        foreach (var stamp in stamps)
+        foreach (var make in makers)
         {
             var quantum = 1f / (1 << precision.PhaseBits);
             for (var trial = 0; trial < 6; trial++)
             {
                 var world = World.New();
                 var layer = Field(world, precision);
+                var stamp = make(world);
                 var x = 10f + rng.NextUnit() * 20;
                 var y = 10f + rng.NextUnit() * 20;
                 var source = World.Place(world, layer, x, y, stamp, 6);
@@ -372,8 +361,5 @@ public sealed unsafe class StreamLawsTests
                 World.Free(world);
             }
         }
-
-        Assert.True(Stamp.Free(box));
-        Assert.True(Stamp.Free(tent));
     }
 }

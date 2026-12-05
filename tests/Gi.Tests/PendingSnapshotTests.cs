@@ -8,8 +8,8 @@ public unsafe class PendingSnapshotTests
     public void RewindWithoutRecordingCancelsPendingMutations()
     {
         var w = World.New();
-        var rw = new ReferenceWorld();
-        var stamp = Stamp.Box(4, 4, 60);
+        var rw = new ReferenceWorld(w);
+        var stamp = Stamp.Box(w, 4, 4, 60);
         try
         {
             var g = Grid.New(w, 6, 0f, 0f, 64f);
@@ -39,7 +39,6 @@ public unsafe class PendingSnapshotTests
         finally
         {
             World.Free(w);
-            Stamp.Free(stamp);
         }
     }
 
@@ -47,8 +46,8 @@ public unsafe class PendingSnapshotTests
     public void RewindRestoresMutationsMadeBeforeRecord()
     {
         var w = World.New();
-        var rw = new ReferenceWorld();
-        var stamp = Stamp.Box(4, 4, 60);
+        var rw = new ReferenceWorld(w);
+        var stamp = Stamp.Box(w, 4, 4, 60);
         try
         {
             var g = Grid.New(w, 6, 0f, 0f, 64f);
@@ -83,7 +82,6 @@ public unsafe class PendingSnapshotTests
         finally
         {
             World.Free(w);
-            Stamp.Free(stamp);
         }
     }
 

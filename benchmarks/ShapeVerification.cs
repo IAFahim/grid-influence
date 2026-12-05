@@ -203,17 +203,17 @@ internal static partial class Verification
         return field;
     }
 
-    private static byte ShapeStamp(OracleSource s)
+    private static byte ShapeStamp(byte world, OracleSource s)
     {
         return s.Kind switch
         {
-            KindBox => Stamp.Box((ushort)s.Width, (ushort)s.Height, s.Value),
-            KindRaster => Stamp.New(s.Samples!, (ushort)s.Width, (ushort)s.Height),
-            KindTent => Stamp.Tent((ushort)s.Width, (ushort)s.Height, s.Value),
-            KindBell => Stamp.Bell((ushort)s.Width, (ushort)s.Height, s.Value),
-            KindDisk => Stamp.Disk((ushort)(s.Width / 2), s.Value, (ushort)s.ArcDegrees),
-            KindCone => Stamp.Cone((ushort)(s.Width / 2), s.Value, (ushort)s.ArcDegrees),
-            KindDome => Stamp.Dome((ushort)(s.Width / 2), s.Value, (ushort)s.ArcDegrees),
+            KindBox => Stamp.Box(world, (ushort)s.Width, (ushort)s.Height, s.Value),
+            KindRaster => Stamp.New(world, s.Samples!, (ushort)s.Width, (ushort)s.Height),
+            KindTent => Stamp.Tent(world, (ushort)s.Width, (ushort)s.Height, s.Value),
+            KindBell => Stamp.Bell(world, (ushort)s.Width, (ushort)s.Height, s.Value),
+            KindDisk => Stamp.Disk(world, (ushort)(s.Width / 2), s.Value, (ushort)s.ArcDegrees),
+            KindCone => Stamp.Cone(world, (ushort)(s.Width / 2), s.Value, (ushort)s.ArcDegrees),
+            KindDome => Stamp.Dome(world, (ushort)(s.Width / 2), s.Value, (ushort)s.ArcDegrees),
             _ => throw new ArgumentOutOfRangeException(nameof(s))
         };
     }
@@ -258,7 +258,7 @@ internal static partial class Verification
         for (var i = 0; i < 21; i++)
         {
             var shape = RandomShape(rng, i % 7, 128f);
-            palette.Add((shape, ShapeStamp(shape)));
+            palette.Add((shape, ShapeStamp(w, shape)));
         }
 
         OracleSource Pick()
@@ -354,13 +354,13 @@ internal static partial class Verification
         var held = stamps.Distinct().ToArray();
         World.Clear(w);
         foreach (var stamp in held)
-            if (!Stamp.Free(stamp))
+            if (!Stamp.Free(w, stamp))
             {
                 Console.WriteLine($"  stamp {stamp} did not free after Clear");
                 return false;
             }
 
-        return !Stamp.Free(held[0]);
+        return !Stamp.Free(w, held[0]);
     }
 
     private static bool RoundKernelsShareBoxUnitsAndCentre()
@@ -370,10 +370,10 @@ internal static partial class Verification
         var l = Layer.New(w);
         foreach (var radius in new ushort[] { 1, 2, 3, 7, 16, 41, 90, 128 })
         foreach (var make in new Func<ushort, sbyte, byte>[]
-                     { (r, v) => Stamp.Disk(r, v), (r, v) => Stamp.Cone(r, v), (r, v) => Stamp.Dome(r, v) })
+                     { (r, v) => Stamp.Disk(w, r, v), (r, v) => Stamp.Cone(w, r, v), (r, v) => Stamp.Dome(w, r, v) })
         {
             var stamp = make(radius, 90);
-            if (!RoundKernelHoldsCentre(w, g, l, stamp, radius) || !Stamp.Free(stamp)) return false;
+            if (!RoundKernelHoldsCentre(w, g, l, stamp, radius) || !Stamp.Free(w, stamp)) return false;
         }
 
         return World.Query(w, g, l, 0, 0, 512, 512) == 0;
@@ -421,13 +421,13 @@ internal static partial class Verification
             samples[y * 20 + x] = (sbyte)(60 + 40 * Math.Sin(x * 0.4) * Math.Cos(y * 0.5));
         var stamps = new (byte Stamp, double Slope, double Radius)[]
         {
-            (Stamp.Box(24, 10, 100), 100, 14),
-            (Stamp.Tent(24, 16, 100), 100.0 / 8, 15),
-            (Stamp.Bell(24, 16, 100), 200.0 / 8, 15),
-            (Stamp.New(samples, 20, 12), 100, 12),
-            (Stamp.Disk(12, 100, 90), 100, 13),
-            (Stamp.Cone(14, 100, 120), 100, 15),
-            (Stamp.Dome(14, 100, 60), 100, 15)
+            (Stamp.Box(w, 24, 10, 100), 100, 14),
+            (Stamp.Tent(w, 24, 16, 100), 100.0 / 8, 15),
+            (Stamp.Bell(w, 24, 16, 100), 200.0 / 8, 15),
+            (Stamp.New(w, samples, 20, 12), 100, 12),
+            (Stamp.Disk(w, 12, 100, 90), 100, 13),
+            (Stamp.Cone(w, 14, 100, 120), 100, 15),
+            (Stamp.Dome(w, 14, 100, 60), 100, 15)
         };
         const int steps = 256;
         foreach (var (stamp, slope, radius) in stamps)
@@ -482,7 +482,7 @@ internal static partial class Verification
         var samples = new sbyte[9 * 7];
         for (var i = 0; i < samples.Length; i++) samples[i] = (sbyte)(i * 13 % 70 - 20);
         byte[] stamps =
-            [Stamp.Box(14, 9, 70), Stamp.Tent(17, 11, 80), Stamp.Bell(13, 19, 60), Stamp.New(samples, 9, 7)];
+            [Stamp.Box(w, 14, 9, 70), Stamp.Tent(w, 17, 11, 80), Stamp.Bell(w, 13, 19, 60), Stamp.New(w, samples, 9, 7)];
         var ids = new World.SourceId[stamps.Length * 6];
         for (var i = 0; i < ids.Length; i++)
             ids[i] = World.Place(w, l, 20f + i * 9.3f, 30f + i * 7.1f, stamps[i % stamps.Length], (sbyte)(5 + i % 4));
@@ -505,7 +505,7 @@ internal static partial class Verification
         World.Process(w);
         if (!Read(w, g, l, 256).AsSpan().SequenceEqual(baseline)) return false;
 
-        byte[] small = [Stamp.Box(8, 8, 50), Stamp.Tent(8, 6, 50), Stamp.Disk(4, 50)];
+        byte[] small = [Stamp.Box(w, 8, 8, 50), Stamp.Tent(w, 8, 6, 50), Stamp.Disk(w, 4, 50)];
         var box = World.Place(w, l, 100.25f, 100.75f, small[0], 3);
         var tent = World.Place(w, l, 150.5f, 60.5f, small[1], 3);
         var disk = World.Place(w, l, 60.5f, 160.5f, small[2], 3);
@@ -518,7 +518,7 @@ internal static partial class Verification
         World.Remove(w, box);
         World.Remove(w, tent);
         World.Remove(w, disk);
-        byte[] resized = [Stamp.Box(16, 16, 50), Stamp.Tent(16, 12, 50), Stamp.Disk(8, 50)];
+        byte[] resized = [Stamp.Box(w, 16, 16, 50), Stamp.Tent(w, 16, 12, 50), Stamp.Disk(w, 8, 50)];
         World.Place(w, l, 100.25f, 100.75f, resized[0], 3);
         World.Place(w, l, 150.5f, 60.5f, resized[1], 3);
         World.Place(w, l, 60.5f, 160.5f, resized[2], 3);
@@ -531,7 +531,7 @@ internal static partial class Verification
         var w = World.New();
         var g = Grid.New(w, 5, 0f, 0f, 32f);
         var l = Layer.New(w);
-        var wide = Stamp.Box(64, 64, 40);
+        var wide = Stamp.Box(w, 64, 64, 40);
         var id = World.Place(w, l, 4f, 28f, wide, 2);
         World.Process(w);
         if (World.Query(w, g, l, 0, 0, 32, 32) != 32 * 32 * 80) return false;
@@ -543,7 +543,7 @@ internal static partial class Verification
         var samples = new sbyte[48 * 48];
         Array.Fill(samples, (sbyte)30);
         samples[0] = 31;
-        var sheet = Stamp.New(samples, 48, 48);
+        var sheet = Stamp.New(w, samples, 48, 48);
         var raster = World.Place(w, l, 16f, 16f, sheet, 1);
         World.Process(w);
         for (var y = 0; y < 32; y++)
@@ -565,8 +565,8 @@ internal static partial class Verification
         var mix = Layer.Sum(w, l, 2);
         var rng = new Random(1313);
         var palette = new List<byte>();
-        for (var i = 0; i < 14; i++) palette.Add(ShapeStamp(RandomShape(rng, i % 7, 256f)));
-        var dome = Stamp.Dome(9, 120);
+        for (var i = 0; i < 14; i++) palette.Add(ShapeStamp(w, RandomShape(rng, i % 7, 256f)));
+        var dome = Stamp.Dome(w, 9, 120);
         palette.Add(dome);
         var ids = new List<World.SourceId>();
         for (var i = 0; i < 160; i++)
@@ -639,8 +639,8 @@ internal static partial class Verification
         var l = Layer.New(w);
         byte[] stamps =
         [
-            Stamp.Box(12, 6, 50), Stamp.Tent(16, 10, 60), Stamp.Cone(10, 70, 90), Stamp.Dome(8, 60),
-            Stamp.Disk(6, 40, 200)
+            Stamp.Box(w, 12, 6, 50), Stamp.Tent(w, 16, 10, 60), Stamp.Cone(w, 10, 70, 90), Stamp.Dome(w, 8, 60),
+            Stamp.Disk(w, 6, 40, 200)
         ];
         var ids = new World.SourceId[200];
         for (var i = 0; i < ids.Length; i++)

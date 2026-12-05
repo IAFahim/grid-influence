@@ -23,7 +23,7 @@ internal static partial class Verification
         Layer.New(world);
         Layer.New(world);
         Layer.Sum(world, 0, 1, 1, -1);
-        var stamps = new[] { Stamp.Box(3, 3, 5), Stamp.Tent(5, 5, 10), Stamp.Bell(5, 5, 10) };
+        var stamps = new[] { Stamp.Box(world, 3, 3, 5), Stamp.Tent(world, 5, 5, 10), Stamp.Bell(world, 5, 5, 10) };
         try
         {
             const int count = 96;
@@ -57,7 +57,6 @@ internal static partial class Verification
         finally
         {
             World.Free(world);
-            foreach (var stamp in stamps) Stamp.Free(stamp);
         }
     }
 
@@ -120,7 +119,8 @@ internal static partial class Verification
         Grid.New(batchWorld, 8, 0f, 0f, 256f);
         Layer.New(serialWorld);
         Layer.New(batchWorld);
-        var stamp = Stamp.Box(3, 3, 5);
+        var serialStamp = Stamp.Box(serialWorld, 3, 3, 5);
+        var stamp = Stamp.Box(batchWorld, 3, 3, 5);
         try
         {
             var creations = new World.SourceCommand[count];
@@ -136,7 +136,7 @@ internal static partial class Verification
                 var positionX = index % 250 + 3.5f;
                 var row = index / 250 % 250;
                 var positionY = row + 3.5f;
-                var source = World.Place(serialWorld, 0, positionX, positionY, stamp, 1);
+                var source = World.Place(serialWorld, 0, positionX, positionY, serialStamp, 1);
                 creations[index] = World.SourceCommand.Place(0, positionX, positionY, stamp, 1);
                 fades[index] = World.SourceCommand.Fade(source, 0, 50);
                 var first = new SourceBatchInput(source, positionX + 0.25f, positionY + 0.25f, 0.25f, 0.75f, 0);
@@ -208,7 +208,6 @@ internal static partial class Verification
         {
             World.Free(serialWorld);
             World.Free(batchWorld);
-            Stamp.Free(stamp);
         }
     }
 
@@ -220,7 +219,8 @@ internal static partial class Verification
         Grid.New(batchWorld, 8, 0f, 0f, 256f);
         Layer.New(serialWorld);
         Layer.New(batchWorld);
-        var stamp = Stamp.Box(3, 3, 5);
+        var serialStamp = Stamp.Box(serialWorld, 3, 3, 5);
+        var stamp = Stamp.Box(batchWorld, 3, 3, 5);
         try
         {
             var creations = new World.SourceCommand[count];
@@ -235,7 +235,7 @@ internal static partial class Verification
                 var positionX = index % 250 + 3.5f;
                 var row = index / 250 % 250;
                 var positionY = row + 3.5f;
-                var source = World.Place(serialWorld, 0, positionX, positionY, stamp, 1);
+                var source = World.Place(serialWorld, 0, positionX, positionY, serialStamp, 1);
                 creations[index] = World.SourceCommand.Place(0, positionX, positionY, stamp, 1);
                 var first = new SourceBatchInput(source, positionX + 0.25f, positionY + 0.25f, 0.25f, 0.75f, 2);
                 var second = new SourceBatchInput(source, positionX, positionY, 0f, 1f, 1);
@@ -306,7 +306,6 @@ internal static partial class Verification
         {
             World.Free(serialWorld);
             World.Free(batchWorld);
-            Stamp.Free(stamp);
         }
     }
 

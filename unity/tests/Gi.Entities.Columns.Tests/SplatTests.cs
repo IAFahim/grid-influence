@@ -98,10 +98,9 @@ public sealed unsafe class SplatTests
     public void ABuiltWorldRecordsWhichLayersAreTransient()
     {
         var spec = GiScenarioProfile.Standard().ToSpec();
-        var registry = new GiStampRegistry();
         Assert.Equal(GiBuildStatus.Built,
-            GiWorldBuilder.TryBuild(spec.Grids, spec.Layers, spec.Stamps, spec.Cells, registry, out var world, out var tables));
+            GiWorldBuilder.TryBuild(spec.Grids, spec.Layers, spec.Stamps, spec.Cells, out var world, out var tables));
         Assert.Equal((1u << 2) | (1u << 6), tables.TransientMask);
-        GiWorldBuilder.Release(world, tables, registry);
+        GiWorldBuilder.Release(world);
     }
 }

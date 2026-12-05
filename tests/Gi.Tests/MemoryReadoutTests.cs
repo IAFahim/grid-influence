@@ -107,8 +107,8 @@ public sealed unsafe class MemoryReadoutTests
     public void PopulatedWorld_MatchesInternalCounters()
     {
         var world = World.New();
-        var tent = Stamp.Tent(4, 4, 40);
-        var box = Stamp.Box(3, 3, 30);
+        var tent = Stamp.Tent(world, 4, 4, 40);
+        var box = Stamp.Box(world, 3, 3, 30);
         try
         {
             Grid.New(world, CoarsePower, 0f, 0f, CoarseSize);
@@ -118,7 +118,7 @@ public sealed unsafe class MemoryReadoutTests
             var derived = Layer.Sum(world, persistent, 1);
             Assert.Equal(2, derived);
 
-            var variant = StampCatalog.Get(tent);
+            var variant = StampCatalog.Get(World.GetContext(world), tent);
             var tents = new[]
             {
                 World.Place(world, persistent, Coordinate(variant, true, 40, 128), Coordinate(variant, false, 40, 128),
@@ -180,8 +180,6 @@ public sealed unsafe class MemoryReadoutTests
         finally
         {
             World.Free(world);
-            Stamp.Free(tent);
-            Stamp.Free(box);
         }
     }
 
@@ -189,7 +187,7 @@ public sealed unsafe class MemoryReadoutTests
     public void Clear_DropsLiveContentAndRetainsSlabsAndKernels()
     {
         var world = World.New();
-        var tent = Stamp.Tent(4, 4, 40);
+        var tent = Stamp.Tent(world, 4, 4, 40);
         try
         {
             Grid.New(world, CoarsePower, 0f, 0f, CoarseSize);
@@ -227,7 +225,6 @@ public sealed unsafe class MemoryReadoutTests
         finally
         {
             World.Free(world);
-            Stamp.Free(tent);
         }
     }
 
@@ -235,7 +232,7 @@ public sealed unsafe class MemoryReadoutTests
     public void FreedWorld_ReadsZeroAndOtherWorldsAreUnaffected()
     {
         var first = World.New();
-        var tent = Stamp.Tent(4, 4, 40);
+        var tent = Stamp.Tent(first, 4, 4, 40);
         try
         {
             Grid.New(first, CoarsePower, 0f, 0f, CoarseSize);
@@ -252,7 +249,7 @@ public sealed unsafe class MemoryReadoutTests
             var second = World.New();
             Grid.New(second, CoarsePower, 0f, 0f, CoarseSize);
             var secondLayer = Layer.New(second);
-            World.Place(second, secondLayer, 50.5f, 50.5f, tent, 1);
+            World.Place(second, secondLayer, 50.5f, 50.5f, Stamp.Tent(second, 4, 4, 40), 1);
             World.Process(second);
             Read(second, out var secondBytes, out _, out _, out _, out var secondSources);
             Assert.True(secondBytes > 0);
@@ -282,7 +279,6 @@ public sealed unsafe class MemoryReadoutTests
         finally
         {
             World.Free(first);
-            Stamp.Free(tent);
         }
     }
 
@@ -290,12 +286,12 @@ public sealed unsafe class MemoryReadoutTests
     public void KernelEntries_CountInsertsHonourTheFrameCapAndStayPureUnderReads()
     {
         var world = World.New();
-        var tent = Stamp.Tent(4, 4, 40);
+        var tent = Stamp.Tent(world, 4, 4, 40);
         try
         {
             var grid = Grid.New(world, FinePower, 0f, 0f, FineSize);
             var layer = Layer.New(world);
-            var variant = StampCatalog.Get(tent);
+            var variant = StampCatalog.Get(World.GetContext(world), tent);
             var keys = new List<KernelKey>();
 
             World.SourceId PlaceAt(int phase)
@@ -385,7 +381,7 @@ public sealed unsafe class MemoryReadoutTests
             Assert.Equal(4 + KernelCache.FrameInsertCap, PresentKeys());
             Assert.Equal(4 + burst, keys.Count);
 
-            World.FlushKernels();
+            World.GetContext(world)->Kernels.RequestFlush();
             Read(world, out _, out _, out _, out kernelEntries, out _);
             Assert.Equal(0, kernelEntries);
             Assert.Equal(0, PresentKeys());
@@ -393,7 +389,6 @@ public sealed unsafe class MemoryReadoutTests
         finally
         {
             World.Free(world);
-            Stamp.Free(tent);
         }
     }
 
@@ -401,7 +396,7 @@ public sealed unsafe class MemoryReadoutTests
     public void MemoryCall_AllocatesNothing()
     {
         var world = World.New();
-        var tent = Stamp.Tent(4, 4, 40);
+        var tent = Stamp.Tent(world, 4, 4, 40);
         try
         {
             Grid.New(world, CoarsePower, 0f, 0f, CoarseSize);
@@ -424,7 +419,6 @@ public sealed unsafe class MemoryReadoutTests
         finally
         {
             World.Free(world);
-            Stamp.Free(tent);
         }
     }
 }

@@ -96,7 +96,7 @@ Markers: `Gi.Process`, `Gi.Reconcile.Apply`, `Gi.Sync.Apply`, `Gi.Splat.Apply`, 
 
 | Name | Default | |
 |---|---|---|
-| `gi.runtime.keep-orphans` | false | keep Gi worlds and stamps no adapter owns when code reloads |
+| `gi.runtime.keep-orphans` | false | keep Gi worlds no adapter owns (and the stamps each world owns) when code reloads |
 | `gi.sense.batch` | 4096 | rows per sense batch, rounded down to a multiple of 64 |
 | `gi.mirror.budget` | 128 | tiles uploaded to a GPU mirror per frame; the rest carries over |
 | `gi.guard` | true | report overlapping Gi readers and writers in checked builds |

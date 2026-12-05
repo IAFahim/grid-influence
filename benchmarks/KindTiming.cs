@@ -10,13 +10,13 @@ internal static class KindTiming
     {
         var kinds = new[]
         {
-            new Kind("box 8x8", () => Stamp.Box(8, 8, 3), 64, false),
-            new Kind("tent 8x8", () => Stamp.Tent(8, 8, 3), 64, false),
-            new Kind("bell 8x8", () => Stamp.Bell(8, 8, 3), 64, false),
-            new Kind("disk r4", () => Stamp.Disk(4, 3), 81, false),
-            new Kind("cone r4", () => Stamp.Cone(4, 3), 81, false),
-            new Kind("dome r4", () => Stamp.Dome(4, 3), 81, false),
-            new Kind("arc120 r4", () => Stamp.Disk(4, 3, 120), 81, true),
+            new Kind("box 8x8", w => Stamp.Box(w, 8, 8, 3), 64, false),
+            new Kind("tent 8x8", w => Stamp.Tent(w, 8, 8, 3), 64, false),
+            new Kind("bell 8x8", w => Stamp.Bell(w, 8, 8, 3), 64, false),
+            new Kind("disk r4", w => Stamp.Disk(w, 4, 3), 81, false),
+            new Kind("cone r4", w => Stamp.Cone(w, 4, 3), 81, false),
+            new Kind("dome r4", w => Stamp.Dome(w, 4, 3), 81, false),
+            new Kind("arc120 r4", w => Stamp.Disk(w, 4, 3, 120), 81, true),
             new Kind("raster 8x8", RasterStamp, 64, true)
         };
 
@@ -33,11 +33,11 @@ internal static class KindTiming
         return 0;
     }
 
-    private static byte RasterStamp()
+    private static byte RasterStamp(byte world)
     {
         var data = new sbyte[64];
         for (var i = 0; i < data.Length; i++) data[i] = (sbyte)(i % 9 - 3);
-        return Stamp.New(data, 8, 8);
+        return Stamp.New(world, data, 8, 8);
     }
 
     private static double Measure(Kind kind, Layer.Precision precision, bool freeAngle)
@@ -45,7 +45,7 @@ internal static class KindTiming
         var world = World.New();
         Grid.New(world, 10, 0f, 0f, 1024f);
         var layer = Layer.New(world, precision);
-        var stamp = kind.Make();
+        var stamp = kind.Make(world);
         var rng = new Random(11);
         var ids = new World.SourceId[Sources];
         var xs = new float[Sources];
@@ -75,9 +75,8 @@ internal static class KindTiming
 
         Array.Sort(samples);
         World.Free(world);
-        Stamp.Free(stamp);
         return samples[Frames / 2];
     }
 
-    private readonly record struct Kind(string Name, Func<byte> Make, int Cells, bool Turns);
+    private readonly record struct Kind(string Name, Func<byte, byte> Make, int Cells, bool Turns);
 }

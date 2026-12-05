@@ -28,8 +28,8 @@ public unsafe class NativeHeapTests
         var w = World.New();
         Grid.New(w, 8, 0f, 0f, 256f);
         var l = Layer.New(w);
-        var box = Stamp.Box(8, 8, 40);
-        var tent = Stamp.Tent(10, 10, 40);
+        var box = Stamp.Box(w, 8, 8, 40);
+        var tent = Stamp.Tent(w, 10, 10, 40);
         const int count = 64;
         var ids = new World.SourceId[count];
         var xs = new float[count];

@@ -53,7 +53,9 @@ internal static unsafe partial class Verification
         Layer.New(serialWorld);
         Layer.New(batchWorld);
         Layer.New(syncWorld);
-        var stamp = Stamp.Box(3, 3, 5);
+        var serialStamp = Stamp.Box(serialWorld, 3, 3, 5);
+        var batchStamp = Stamp.Box(batchWorld, 3, 3, 5);
+        var stamp = Stamp.Box(syncWorld, 3, 3, 5);
         try
         {
             var ids = new World.SourceId[count];
@@ -74,8 +76,8 @@ internal static unsafe partial class Verification
                 var x = index % 250 + 3.5f;
                 var row = index / 250 % 250;
                 var y = row + 3.5f;
-                var source = World.Place(serialWorld, 0, x, y, stamp, 1);
-                World.Place(batchWorld, 0, x, y, stamp, 1);
+                var source = World.Place(serialWorld, 0, x, y, serialStamp, 1);
+                World.Place(batchWorld, 0, x, y, batchStamp, 1);
                 World.Place(syncWorld, 0, x, y, stamp, 1);
                 ids[index] = source;
                 fades[index] = World.SourceCommand.Fade(source, 0, 50);
@@ -218,7 +220,6 @@ internal static unsafe partial class Verification
             World.Free(serialWorld);
             World.Free(batchWorld);
             World.Free(syncWorld);
-            Stamp.Free(stamp);
         }
     }
 

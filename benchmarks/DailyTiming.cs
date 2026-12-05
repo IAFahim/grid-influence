@@ -42,10 +42,10 @@ internal static partial class Verification
         var herd = Layer.New(w);
         var scent = Layer.New(w);
         var safety = Layer.Sum(w, food, 1, threat, -2);
-        var bush = Stamp.Bell(16, 16, 40);
-        var cone = Stamp.Cone(24, 70, 110);
-        var aura = Stamp.Dome(6, 30);
-        var crumb = Stamp.Tent(5, 5, 50);
+        var bush = Stamp.Bell(w, 16, 16, 40);
+        var cone = Stamp.Cone(w, 24, 70, 110);
+        var aura = Stamp.Dome(w, 6, 30);
+        var crumb = Stamp.Tent(w, 5, 5, 50);
         var rng = new Random(73021);
 
         const int bushes = 240, wolves = 20, sheep = 200;

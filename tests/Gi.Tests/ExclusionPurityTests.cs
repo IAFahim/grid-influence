@@ -20,11 +20,11 @@ public sealed unsafe class ExclusionPurityTests
         return world;
     }
 
-    private static byte Raster(int width, int height, int salt)
+    private static byte Raster(byte world, int width, int height, int salt)
     {
         var data = new sbyte[width * height];
         for (var i = 0; i < data.Length; i++) data[i] = (sbyte)((i * 37 + salt * 11) % 231 - 115);
-        return Stamp.New(data, (ushort)width, (ushort)height);
+        return Stamp.New(world, data, (ushort)width, (ushort)height);
     }
 
     private static ulong HashExcluded(byte world, byte layer, World.SourceId exclude, float x, float y, float reach,
@@ -93,9 +93,9 @@ public sealed unsafe class ExclusionPurityTests
                 hash.Mix(HashExcluded(world, field.Derived, id, xs[p], ys[p], reaches[p], hash.Value));
             }
 
-            hash.Mix(HashSplatExcluded(world, field.Transient, plan.StampOf[i], 5, plan.Xs[i], plan.Ys[i], 4f,
+            hash.Mix(HashSplatExcluded(world, field.Transient, field.StampOf[i], 5, plan.Xs[i], plan.Ys[i], 4f,
                 hash.Value));
-            hash.Mix(HashSplatExcluded(world, field.Transient, plan.Ghost, -3, plan.Xs[i] + 1.5f, plan.Ys[i] - 1.5f,
+            hash.Mix(HashSplatExcluded(world, field.Transient, field.Ghost, -3, plan.Xs[i] + 1.5f, plan.Ys[i] - 1.5f,
                 12f, hash.Value));
         }
 
@@ -109,38 +109,30 @@ public sealed unsafe class ExclusionPurityTests
         {
             var secondGrid = scenario == 8;
             var plan = new FieldPlan(scenario, new SplitMix64((ulong)(400 + scenario)));
-            try
+            foreach (var precision in Precisions)
             {
-                foreach (var precision in Precisions)
+                var warm = NewWorld();
+                var cold = NewWorld();
+                try
                 {
-                    var warm = NewWorld();
-                    var cold = NewWorld();
-                    try
-                    {
-                        var warmField = new FieldState(warm, secondGrid, plan, precision);
-                        var coldField = new FieldState(cold, secondGrid, plan, precision);
-                        World.DisableKernelInserts(cold);
-                        World.Process(warm);
-                        World.Process(cold);
+                    var warmField = new FieldState(warm, secondGrid, plan, precision);
+                    var coldField = new FieldState(cold, secondGrid, plan, precision);
+                    World.DisableKernelInserts(cold);
+                    World.Process(warm);
+                    World.Process(cold);
 
-                        var warmFirst = HashFieldReads(warm, warmField, plan, CorpusHash.Offset);
-                        var coldReads = HashFieldReads(cold, coldField, plan, CorpusHash.Offset);
-                        var warmSecond = HashFieldReads(warm, warmField, plan, CorpusHash.Offset);
-                        Assert.True(warmFirst == coldReads && warmSecond == coldReads,
-                            $"scenario {scenario} precision {precision.PhaseBits}/{precision.TurnBits}: " +
-                            $"warm {warmFirst:x16}/{warmSecond:x16} vs cold {coldReads:x16}");
-                    }
-                    finally
-                    {
-                        World.Free(warm);
-                        World.Free(cold);
-                    }
+                    var warmFirst = HashFieldReads(warm, warmField, plan, CorpusHash.Offset);
+                    var coldReads = HashFieldReads(cold, coldField, plan, CorpusHash.Offset);
+                    var warmSecond = HashFieldReads(warm, warmField, plan, CorpusHash.Offset);
+                    Assert.True(warmFirst == coldReads && warmSecond == coldReads,
+                        $"scenario {scenario} precision {precision.PhaseBits}/{precision.TurnBits}: " +
+                        $"warm {warmFirst:x16}/{warmSecond:x16} vs cold {coldReads:x16}");
                 }
-            }
-            finally
-            {
-                foreach (var stamp in plan.Stamps) Stamp.Free(stamp);
-                Stamp.Free(plan.Ghost);
+                finally
+                {
+                    World.Free(warm);
+                    World.Free(cold);
+                }
             }
         }
     }
@@ -153,7 +145,7 @@ public sealed unsafe class ExclusionPurityTests
         var mask = w->Recipes[layer].AnchorMask;
         var ax = TileBake.AnchorQ8(x, g->OriginX, g->ScaleQ8, mask);
         var ay = TileBake.AnchorQ8(y, g->OriginY, g->ScaleQ8, mask);
-        TileBake.PlaceAnchored(ax, ay, g->ScaleQ8, g->Size, StampCatalog.Get(stamp), 0, 256, precision, out var p);
+        TileBake.PlaceAnchored(ax, ay, g->ScaleQ8, g->Size, StampCatalog.Get(w, stamp), 0, 256, precision, out var p);
         var key = new KernelKey(stamp, p.Sampling, grid, p.Fx, p.Fy, 0);
         return (key.Main, key.Turn);
     }
@@ -162,12 +154,14 @@ public sealed unsafe class ExclusionPurityTests
     public void ExcludedReads_InsertNoKernelEntriesAndLeaveTheBudgetUnspent()
     {
         var precision = Layer.Precision.Half;
-        var placed = Stamp.Tent(6, 6, 80);
-        var ghost = Raster(4, 4, 7);
         var warm = NewWorld();
         var cold = NewWorld();
         try
         {
+            var warmPlaced = Stamp.Tent(warm, 6, 6, 80);
+            var warmGhost = Raster(warm, 4, 4, 7);
+            var coldPlaced = Stamp.Tent(cold, 6, 6, 80);
+            var coldGhost = Raster(cold, 4, 4, 7);
             var warmLayer = Layer.New(warm, Layer.Residency.Persistent, precision);
             var warmTransient = Layer.New(warm, Layer.Residency.Transient, precision);
             var coldLayer = Layer.New(cold, Layer.Residency.Persistent, precision);
@@ -176,8 +170,8 @@ public sealed unsafe class ExclusionPurityTests
             World.SourceId b = default;
             for (var i = 0; i < 3; i++)
             {
-                a = World.Place(warm, warmLayer, 60f + i * 3.25f, 70f + i * 2.5f, placed, 6);
-                b = World.Place(cold, coldLayer, 60f + i * 3.25f, 70f + i * 2.5f, placed, 6);
+                a = World.Place(warm, warmLayer, 60f + i * 3.25f, 70f + i * 2.5f, warmPlaced, 6);
+                b = World.Place(cold, coldLayer, 60f + i * 3.25f, 70f + i * 2.5f, coldPlaced, 6);
             }
 
             World.Process(warm);
@@ -186,7 +180,7 @@ public sealed unsafe class ExclusionPurityTests
             var warmContext = World.GetContext(warm);
             Assert.True(warmContext->Kernels.CanInsert);
 
-            var (main, turn) = KeyOf(warm, 0, warmTransient, ghost, 130.5f, 140.5f, precision);
+            var (main, turn) = KeyOf(warm, 0, warmTransient, warmGhost, 130.5f, 140.5f, precision);
             Assert.True(warmContext->Kernels.Find(main, turn) == null);
 
             var warmHash = new CorpusHash(CorpusHash.Offset);
@@ -195,9 +189,9 @@ public sealed unsafe class ExclusionPurityTests
             {
                 var x = 130.5f + i * 0.75f;
                 var y = 140.5f - i * 0.5f;
-                warmHash.Mix(HashSplatExcluded(warm, warmTransient, ghost, 4, x, y, 8f, warmHash.Value));
+                warmHash.Mix(HashSplatExcluded(warm, warmTransient, warmGhost, 4, x, y, 8f, warmHash.Value));
                 warmHash.Mix(HashExcluded(warm, warmLayer, a, x, y, 6f, warmHash.Value));
-                coldHash.Mix(HashSplatExcluded(cold, coldTransient, ghost, 4, x, y, 8f, coldHash.Value));
+                coldHash.Mix(HashSplatExcluded(cold, coldTransient, coldGhost, 4, x, y, 8f, coldHash.Value));
                 coldHash.Mix(HashExcluded(cold, coldLayer, b, x, y, 6f, coldHash.Value));
             }
 
@@ -209,8 +203,6 @@ public sealed unsafe class ExclusionPurityTests
         {
             World.Free(warm);
             World.Free(cold);
-            Stamp.Free(placed);
-            Stamp.Free(ghost);
         }
     }
 
@@ -307,8 +299,6 @@ public sealed unsafe class ExclusionPurityTests
         finally
         {
             World.Free(world);
-            foreach (var stamp in field.Stamps) Stamp.Free(stamp);
-            Stamp.Free(field.Ghost);
         }
     }
 
@@ -354,8 +344,6 @@ public sealed unsafe class ExclusionPurityTests
         finally
         {
             World.Free(world);
-            foreach (var stamp in field.Stamps) Stamp.Free(stamp);
-            Stamp.Free(field.Ghost);
         }
     }
 
@@ -412,32 +400,20 @@ public sealed unsafe class ExclusionPurityTests
     {
         public readonly int Count;
         public readonly sbyte[] Gains = new sbyte[40];
-        public readonly byte Ghost;
+        public readonly int Scenario;
         public readonly float[] Scales = new float[40];
-        public readonly byte[] StampOf = new byte[40];
-        public readonly List<byte> Stamps = [];
+        public readonly int[] StampOf = new int[40];
         public readonly float[] Turns = new float[40];
         public readonly float[] Xs = new float[40];
         public readonly float[] Ys = new float[40];
 
         public FieldPlan(int scenario, SplitMix64 rng)
         {
-            Stamps.Add(Stamp.Box(4, 4, 90));
-            Stamps.Add(Stamp.Box(6, 3, -70));
-            Stamps.Add(Raster(5, 4, 3));
-            Stamps.Add(Stamp.Tent(7, 7, 100));
-            Stamps.Add(Stamp.Bell(9, 9, -128));
-            Stamps.Add(Stamp.Disk(4, 60));
-            Stamps.Add(Stamp.Cone(5, 45, 90));
-            Stamps.Add(Stamp.Dome(6, -50, 270));
-            Stamps.Add(Stamp.Tent(8, 5, 127));
-            Stamps.Add(Stamp.Bell(70, 70, 90));
-            Ghost = scenario == 0 ? Stamp.Tent(5, 5, 40) : Raster(3, 3, 11);
-
+            Scenario = scenario;
             Count = scenario == 6 ? 40 : 14;
             for (var i = 0; i < Count; i++)
             {
-                StampOf[i] = scenario == 9 ? Stamps[9] : Stamps[(scenario + i) % 9];
+                StampOf[i] = scenario == 9 ? 9 : (scenario + i) % 9;
 
                 float x;
                 float y;
@@ -471,18 +447,42 @@ public sealed unsafe class ExclusionPurityTests
                 Scales[i] = i % 11 == 5 ? 1.5f : 1f;
             }
         }
+
+        public byte[] Bake(byte world, out byte ghost)
+        {
+            byte[] stamps =
+            [
+                Stamp.Box(world, 4, 4, 90),
+                Stamp.Box(world, 6, 3, -70),
+                Raster(world, 5, 4, 3),
+                Stamp.Tent(world, 7, 7, 100),
+                Stamp.Bell(world, 9, 9, -128),
+                Stamp.Disk(world, 4, 60),
+                Stamp.Cone(world, 5, 45, 90),
+                Stamp.Dome(world, 6, -50, 270),
+                Stamp.Tent(world, 8, 5, 127),
+                Stamp.Bell(world, 70, 70, 90)
+            ];
+            ghost = Scenario == 0 ? Stamp.Tent(world, 5, 5, 40) : Raster(world, 3, 3, 11);
+            return stamps;
+        }
     }
 
     private sealed class FieldState
     {
         public readonly byte Derived;
+        public readonly byte Ghost;
         public readonly List<World.SourceId> Ids = [];
         public readonly byte Layer1;
         public readonly byte Layer2;
+        public readonly byte[] StampOf;
         public readonly byte Transient;
 
         public FieldState(byte world, bool secondGrid, FieldPlan plan, Layer.Precision precision)
         {
+            var stamps = plan.Bake(world, out Ghost);
+            StampOf = new byte[plan.Count];
+            for (var i = 0; i < plan.Count; i++) StampOf[i] = stamps[plan.StampOf[i]];
             if (secondGrid) Grid.New(world, GridPower - 1, 0f, 0f, WorldSize);
             Layer1 = Layer.New(world, Layer.Residency.Persistent, precision);
             Layer2 = Layer.New(world, Layer.Residency.Persistent, precision);
@@ -490,12 +490,12 @@ public sealed unsafe class ExclusionPurityTests
             Transient = Layer.New(world, Layer.Residency.Transient, precision);
             for (var i = 0; i < plan.Count; i++)
             {
-                var id = World.Place(world, (byte)(i % 2), plan.Xs[i], plan.Ys[i], plan.StampOf[i], plan.Gains[i]);
+                var id = World.Place(world, (byte)(i % 2), plan.Xs[i], plan.Ys[i], StampOf[i], plan.Gains[i]);
                 if (!plan.Turns[i].Equals(0f)) World.Turn(world, id, plan.Turns[i]);
                 if (!plan.Scales[i].Equals(1f)) World.Scale(world, id, plan.Scales[i]);
                 Ids.Add(id);
                 if (i % 2 == 0)
-                    World.Splat(world, Transient, new[] { plan.Xs[i] }, new[] { plan.Ys[i] }, plan.StampOf[i],
+                    World.Splat(world, Transient, new[] { plan.Xs[i] }, new[] { plan.Ys[i] }, StampOf[i],
                         plan.Gains[i]);
             }
         }
@@ -521,12 +521,12 @@ public sealed unsafe class ExclusionPurityTests
             Layer2 = Layer.New(world, Layer.Residency.Persistent, precision);
             Derived = Layer.Sum(world, Layer1, 1, Layer2, 1);
             Transient = Layer.New(world, Layer.Residency.Transient, precision);
-            Stamps.Add(Stamp.Box(5, 5, 90));
-            Stamps.Add(Stamp.Tent(8, 8, 110));
-            Stamps.Add(Stamp.Bell(10, 6, -95));
-            Stamps.Add(Raster(6, 5, 5));
-            Stamps.Add(Stamp.Cone(6, 70, 120));
-            Ghost = Stamp.Tent(4, 4, 55);
+            Stamps.Add(Stamp.Box(world, 5, 5, 90));
+            Stamps.Add(Stamp.Tent(world, 8, 8, 110));
+            Stamps.Add(Stamp.Bell(world, 10, 6, -95));
+            Stamps.Add(Raster(world, 6, 5, 5));
+            Stamps.Add(Stamp.Cone(world, 6, 70, 120));
+            Ghost = Stamp.Tent(world, 4, 4, 55);
 
             for (var i = 0; i < 96; i++)
             {

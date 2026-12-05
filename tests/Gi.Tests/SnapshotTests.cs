@@ -17,7 +17,7 @@ public unsafe class SnapshotTests
         var b = World.New();
         var stamps = new List<byte>
         {
-            Stamp.Box(3, 3, 30), Stamp.Box(6, 2, -25), Stamp.Tent(6, 6, 40), Stamp.Disk(4, 50), Stamp.Bell(5, 5, 20)
+            Stamp.Box(a, 3, 3, 30), Stamp.Box(a, 6, 2, -25), Stamp.Tent(a, 6, 6, 40), Stamp.Disk(a, 4, 50), Stamp.Bell(a, 5, 5, 20)
         };
         try
         {
@@ -160,7 +160,6 @@ public unsafe class SnapshotTests
         {
             World.Free(a);
             World.Free(b);
-            foreach (var s in stamps) Stamp.Free(s);
         }
     }
 
@@ -233,7 +232,7 @@ public unsafe class SnapshotTests
     {
         var a = World.New();
         var b = World.New();
-        var stamp = Stamp.Box(4, 4, 25);
+        var stamp = Stamp.Box(a, 4, 4, 25);
         try
         {
             Grid.New(a, 5, 0f, 0f, 32f);
@@ -262,7 +261,6 @@ public unsafe class SnapshotTests
         {
             World.Free(a);
             World.Free(b);
-            Stamp.Free(stamp);
         }
     }
 
@@ -271,7 +269,7 @@ public unsafe class SnapshotTests
     {
         var a = World.New();
         var b = World.New();
-        var stamp = Stamp.Box(4, 4, 25);
+        var stamp = Stamp.Box(a, 4, 4, 25);
         try
         {
             Grid.New(a, 5, 0f, 0f, 32f);
@@ -296,7 +294,6 @@ public unsafe class SnapshotTests
         {
             World.Free(a);
             World.Free(b);
-            Stamp.Free(stamp);
         }
     }
 
@@ -305,7 +302,7 @@ public unsafe class SnapshotTests
     {
         var a = World.New();
         var b = World.New();
-        var stamp = Stamp.Box(4, 4, 25);
+        var stamp = Stamp.Box(a, 4, 4, 25);
         try
         {
             Grid.New(a, 5, 0f, 0f, 32f);
@@ -345,7 +342,6 @@ public unsafe class SnapshotTests
         {
             World.Free(a);
             World.Free(b);
-            Stamp.Free(stamp);
         }
     }
 
@@ -354,7 +350,7 @@ public unsafe class SnapshotTests
     {
         var a = World.New();
         var b = World.New();
-        var zero = Stamp.Box(2, 2, 0);
+        var zero = Stamp.Box(a, 2, 2, 0);
         try
         {
             Grid.New(a, 5, 0f, 0f, 32f);
@@ -386,7 +382,6 @@ public unsafe class SnapshotTests
         {
             World.Free(a);
             World.Free(b);
-            Stamp.Free(zero);
         }
     }
 
@@ -395,7 +390,7 @@ public unsafe class SnapshotTests
     {
         var a = World.New();
         var b = World.New();
-        var stamp = Stamp.Box(3, 3, 20);
+        var stamp = Stamp.Box(a, 3, 3, 20);
         try
         {
             Grid.New(a, 5, 0f, 0f, 32f);
@@ -422,7 +417,6 @@ public unsafe class SnapshotTests
         {
             World.Free(a);
             World.Free(b);
-            Stamp.Free(stamp);
         }
     }
 
@@ -430,7 +424,7 @@ public unsafe class SnapshotTests
     public void SnapshotsRejectNonQuiescentWorlds()
     {
         var a = World.New();
-        var stamp = Stamp.Box(3, 3, 20);
+        var stamp = Stamp.Box(a, 3, 3, 20);
         try
         {
             Grid.New(a, 5, 0f, 0f, 32f);
@@ -456,7 +450,6 @@ public unsafe class SnapshotTests
         finally
         {
             World.Free(a);
-            Stamp.Free(stamp);
         }
     }
 
@@ -465,7 +458,7 @@ public unsafe class SnapshotTests
     {
         var a = World.New();
         var b = World.New();
-        var stamp = Stamp.Box(2, 2, 40);
+        var stamp = Stamp.Box(a, 2, 2, 40);
         try
         {
             Grid.New(a, 5, 0f, 0f, 32f);
@@ -507,7 +500,6 @@ public unsafe class SnapshotTests
         {
             World.Free(a);
             World.Free(b);
-            Stamp.Free(stamp);
         }
     }
 
@@ -519,7 +511,7 @@ public unsafe class SnapshotTests
         Assert.False(World.TryRestore(200, new byte[64]));
 
         var a = World.New();
-        var stamp = Stamp.Box(3, 3, 20);
+        var stamp = Stamp.Box(a, 3, 3, 20);
         try
         {
             Grid.New(a, 5, 0f, 0f, 32f);
@@ -534,7 +526,6 @@ public unsafe class SnapshotTests
         finally
         {
             World.Free(a);
-            Stamp.Free(stamp);
         }
     }
 
@@ -564,41 +555,90 @@ public unsafe class SnapshotTests
         {
             World.Free(target);
             World.Free(a);
-            Stamp.Free(stamp);
         }
     }
 
     [Fact]
-    public void RestoreRejectsStampDriftAndAcceptsIdenticalRebakedStamps()
+    public void RestoreKeepsIdenticalStampsRebuildsMissingOnesAndRefusesDrift()
     {
         var buffer = SmallWorldSnapshot(out var a, out var stamp);
-        var world = World.New();
+        var fresh = World.New();
+        var same = World.New();
+        var drift = World.New();
         try
         {
-            Assert.True(World.TryRestore(world, buffer));
-            World.Free(world);
-            World.Free(a);
-            a = 0;
-            Assert.True(Stamp.Free(stamp));
+            Assert.True(Stamp.TryGetSpec(a, stamp, out var original));
+            Assert.True(World.TryRestore(fresh, buffer));
+            Assert.True(Stamp.TryGetSpec(fresh, stamp, out var rebuilt));
+            Assert.Equal(original, rebuilt);
+            Assert.Equal(Snapshot(fresh), buffer);
 
-            var drift = Stamp.Box(9, 9, 9);
-            Assert.Equal(stamp, drift);
-            world = World.New();
-            Assert.False(World.TryRestore(world, buffer));
-            World.Free(world);
-            Stamp.Free(drift);
+            Assert.Equal(stamp, Stamp.Box(same, 3, 3, 20));
+            var extra = Stamp.Tent(same, 5, 5, 30);
+            Assert.True(World.TryRestore(same, buffer));
+            Assert.True(Stamp.TryGetSpec(same, extra, out _));
 
-            var rebaked = Stamp.Box(3, 3, 20);
-            Assert.Equal(stamp, rebaked);
-            world = World.New();
-            Assert.True(World.TryRestore(world, buffer));
-            Stamp.Free(rebaked);
+            Assert.Equal(stamp, Stamp.Box(drift, 9, 9, 9));
+            Assert.False(World.TryRestore(drift, buffer));
+            Assert.Equal(0, World.Query(drift, 0, 0, 0, 0, 32, 32));
         }
         finally
         {
-            World.Free(world);
-            if (a != 0) World.Free(a);
-            if (Stamp.TryGetSpec(stamp, out _)) Stamp.Free(stamp);
+            World.Free(drift);
+            World.Free(same);
+            World.Free(fresh);
+            World.Free(a);
+        }
+    }
+
+    [Fact]
+    public void RestoreRebuildsRasterAndBellStampsWithTheSameFingerprint()
+    {
+        var a = World.New();
+        var b = World.New();
+        try
+        {
+            var samples = new sbyte[5 * 3];
+            for (var i = 0; i < samples.Length; i++) samples[i] = (sbyte)(i * 7 % 23 - 9);
+            var raster = Stamp.New(a, samples, 5, 3);
+            var bell = Stamp.Bell(a, 7, 5, 60);
+            var cone = Stamp.Cone(a, 6, 40, 270);
+            Grid.New(a, 5, 0f, 0f, 32f);
+            var layer = Layer.New(a);
+            World.Place(a, layer, 8f, 8f, raster, 3);
+            World.Place(a, layer, 20f, 12f, bell, 2);
+            World.Process(a);
+            var buffer = Snapshot(a);
+
+            Assert.True(World.TryRestore(b, buffer));
+            foreach (var id in new[] { raster, bell, cone })
+            {
+                Assert.True(Stamp.TryGetSpec(a, id, out var expected));
+                Assert.True(Stamp.TryGetSpec(b, id, out var actual));
+                Assert.Equal(expected, actual);
+            }
+
+            Assert.Equal(buffer, Snapshot(b));
+            foreach (var world in new[] { a, b })
+            {
+                var shrunk = World.Place(world, layer, 9.5f, 22.5f, raster, 3);
+                var grown = World.Place(world, layer, 22.5f, 24.5f, bell, 2);
+                var turned = World.Place(world, layer, 14.25f, 5.75f, raster, 4);
+                World.Place(world, layer, 16f, 16f, cone, 4);
+                World.Scale(world, shrunk, 0.5f);
+                World.Scale(world, grown, 2f);
+                World.Turn(world, turned, 0.9f);
+                World.Turn(world, grown, -1.3f);
+                World.Process(world);
+            }
+
+            Assert.Equal(World.LayerHash(a, 0, layer), World.LayerHash(b, 0, layer));
+            Assert.NotEqual(0ul, World.LayerHash(b, 0, layer));
+        }
+        finally
+        {
+            World.Free(b);
+            World.Free(a);
         }
     }
 
@@ -626,15 +666,14 @@ public unsafe class SnapshotTests
         finally
         {
             World.Free(a);
-            Stamp.Free(stamp);
         }
     }
 
     [Fact]
     public void RestoreRejectsAliveColumnsAndRecordsOnDerivedLayers()
     {
-        var stamp = Stamp.Box(3, 3, 40);
         var a = World.New();
+        var stamp = Stamp.Box(a, 3, 3, 40);
         Grid.New(a, 5, 0f, 0f, 32f);
         var layer = Layer.New(a);
         Layer.Sum(a, layer, 1, layer, 1);
@@ -644,23 +683,22 @@ public unsafe class SnapshotTests
         var b = World.New();
         try
         {
-            Rejects(buffer, b, data => data[174] = 1);
-            Rejects(buffer, b, data => data[132] = 1);
+            Rejects(buffer, b, data => data[184] = 1);
+            Rejects(buffer, b, data => data[142] = 1);
             Assert.True(World.TryRestore(b, buffer));
         }
         finally
         {
             World.Free(b);
             World.Free(a);
-            Stamp.Free(stamp);
         }
     }
 
     [Fact]
     public void RestoreRejectsMarkEpochZero()
     {
-        var stamp = Stamp.Box(3, 3, 40);
         var a = World.New();
+        var stamp = Stamp.Box(a, 3, 3, 40);
         Grid.New(a, 5, 0f, 0f, 32f);
         var layer = Layer.New(a);
         World.Place(a, layer, 16f, 16f, stamp, 8);
@@ -676,15 +714,14 @@ public unsafe class SnapshotTests
         {
             World.Free(b);
             World.Free(a);
-            Stamp.Free(stamp);
         }
     }
 
     [Fact]
     public void RestorePinsFoldLimitsToTheEngineRange()
     {
-        var stamp = Stamp.Box(3, 3, 40);
         var a = World.New();
+        var stamp = Stamp.Box(a, 3, 3, 40);
         Grid.New(a, 5, 0f, 0f, 32f);
         var layer = Layer.New(a);
         World.Place(a, layer, 16f, 16f, stamp, 8);
@@ -705,15 +742,14 @@ public unsafe class SnapshotTests
         {
             World.Free(b);
             World.Free(a);
-            Stamp.Free(stamp);
         }
     }
 
     [Fact]
     public void RestoreRejectsAliveRecordsOnTransientLayers()
     {
-        var stamp = Stamp.Box(3, 3, 40);
         var a = World.New();
+        var stamp = Stamp.Box(a, 3, 3, 40);
         Grid.New(a, 5, 0f, 0f, 32f);
         var layer = Layer.New(a);
         var transient = Layer.New(a, Layer.Residency.Transient, Layer.Precision.Cell);
@@ -723,22 +759,21 @@ public unsafe class SnapshotTests
         var b = World.New();
         try
         {
-            Rejects(buffer, b, data => data[174] = transient);
+            Rejects(buffer, b, data => data[184] = transient);
             Assert.True(World.TryRestore(b, buffer));
         }
         finally
         {
             World.Free(b);
             World.Free(a);
-            Stamp.Free(stamp);
         }
     }
 
     [Fact]
     public void RestoreRejectsImpossibleReadsMasks()
     {
-        var stamp = Stamp.Box(3, 3, 40);
         var a = World.New();
+        var stamp = Stamp.Box(a, 3, 3, 40);
         Grid.New(a, 5, 0f, 0f, 32f);
         var layer = Layer.New(a);
         Layer.Sum(a, layer, 2, layer, 0);
@@ -757,15 +792,14 @@ public unsafe class SnapshotTests
         {
             World.Free(b);
             World.Free(a);
-            Stamp.Free(stamp);
         }
     }
 
     [Fact]
     public void RestoreRejectsSparsePairsNamingLiveTiles()
     {
-        var stamp = Stamp.Box(3, 3, 40);
         var a = World.New();
+        var stamp = Stamp.Box(a, 3, 3, 40);
         Grid.New(a, 6, 0f, 0f, 64f);
         var layer = Layer.New(a);
         var gone = World.Place(a, layer, 16f, 16f, stamp, 8);
@@ -789,14 +823,13 @@ public unsafe class SnapshotTests
         {
             World.Free(b);
             World.Free(a);
-            Stamp.Free(stamp);
         }
     }
     [Fact]
     public void RestoreRejectsDerivedSummariesThatLieAboutTheirPage()
     {
-        var stamp = Stamp.Box(3, 3, 40);
         var a = World.New();
+        var stamp = Stamp.Box(a, 3, 3, 40);
         Grid.New(a, 5, 0f, 0f, 32f);
         var layer = Layer.New(a);
         var sum = Layer.Sum(a, layer, 2, layer, 0);
@@ -815,7 +848,6 @@ public unsafe class SnapshotTests
         {
             World.Free(b);
             World.Free(a);
-            Stamp.Free(stamp);
         }
     }
     [Fact]
@@ -836,7 +868,6 @@ public unsafe class SnapshotTests
         finally
         {
             World.Free(a);
-            Stamp.Free(stamp);
         }
     }
 
@@ -844,7 +875,7 @@ public unsafe class SnapshotTests
     public void SnapshotReadsAndWritesAllocateNothingOnWarmPaths()
     {
         var a = World.New();
-        var stamp = Stamp.Box(3, 3, 20);
+        var stamp = Stamp.Box(a, 3, 3, 20);
         try
         {
             Grid.New(a, 5, 0f, 0f, 32f);
@@ -869,7 +900,6 @@ public unsafe class SnapshotTests
         finally
         {
             World.Free(a);
-            Stamp.Free(stamp);
         }
     }
 
@@ -903,7 +933,6 @@ public unsafe class SnapshotTests
         {
             World.Free(world);
             World.Free(a);
-            Stamp.Free(stamp);
         }
     }
 
@@ -917,7 +946,7 @@ public unsafe class SnapshotTests
     private static byte[] SmallWorldSnapshot(out byte world, out byte stamp)
     {
         world = World.New();
-        stamp = Stamp.Box(3, 3, 20);
+        stamp = Stamp.Box(world, 3, 3, 20);
         Grid.New(world, 5, 0f, 0f, 32f);
         var layer = Layer.New(world);
         var fading = World.Place(world, layer, 8f, 8f, stamp, 5);
@@ -944,7 +973,15 @@ public unsafe class SnapshotTests
         reader.Skip(32 * layers);
         reader.Skip(13 * grids);
         reader.Byte(out var stamps);
-        reader.Skip(9 * stamps);
+        for (var i = 0; i < stamps; i++)
+        {
+            reader.Skip(1);
+            reader.Byte(out var kind);
+            reader.U16(out var width);
+            reader.U16(out var height);
+            reader.Skip(13);
+            if (kind == (byte)StampKind.Raster) reader.Skip(width * height);
+        }
         reader.I32(out var slots);
         reader.Skip(35 * slots);
         reader.I32(out var issued);

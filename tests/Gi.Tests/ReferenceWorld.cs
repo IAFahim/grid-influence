@@ -11,6 +11,7 @@ internal sealed unsafe class ReferenceWorld
     private const int MaxSourceSlots = World.MaxSourceSlots;
     private const long MaxReachQ8 = 1L << 24;
     private const float MaxCellQ8 = 1073741824f;
+    private readonly byte _world;
     private readonly Queue<int> _free = new();
     private readonly List<GridData> _grids = new();
     private readonly List<(int Slot, Source From)> _journal = new();
@@ -29,6 +30,13 @@ internal sealed unsafe class ReferenceWorld
     private sbyte[] _pendingToGain = new sbyte[64];
     private int _recordTick;
     private bool _recording;
+
+    public ReferenceWorld(byte world)
+    {
+        _world = world;
+    }
+
+    private WorldCtx* Catalog => World.GetContext(_world);
 
     internal int Tick { get; set; }
 
@@ -65,7 +73,7 @@ internal sealed unsafe class ReferenceWorld
     public bool Splat(byte layer, float x, float y, byte stamp, sbyte gain)
     {
         if (layer >= _layers.Count || _layers[layer].Op != LayerOp.Base || !_layers[layer].Transient ||
-            !StampCatalog.Valid(stamp) || !float.IsFinite(x) || !float.IsFinite(y)) return false;
+            !StampCatalog.Valid(Catalog, stamp) || !float.IsFinite(x) || !float.IsFinite(y)) return false;
 
         _splats.Add(new Source
         {
@@ -143,7 +151,7 @@ internal sealed unsafe class ReferenceWorld
 
     public World.SourceId Place(byte layer, float x, float y, byte stamp, sbyte gain)
     {
-        if (layer >= _layers.Count || _layers[layer].Op != LayerOp.Base || !StampCatalog.Valid(stamp) ||
+        if (layer >= _layers.Count || _layers[layer].Op != LayerOp.Base || !StampCatalog.Valid(Catalog, stamp) ||
             !FootprintFits(stamp, 256) || !float.IsFinite(x) || !float.IsFinite(y)) return default;
 
         if (!_free.TryDequeue(out var slot))
@@ -511,7 +519,7 @@ internal sealed unsafe class ReferenceWorld
         {
             ref readonly var s = ref sources[i];
             if (!s.Alive || s.Gain == 0 || s.Layer != layer) continue;
-            var v = StampCatalog.Get(s.Stamp);
+            var v = StampCatalog.Get(Catalog, s.Stamp);
             if (!TileBake.Place(s.X, s.Y, g.OriginX, g.OriginY, g.ScaleQ8, size, v, s.Angle, s.Scale, precision,
                     out var p))
                 continue;
@@ -568,7 +576,7 @@ internal sealed unsafe class ReferenceWorld
 
     private void MarkDeposited(GridData g, LayerData ld, in Source s, HashSet<int> processed)
     {
-        var v = StampCatalog.Get(s.Stamp);
+        var v = StampCatalog.Get(Catalog, s.Stamp);
         if (!TileBake.Place(s.X, s.Y, g.OriginX, g.OriginY, g.ScaleQ8, g.Size, v, s.Angle, s.Scale,
                 _layers[s.Layer].Precision, out var p)) return;
         var x0 = Math.Max(p.X0, 0);
@@ -587,9 +595,9 @@ internal sealed unsafe class ReferenceWorld
         }
     }
 
-    private static void MarkCovered(GridData g, in Source s, Layer.Precision precision, HashSet<int> processed)
+    private void MarkCovered(GridData g, in Source s, Layer.Precision precision, HashSet<int> processed)
     {
-        var v = StampCatalog.Get(s.Stamp);
+        var v = StampCatalog.Get(Catalog, s.Stamp);
         if (!TileBake.Place(s.X, s.Y, g.OriginX, g.OriginY, g.ScaleQ8, g.Size, v, s.Angle, s.Scale,
                 precision, out var p)) return;
         var x0 = Math.Max(p.X0, 0);
@@ -868,7 +876,7 @@ internal sealed unsafe class ReferenceWorld
     private void Contribution(GridData g, byte layer, in Source s, int cx, int cy,
         ref BigInteger core, ref BigInteger tent, ref BigInteger bell)
     {
-        var v = StampCatalog.Get(s.Stamp);
+        var v = StampCatalog.Get(Catalog, s.Stamp);
         if (!TileBake.Place(s.X, s.Y, g.OriginX, g.OriginY, g.ScaleQ8, g.Size, v, s.Angle, s.Scale,
                 _layers[layer].Precision, out var p) || !p.Reaches(cx, cy)) return;
         var placement = p;
@@ -1402,7 +1410,7 @@ internal sealed unsafe class ReferenceWorld
 
     private bool FootprintFits(byte stamp, long scale)
     {
-        var v = StampCatalog.Get(stamp);
+        var v = StampCatalog.Get(Catalog, stamp);
         foreach (var g in _grids)
         {
             if (g.ScaleQ8 == 0) continue;

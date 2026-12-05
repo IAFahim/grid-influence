@@ -8,7 +8,7 @@ public class RedTeamTests
     public void RewoundPlaceIdStaysStaleAfterTheRevivedSourceIsRemoved()
     {
         var world = World.New();
-        var stamp = Stamp.Box(2, 2, 10);
+        var stamp = Stamp.Box(world, 2, 2, 10);
         try
         {
             Grid.New(world, 5, 0f, 0f, 32f);
@@ -33,7 +33,6 @@ public class RedTeamTests
         finally
         {
             World.Free(world);
-            Stamp.Free(stamp);
         }
     }
 
@@ -42,7 +41,7 @@ public class RedTeamTests
     {
         var a = World.New();
         var b = World.New();
-        var stamp = Stamp.Box(3, 3, 20);
+        var stamp = Stamp.Box(a, 3, 3, 20);
         try
         {
             Grid.New(a, 5, 0f, 0f, 32f);
@@ -67,7 +66,6 @@ public class RedTeamTests
         {
             World.Free(a);
             World.Free(b);
-            Stamp.Free(stamp);
         }
     }
 
@@ -76,7 +74,7 @@ public class RedTeamTests
     {
         var a = World.New();
         var b = World.New();
-        var stamp = Stamp.Box(2, 2, 10);
+        var stamp = Stamp.Box(a, 2, 2, 10);
         try
         {
             var grid = Grid.New(a, 5, 0f, 0f, 32f);
@@ -104,7 +102,6 @@ public class RedTeamTests
         {
             World.Free(a);
             World.Free(b);
-            Stamp.Free(stamp);
         }
     }
 
@@ -112,7 +109,7 @@ public class RedTeamTests
     public void PendingCellSplatKeepsItsStampShapeWhenTheIdIsFreedAndRebaked()
     {
         var world = World.New();
-        var small = Stamp.Box(2, 2, 10);
+        var small = Stamp.Box(world, 2, 2, 10);
         byte big = 0;
         var smallFreed = false;
         try
@@ -120,8 +117,8 @@ public class RedTeamTests
             var grid = Grid.New(world, 6, 0f, 0f, 64f);
             var layer = Layer.New(world, Layer.Residency.Transient, Layer.Precision.Cell);
             Assert.Equal(1, World.Splat(world, layer, new[] { 20f }, new[] { 20f }, small, 1));
-            smallFreed = Stamp.Free(small);
-            big = Stamp.Box(20, 20, 50);
+            smallFreed = Stamp.Free(world, small);
+            big = Stamp.Box(world, 20, 20, 50);
             World.Process(world);
 
             Assert.Equal(40, World.Query(world, grid, layer, 0, 0, 64, 64));
@@ -130,8 +127,7 @@ public class RedTeamTests
         finally
         {
             World.Free(world);
-            Stamp.Free(big);
-            if (!smallFreed) Stamp.Free(small);
+            if (!smallFreed) Stamp.Free(world, small);
         }
     }
 
@@ -140,7 +136,7 @@ public class RedTeamTests
     {
         var placeFirst = World.New();
         var gridFirst = World.New();
-        var stamp = Stamp.Box(200, 200, 100);
+        var stamp = SharedStamp.In(w => Stamp.Box(w, 200, 200, 100), placeFirst, gridFirst);
         try
         {
             Grid.New(placeFirst, 9, 0f, 0f, 512f);
@@ -172,7 +168,6 @@ public class RedTeamTests
         {
             World.Free(placeFirst);
             World.Free(gridFirst);
-            Stamp.Free(stamp);
         }
     }
 
@@ -180,7 +175,7 @@ public class RedTeamTests
     public void TentOnAGridAddedLaterIsSensedWhereTheCoarseGridSeesIt()
     {
         var world = World.New();
-        var tent = Stamp.Tent(200, 200, 100);
+        var tent = Stamp.Tent(world, 200, 200, 100);
         try
         {
             var coarse = Grid.New(world, 8, 0f, 0f, 256f);
@@ -205,7 +200,6 @@ public class RedTeamTests
         finally
         {
             World.Free(world);
-            Stamp.Free(tent);
         }
     }
 }

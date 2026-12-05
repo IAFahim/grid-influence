@@ -9,7 +9,7 @@ public sealed unsafe class AuditTransformOverlapTests
     public void SyncTransformsMustRejectAMaskThatOverlapsTheSecondHalfOfTheIdColumn()
     {
         var world = World.New();
-        var box = Stamp.Box(4, 4, 20);
+        var box = Stamp.Box(world, 4, 4, 20);
         var block = (byte*)NativeMemory.AllocZeroed((nuint)(16 * sizeof(World.SourceId) + 64));
         try
         {
@@ -42,7 +42,6 @@ public sealed unsafe class AuditTransformOverlapTests
         {
             NativeMemory.Free(block);
             World.Free(world);
-            Stamp.Free(box);
         }
     }
 }

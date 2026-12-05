@@ -92,7 +92,7 @@ internal sealed unsafe class StreamRunner
         _world = World.New();
         if (_fold is { } fold) World.ConfigureFoldLimits(_world, fold.I, fold.Q40);
         if (_uncached) World.DisableKernelInserts(_world);
-        _rw = new ReferenceWorld();
+        _rw = new ReferenceWorld(_world);
         _stamps = new byte[_setup.Stamps.Length];
         var maxCells = 1;
         foreach (var grid in _setup.Grids) maxCells = Math.Max(maxCells, 1 << grid.Power);
@@ -158,28 +158,28 @@ internal sealed unsafe class StreamRunner
                 switch (spec.Kind)
                 {
                     case StampKind.Box:
-                        stamp = Stamp.Box((ushort)spec.Width, (ushort)spec.Height, (sbyte)spec.Value);
+                        stamp = Stamp.Box(_world, (ushort)spec.Width, (ushort)spec.Height, (sbyte)spec.Value);
                         break;
                     case StampKind.Tent:
-                        stamp = Stamp.Tent((ushort)spec.Width, (ushort)spec.Height, (sbyte)spec.Value);
+                        stamp = Stamp.Tent(_world, (ushort)spec.Width, (ushort)spec.Height, (sbyte)spec.Value);
                         break;
                     case StampKind.Bell:
-                        stamp = Stamp.Bell((ushort)spec.Width, (ushort)spec.Height, (sbyte)spec.Value);
+                        stamp = Stamp.Bell(_world, (ushort)spec.Width, (ushort)spec.Height, (sbyte)spec.Value);
                         break;
                     case StampKind.Disk:
-                        stamp = Stamp.Disk((ushort)spec.Radius, (sbyte)spec.Value, (ushort)spec.Arc);
+                        stamp = Stamp.Disk(_world, (ushort)spec.Radius, (sbyte)spec.Value, (ushort)spec.Arc);
                         break;
                     case StampKind.Cone:
-                        stamp = Stamp.Cone((ushort)spec.Radius, (sbyte)spec.Value, (ushort)spec.Arc);
+                        stamp = Stamp.Cone(_world, (ushort)spec.Radius, (sbyte)spec.Value, (ushort)spec.Arc);
                         break;
                     case StampKind.Dome:
-                        stamp = Stamp.Dome((ushort)spec.Radius, (sbyte)spec.Value, (ushort)spec.Arc);
+                        stamp = Stamp.Dome(_world, (ushort)spec.Radius, (sbyte)spec.Value, (ushort)spec.Arc);
                         break;
                     default:
                         var rng = new SplitMix64(spec.DataSeed);
                         var data = new sbyte[spec.Width * spec.Height];
                         for (var i = 0; i < data.Length; i++) data[i] = (sbyte)(rng.NextInt(0, 201) - 100);
-                        stamp = Stamp.New(data, (ushort)spec.Width, (ushort)spec.Height);
+                        stamp = Stamp.New(_world, data, (ushort)spec.Width, (ushort)spec.Height);
                         break;
                 }
 
@@ -278,7 +278,6 @@ internal sealed unsafe class StreamRunner
         finally
         {
             World.Free(_world);
-            foreach (var stamp in _stamps) Stamp.Free(stamp);
         }
     }
 

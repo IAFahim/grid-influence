@@ -73,8 +73,8 @@ public sealed unsafe class PrecisionTests
     {
         Assert.True(Layer.Precision.TryCreate(phaseBits, 4, out var precision));
         var world = World.New();
-        var box = Stamp.Box(5, 5, 60);
-        var cone = Stamp.Cone(6, 80, 120);
+        var box = Stamp.Box(world, 5, 5, 60);
+        var cone = Stamp.Cone(world, 6, 80, 120);
         try
         {
             var grid = Grid.New(world, 7, 0f, 0f, 128f);
@@ -151,8 +151,6 @@ public sealed unsafe class PrecisionTests
         finally
         {
             World.Free(world);
-            Assert.True(Stamp.Free(box));
-            Assert.True(Stamp.Free(cone));
         }
     }
 
@@ -166,12 +164,12 @@ public sealed unsafe class PrecisionTests
         var world = World.New();
         var stamps = new[]
         {
-            Stamp.Box(7, 5, 90),
-            Stamp.Tent(9, 7, 110),
-            Stamp.Bell(11, 9, 100),
-            Stamp.New(new sbyte[] { 40, -20, 80, 10, 90, -50, 30, 70, 120 }, 3, 3),
-            Stamp.Disk(5, 85),
-            Stamp.Cone(6, 95, 150)
+            Stamp.Box(world, 7, 5, 90),
+            Stamp.Tent(world, 9, 7, 110),
+            Stamp.Bell(world, 11, 9, 100),
+            Stamp.New(world, new sbyte[] { 40, -20, 80, 10, 90, -50, 30, 70, 120 }, 3, 3),
+            Stamp.Disk(world, 5, 85),
+            Stamp.Cone(world, 6, 95, 150)
         };
         try
         {
@@ -231,7 +229,6 @@ public sealed unsafe class PrecisionTests
         finally
         {
             World.Free(world);
-            foreach (var stamp in stamps) Assert.True(Stamp.Free(stamp));
         }
     }
 

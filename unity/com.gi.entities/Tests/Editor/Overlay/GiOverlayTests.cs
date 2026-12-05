@@ -20,7 +20,7 @@ namespace Gi.Entities.Editor.Tests
         public void SetUp()
         {
             GiRuntime.CompleteAll();
-            GiOrphans.Reclaim(GiRuntime.Stamps);
+            GiLiveWorlds.Reclaim();
             if (Directory.Exists(Folder)) Directory.Delete(Folder, true);
         }
 

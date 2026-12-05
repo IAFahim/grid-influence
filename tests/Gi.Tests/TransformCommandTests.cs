@@ -13,13 +13,12 @@ public sealed class TransformCommandTests : IDisposable
     {
         _grid = Grid.New(_world, 6, 0f, 0f, 64f);
         _layer = Layer.New(_world);
-        _stamp = Stamp.Box(2, 2, 1);
+        _stamp = Stamp.Box(_world, 2, 2, 1);
     }
 
     public void Dispose()
     {
         World.Free(_world);
-        Assert.True(Stamp.Free(_stamp));
     }
 
     private static unsafe void AssertIdentical(byte a, byte gridA, byte layerA, byte b, byte gridB, byte layerB)
@@ -44,6 +43,7 @@ public sealed class TransformCommandTests : IDisposable
     public void SmallBatch_MatchesOrderedMoveTurnScaleIncludingEdgesAndRetraction()
     {
         var twin = World.New();
+        Assert.Equal(_stamp, Stamp.Box(twin, 2, 2, 1));
         var twinGrid = Grid.New(twin, 6, 0f, 0f, 64f);
         var twinLayer = Layer.New(twin);
         try
@@ -125,6 +125,7 @@ public sealed class TransformCommandTests : IDisposable
     public void FadesAndExpirySurviveTransformUpdatesAndLandOnTheScheduledTick()
     {
         var twin = World.New();
+        Assert.Equal(_stamp, Stamp.Box(twin, 2, 2, 1));
         var twinGrid = Grid.New(twin, 6, 0f, 0f, 64f);
         var twinLayer = Layer.New(twin);
         try
@@ -217,6 +218,7 @@ public sealed class TransformCommandTests : IDisposable
     {
         const int count = 9000;
         var twin = World.New();
+        Assert.Equal(_stamp, Stamp.Box(twin, 2, 2, 1));
         var twinGrid = Grid.New(twin, 6, 0f, 0f, 64f);
         var twinLayer = Layer.New(twin);
         try

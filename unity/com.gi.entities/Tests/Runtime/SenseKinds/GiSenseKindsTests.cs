@@ -57,7 +57,7 @@ namespace Gi.Entities.Tests
         public void SetUp()
         {
             GiRuntime.CompleteAll();
-            GiOrphans.Reclaim(GiRuntime.Stamps);
+            GiLiveWorlds.Reclaim();
         }
 
         private static Entity[] Scene(GiEcsFixture fixture, int probes, ulong seed, bool emitters, out float[] xs, out float[] zs)

@@ -15,13 +15,12 @@ public sealed class PlaneLimitTests
         var world = World.New();
         var grid = Grid.New(world, 8, 0f, 0f, 256f);
         var layer = Layer.New(world);
-        var stamp = Stamp.Box(1, 1, -128);
+        var stamp = Stamp.Box(world, 1, 1, -128);
         for (var i = 0; i < (1 << 20) - 1; i++)
             World.Place(world, layer, X, Y, stamp, -16);
         World.Process(world);
         Assert.Equal((short)32767, World.Query(world, grid, layer, CellX, CellY));
         World.Free(world);
-        Assert.True(Stamp.Free(stamp));
     }
 
     [Fact]
@@ -30,13 +29,12 @@ public sealed class PlaneLimitTests
         var world = World.New();
         var grid = Grid.New(world, 8, 0f, 0f, 256f);
         var layer = Layer.New(world);
-        var stamp = Stamp.Box(1, 1, -128);
+        var stamp = Stamp.Box(world, 1, 1, -128);
         for (var i = 0; i < 1 << 20; i++)
             World.Place(world, layer, X, Y, stamp, -16);
         World.Process(world);
         Assert.Equal((short)32767, World.Query(world, grid, layer, CellX, CellY));
         World.Free(world);
-        Assert.True(Stamp.Free(stamp));
     }
 
     [Fact]
@@ -45,13 +43,12 @@ public sealed class PlaneLimitTests
         var world = World.New();
         var grid = Grid.New(world, 8, 0f, 0f, 256f);
         var layer = Layer.New(world);
-        var stamp = Stamp.Tent(1, 1, -128);
+        var stamp = Stamp.Tent(world, 1, 1, -128);
         for (var i = 0; i < 4095; i++)
             World.Place(world, layer, X, Y, stamp, -16);
         World.Process(world);
         Assert.Equal((short)32767, World.Query(world, grid, layer, CellX, CellY));
         World.Free(world);
-        Assert.True(Stamp.Free(stamp));
     }
 
     [Fact]
@@ -60,13 +57,12 @@ public sealed class PlaneLimitTests
         var world = World.New();
         var grid = Grid.New(world, 8, 0f, 0f, 256f);
         var layer = Layer.New(world);
-        var stamp = Stamp.Tent(1, 1, -128);
+        var stamp = Stamp.Tent(world, 1, 1, -128);
         for (var i = 0; i < 4096; i++)
             World.Place(world, layer, X, Y, stamp, -16);
         World.Process(world);
         Assert.Equal((short)32767, World.Query(world, grid, layer, CellX, CellY));
         World.Free(world);
-        Assert.True(Stamp.Free(stamp));
     }
 
     [Fact]
@@ -75,13 +71,12 @@ public sealed class PlaneLimitTests
         var world = World.New();
         var grid = Grid.New(world, 8, 0f, 0f, 256f);
         var layer = Layer.New(world);
-        var stamp = Stamp.Bell(1, 1, -128);
+        var stamp = Stamp.Bell(world, 1, 1, -128);
         for (var i = 0; i < 4095; i++)
             World.Place(world, layer, X, Y, stamp, -16);
         World.Process(world);
         Assert.Equal((short)32767, World.Query(world, grid, layer, CellX, CellY));
         World.Free(world);
-        Assert.True(Stamp.Free(stamp));
     }
 
     [Fact]
@@ -90,13 +85,12 @@ public sealed class PlaneLimitTests
         var world = World.New();
         var grid = Grid.New(world, 8, 0f, 0f, 256f);
         var layer = Layer.New(world);
-        var stamp = Stamp.Bell(1, 1, -128);
+        var stamp = Stamp.Bell(world, 1, 1, -128);
         for (var i = 0; i < 4096; i++)
             World.Place(world, layer, X, Y, stamp, -16);
         World.Process(world);
         Assert.Equal((short)32767, World.Query(world, grid, layer, CellX, CellY));
         World.Free(world);
-        Assert.True(Stamp.Free(stamp));
     }
 
     [Fact]
@@ -117,8 +111,8 @@ public sealed class PlaneLimitTests
             index++;
         }
 
-        var box = Stamp.Box(2, 2, 127);
-        var raster = Stamp.New(new sbyte[] { 127, 127, 127, 126 }, 2, 2);
+        var box = SharedStamp.In(w => Stamp.Box(w, 2, 2, 127), world, twin);
+        var raster = SharedStamp.In(w => Stamp.New(w, new sbyte[] { 127, 127, 127, 126 }, 2, 2), world, twin);
         var excluded = default(World.SourceId);
         for (var i = 0; i < each; i++)
         {
@@ -146,7 +140,5 @@ public sealed class PlaneLimitTests
 
         World.Free(world);
         World.Free(twin);
-        Assert.True(Stamp.Free(box));
-        Assert.True(Stamp.Free(raster));
     }
 }

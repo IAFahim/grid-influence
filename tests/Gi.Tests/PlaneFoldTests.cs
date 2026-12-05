@@ -15,7 +15,7 @@ public unsafe class PlaneFoldTests
         var world = World.New();
         var grid = Grid.New(world, 8, 0f, 0f, 256f);
         var layer = Layer.New(world);
-        var stamp = Stamp.Box(1, 1, -128);
+        var stamp = Stamp.Box(world, 1, 1, -128);
         try
         {
             for (var i = 0; i < positive; i++) World.Place(world, layer, X, Y, stamp, -16);
@@ -30,7 +30,6 @@ public unsafe class PlaneFoldTests
         finally
         {
             World.Free(world);
-            Stamp.Free(stamp);
         }
     }
 
@@ -42,7 +41,7 @@ public unsafe class PlaneFoldTests
         var world = World.New();
         var grid = Grid.New(world, 8, 0f, 0f, 256f);
         var layer = Layer.New(world);
-        var stamp = kind == 0 ? Stamp.Tent(1, 1, -128) : Stamp.Bell(1, 1, -128);
+        var stamp = kind == 0 ? Stamp.Tent(world, 1, 1, -128) : Stamp.Bell(world, 1, 1, -128);
         try
         {
             var ids = new World.SourceId[1 << 13];
@@ -58,7 +57,6 @@ public unsafe class PlaneFoldTests
         finally
         {
             World.Free(world);
-            Stamp.Free(stamp);
         }
     }
 

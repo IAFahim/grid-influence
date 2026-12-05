@@ -13,9 +13,14 @@ public class TransientExclusionTests
     public void ExcludingASplatEqualsTheFieldWithoutIt(int phaseBits, bool saturate)
     {
         var rng = new Random(11 + phaseBits);
-        var stamps = new[] { Stamp.Box(4, 4, 9), Stamp.Tent(9, 9, 25), Stamp.Disk(4, 7) };
         var world = World.New();
         var twin = World.New();
+        var stamps = new[]
+        {
+            SharedStamp.In(w => Stamp.Box(w, 4, 4, 9), world, twin),
+            SharedStamp.In(w => Stamp.Tent(w, 9, 9, 25), world, twin),
+            SharedStamp.In(w => Stamp.Disk(w, 4, 7), world, twin)
+        };
         try
         {
             var precision = new Layer.Precision((byte)phaseBits, 0);
@@ -76,7 +81,6 @@ public class TransientExclusionTests
         {
             World.Free(world);
             World.Free(twin);
-            foreach (var s in stamps) Stamp.Free(s);
         }
     }
 
@@ -84,7 +88,7 @@ public class TransientExclusionTests
     public void PersistentLayersZeroGainAndBadStampsExcludeNothing()
     {
         var world = World.New();
-        var stamp = Stamp.Box(3, 3, 5);
+        var stamp = Stamp.Box(world, 3, 3, 5);
         try
         {
             Grid.New(world, 6, 0f, 0f, 64f);
@@ -107,7 +111,6 @@ public class TransientExclusionTests
         finally
         {
             World.Free(world);
-            Stamp.Free(stamp);
         }
     }
 }

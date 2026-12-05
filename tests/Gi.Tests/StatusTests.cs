@@ -8,7 +8,7 @@ public unsafe class StatusTests
     public void MutatorsReportWhyAWriteWasRejected()
     {
         var world = World.New();
-        var stamp = Stamp.Box(2, 2, 3);
+        var stamp = Stamp.Box(world, 2, 2, 3);
         try
         {
             Grid.New(world, 6, 0f, 0f, 64f);
@@ -55,7 +55,6 @@ public unsafe class StatusTests
         finally
         {
             World.Free(world);
-            Stamp.Free(stamp);
         }
     }
 
@@ -63,7 +62,7 @@ public unsafe class StatusTests
     public void ColumnReadsClassifyTheirOutcome()
     {
         var world = World.New();
-        var stamp = Stamp.Box(2, 2, 3);
+        var stamp = Stamp.Box(world, 2, 2, 3);
         try
         {
             Grid.New(world, 5, 0f, 0f, 32f);
@@ -103,7 +102,6 @@ public unsafe class StatusTests
         finally
         {
             World.Free(world);
-            Stamp.Free(stamp);
         }
     }
 }

@@ -8,7 +8,7 @@ public sealed unsafe class ReferenceFieldTests
     public void MinifiedRasterOutsidePaddedSampleRangeContributesZero()
     {
         var world = World.New();
-        var stamp = Stamp.New(new sbyte[] { 11, 37, -23, 61 }, 2, 2);
+        var stamp = Stamp.New(world, new sbyte[] { 11, 37, -23, 61 }, 2, 2);
         try
         {
             var grid = Grid.New(world, 5, 0f, 0f, 64f);
@@ -27,7 +27,6 @@ public sealed unsafe class ReferenceFieldTests
         finally
         {
             World.Free(world);
-            Assert.True(Stamp.Free(stamp));
         }
     }
 
@@ -37,7 +36,7 @@ public sealed unsafe class ReferenceFieldTests
     public void HugeBellFallbackMatchesIndependentRasterSamples(float radians)
     {
         var world = World.New();
-        var handle = Stamp.Bell(128, 128, 51);
+        var handle = Stamp.Bell(world, 128, 128, 51);
         try
         {
             var grid = new ReferenceGrid(32, 0, 0, 512);
@@ -58,7 +57,6 @@ public sealed unsafe class ReferenceFieldTests
         finally
         {
             World.Free(world);
-            Assert.True(Stamp.Free(handle));
         }
     }
 

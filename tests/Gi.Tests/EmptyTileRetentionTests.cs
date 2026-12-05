@@ -20,7 +20,7 @@ public class EmptyTileRetentionTests
     private static int[] Read(int kind, int later, bool processBetween)
     {
         var w = World.New();
-        var stamp = kind == 0 ? Stamp.Tent(16, 16, 1) : Stamp.Bell(16, 16, 1);
+        var stamp = kind == 0 ? Stamp.Tent(w, 16, 16, 1) : Stamp.Bell(w, 16, 16, 1);
         try
         {
             Grid.New(w, 6, 0f, 0f, 64f);
@@ -36,7 +36,6 @@ public class EmptyTileRetentionTests
         finally
         {
             World.Free(w);
-            Stamp.Free(stamp);
         }
     }
 }

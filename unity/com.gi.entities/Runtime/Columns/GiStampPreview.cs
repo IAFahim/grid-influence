@@ -2,6 +2,7 @@ using System;
 using Gi.Validation;
 using GiGrid = Gi.Grid;
 using GiLayer = Gi.Layer;
+using GiStamp = Gi.Stamp;
 using GiWorld = Gi.World;
 
 namespace Gi.Entities
@@ -51,7 +52,6 @@ namespace Gi.Entities
         public const float Center = Cells * 0.5f;
         public const sbyte Gain = 8;
 
-        private readonly GiStampRegistry _registry = new GiStampRegistry();
         private readonly byte _world;
         private readonly byte _exact;
         private readonly byte _cell;
@@ -67,7 +67,19 @@ namespace Gi.Entities
             _cell = GiLayer.New(_world, GiLayer.Precision.Cell);
         }
 
-        public int TemporaryStamps => _registry.LiveCount;
+        public int TemporaryStamps
+        {
+            get
+            {
+                if (_disposed) return 0;
+
+                var count = 0;
+                for (var stamp = 1; stamp < 256; stamp++)
+                    if (GiStamp.TryGetSpec(_world, (byte)stamp, out _))
+                        count++;
+                return count;
+            }
+        }
 
         public bool HasStamp => _has;
 
@@ -82,7 +94,16 @@ namespace Gi.Entities
                 return false;
             }
 
-            if (!_registry.TryAcquire(spec, cells, out _stamp))
+            try
+            {
+                _stamp = GiWorldBuilder.Bake(_world, spec, cells);
+            }
+            catch (ArgumentException)
+            {
+                error = "Gi could not create the stamp.";
+                return false;
+            }
+            catch (InvalidOperationException)
             {
                 error = "Gi could not create the stamp.";
                 return false;
@@ -97,7 +118,7 @@ namespace Gi.Entities
         {
             if (!_has) return;
 
-            _registry.Release(_stamp);
+            GiStamp.Free(_world, _stamp);
             _has = false;
             _stamp = 0;
         }

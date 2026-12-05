@@ -19,7 +19,7 @@ namespace Gi.Entities.Tests
         public void SetUp()
         {
             GiRuntime.CompleteAll();
-            GiOrphans.Reclaim(GiRuntime.Stamps);
+            GiLiveWorlds.Reclaim();
         }
 
         [TearDown]
@@ -31,11 +31,11 @@ namespace Gi.Entities.Tests
             _made.Clear();
         }
 
-        private static int DefinedStamps()
+        private static int DefinedStamps(byte world)
         {
             var count = 0;
             for (var stamp = 1; stamp < 256; stamp++)
-                if (GiStamp.TryGetSpec((byte)stamp, out _))
+                if (GiStamp.TryGetSpec(world, (byte)stamp, out _))
                     count++;
             return count;
         }
@@ -111,8 +111,8 @@ namespace Gi.Entities.Tests
             fixture.Complete();
             var first = fixture.Frame;
             Assert.That(first.Generation, Is.EqualTo(1u));
-            Assert.That(GiOrphans.LiveWorlds(), Is.EqualTo(1));
-            var stamps = DefinedStamps();
+            Assert.That(GiLiveWorlds.Count(), Is.EqualTo(1));
+            var stamps = DefinedStamps(first.World);
 
             profile.Layers[3].Shift = 2;
             fixture.SetProfile(profile.ToSpec());
@@ -122,8 +122,8 @@ namespace Gi.Entities.Tests
 
             Assert.That(second.Generation, Is.EqualTo(2u));
             Assert.That(second.ProfileHash, Is.Not.EqualTo(first.ProfileHash));
-            Assert.That(GiOrphans.LiveWorlds(), Is.EqualTo(1), "the old world was freed");
-            Assert.That(DefinedStamps(), Is.EqualTo(stamps), "no stamp leaked or was lost");
+            Assert.That(GiLiveWorlds.Count(), Is.EqualTo(1), "the old world was freed");
+            Assert.That(DefinedStamps(second.World), Is.EqualTo(stamps), "the new world baked every stamp");
             foreach (var entity in emitters)
             {
                 var source = fixture.Manager.GetComponentData<GiSource>(entity);
@@ -136,7 +136,7 @@ namespace Gi.Entities.Tests
             fixture.Tick(3);
             fixture.Complete();
             Assert.That(fixture.Frame.ProfileHash, Is.EqualTo(first.ProfileHash), "undoing the edit returns the same content hash");
-            Assert.That(DefinedStamps(), Is.EqualTo(stamps));
+            Assert.That(DefinedStamps(fixture.Frame.World), Is.EqualTo(stamps));
         }
     }
 }

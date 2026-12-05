@@ -164,7 +164,7 @@ namespace Gi.Entities.Tests
         public void E6_TheFixedStepGroupAndTheGiGroupRunInAnEditorWorld()
         {
             GiRuntime.CompleteAll();
-            GiOrphans.Reclaim(GiRuntime.Stamps);
+            GiLiveWorlds.Reclaim();
             var world = new EcsWorld("E6", WorldFlags.Editor);
             var systems = DefaultWorldInitialization.GetAllSystems(WorldSystemFilterFlags.Editor);
             DefaultWorldInitialization.AddSystemsToRootLevelSystemGroups(world, systems);

@@ -31,19 +31,16 @@ public sealed unsafe class AllocatorHookTests
         for (var i = 0; i < count; i++) World.Free(ids[i]);
     }
 
-    private static void DrainStamps()
+    private static void DrainWorlds()
     {
         DrainLiveWorlds();
-        for (var id = 1; id < StampCatalog.Count; id++)
-            if (StampCatalog.Get((byte)id)->Live != 0)
-                Stamp.Free((byte)id);
         World.Teardown();
     }
 
     [Fact]
     public void CountingHookSeesEveryAllocationAndFreesThemAll()
     {
-        DrainStamps();
+        DrainWorlds();
         _allocations = 0;
         _frees = 0;
         Assert.True(World.SetAllocator(&CountingAllocate, &CountingFree));
@@ -54,15 +51,15 @@ public sealed unsafe class AllocatorHookTests
         var persistent = Layer.New(world);
         var transient = Layer.New(world, Layer.Residency.Transient, Layer.Precision.Exact);
         var derived = Layer.Sum(world, persistent, 1, persistent, 0);
-        var box = Stamp.Box(8, 8, 40);
-        var tent = Stamp.Tent(12, 12, 40);
-        var cone = Stamp.Cone(8, 30, 90);
+        var box = Stamp.Box(world, 8, 8, 40);
+        var tent = Stamp.Tent(world, 12, 12, 40);
+        var cone = Stamp.Cone(world, 8, 30, 90);
         var samples = new sbyte[8 * 8];
         for (var i = 0; i < samples.Length; i++) samples[i] = (sbyte)(i % 8);
         byte raster;
         fixed (sbyte* data = samples)
         {
-            raster = Stamp.New(data, 8, 8);
+            raster = Stamp.New(world, data, 8, 8);
         }
 
         const int count = 64;
@@ -132,11 +129,9 @@ public sealed unsafe class AllocatorHookTests
         Assert.Equal(hookedAllocations, _allocations);
         Assert.Equal(hookedFrees, _frees);
 
+        var beforeFree = _frees;
         Assert.True(World.Free(world));
-        Assert.True(Stamp.Free(box));
-        Assert.True(Stamp.Free(tent));
-        Assert.True(Stamp.Free(cone));
-        Assert.True(Stamp.Free(raster));
+        Assert.True(_frees - beforeFree >= 4);
         Assert.True(World.Teardown());
 
         Assert.Equal(_allocations, _frees);
@@ -147,12 +142,11 @@ public sealed unsafe class AllocatorHookTests
         var plain = World.New();
         Grid.New(plain, 6, 0f, 0f, 64f);
         var plainLayer = Layer.New(plain);
-        var plainStamp = Stamp.Box(3, 3, 10);
+        var plainStamp = Stamp.Box(plain, 3, 3, 10);
         World.Place(plain, plainLayer, 10.5f, 10.5f, plainStamp, 1);
         World.Process(plain);
         Assert.Equal(10, World.QueryAt(plain, 0, plainLayer, 10.5f, 10.5f));
         Assert.True(World.Free(plain));
-        Assert.True(Stamp.Free(plainStamp));
         Assert.True(World.Teardown());
         Assert.Equal(defaultAllocations, _allocations);
         Assert.Equal(defaultFrees, _frees);
@@ -161,11 +155,11 @@ public sealed unsafe class AllocatorHookTests
     [Fact]
     public void SetAllocatorIsRefusedWhileGiHoldsNativeMemory()
     {
-        DrainStamps();
+        DrainWorlds();
         var world = World.New();
         Grid.New(world, 6, 0f, 0f, 64f);
         var layer = Layer.New(world);
-        var stamp = Stamp.Box(3, 3, 10);
+        var stamp = Stamp.Box(world, 3, 3, 10);
         World.Place(world, layer, 10.5f, 10.5f, stamp, 1);
         World.Process(world);
 
@@ -176,14 +170,13 @@ public sealed unsafe class AllocatorHookTests
         Assert.True(NativeHeap.HookFree == null);
 
         Assert.True(World.Free(world));
-        Assert.True(Stamp.Free(stamp));
         Assert.True(World.Teardown());
         Assert.True(World.SetAllocator(&CountingAllocate, &CountingFree));
 
         var hooked = World.New();
         Grid.New(hooked, 6, 0f, 0f, 64f);
         var hookedLayer = Layer.New(hooked);
-        World.Place(hooked, hookedLayer, 10.5f, 10.5f, Stamp.Box(3, 3, 10), 1);
+        World.Place(hooked, hookedLayer, 10.5f, 10.5f, Stamp.Box(hooked, 3, 3, 10), 1);
         World.Process(hooked);
         Assert.Equal(10, World.QueryAt(hooked, 0, hookedLayer, 10.5f, 10.5f));
         Assert.True(World.Free(hooked));
@@ -196,7 +189,7 @@ public sealed unsafe class AllocatorHookTests
     [Fact]
     public void SetAllocatorRejectsAHalfNullInstall()
     {
-        DrainStamps();
+        DrainWorlds();
         Assert.Throws<ArgumentException>(() => World.SetAllocator(&CountingAllocate, null));
         Assert.Throws<ArgumentException>(() => World.SetAllocator(null, &CountingFree));
         Assert.True(NativeHeap.HookAllocate == null);

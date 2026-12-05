@@ -12,21 +12,21 @@ public unsafe class ReferenceWorldTests
     {
         var rng = new Random(seed);
         var w = World.New();
-        var rw = new ReferenceWorld();
+        var rw = new ReferenceWorld(w);
         var stamps = new List<byte>();
         try
         {
-            stamps.Add(Stamp.Box(6, 4, 40));
-            stamps.Add(Stamp.Tent(8, 6, -35));
-            stamps.Add(Stamp.Bell(10, 8, 60));
-            stamps.Add(Stamp.Disk(5, 50));
-            stamps.Add(Stamp.Cone(7, -45));
-            stamps.Add(Stamp.Dome(9, 70));
-            stamps.Add(Stamp.Disk(6, 55, 135));
-            stamps.Add(Stamp.Cone(8, 65, 210));
-            stamps.Add(Stamp.Dome(8, -60, 270));
+            stamps.Add(Stamp.Box(w, 6, 4, 40));
+            stamps.Add(Stamp.Tent(w, 8, 6, -35));
+            stamps.Add(Stamp.Bell(w, 10, 8, 60));
+            stamps.Add(Stamp.Disk(w, 5, 50));
+            stamps.Add(Stamp.Cone(w, 7, -45));
+            stamps.Add(Stamp.Dome(w, 9, 70));
+            stamps.Add(Stamp.Disk(w, 6, 55, 135));
+            stamps.Add(Stamp.Cone(w, 8, 65, 210));
+            stamps.Add(Stamp.Dome(w, 8, -60, 270));
             ReadOnlySpan<sbyte> raster = [12, -25, 30, 45, -60, 15, 80, -10, 20, 35, -40, 50, -15, 25, -30, 60];
-            stamps.Add(Stamp.New(raster, 4, 4));
+            stamps.Add(Stamp.New(w, raster, 4, 4));
 
             var g0 = Grid.New(w, 6, 0f, 0f, 64f);
             var rg0 = rw.AddGrid(6, 0f, 0f, 64f);
@@ -204,7 +204,6 @@ public unsafe class ReferenceWorldTests
         finally
         {
             World.Free(w);
-            foreach (var s in stamps) Stamp.Free(s);
         }
     }
 

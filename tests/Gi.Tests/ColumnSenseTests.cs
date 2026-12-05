@@ -4,10 +4,10 @@ namespace Gi.Tests;
 
 public sealed class ColumnSenseTests : IDisposable
 {
-    private readonly byte _box = Stamp.Box(8, 8, 100);
-    private readonly byte _cone = Stamp.Cone(5, -80, 270);
+    private readonly byte _box;
+    private readonly byte _cone;
     private readonly byte _derived;
-    private readonly byte _dome = Stamp.Dome(6, 90);
+    private readonly byte _dome;
     private readonly byte _layer;
     private readonly World.SourceId _second;
     private readonly World.SourceId _third;
@@ -16,6 +16,9 @@ public sealed class ColumnSenseTests : IDisposable
     public ColumnSenseTests()
     {
         Grid.New(_world, 7, 0f, 0f, 128f);
+        _box = Stamp.Box(_world, 8, 8, 100);
+        _cone = Stamp.Cone(_world, 5, -80, 270);
+        _dome = Stamp.Dome(_world, 6, 90);
         _layer = Layer.New(_world);
         _derived = Layer.Sum(_world, _layer, 1, _layer, 2);
         var first = World.Place(_world, _layer, 40f, 40f, _box, 3);
@@ -30,9 +33,6 @@ public sealed class ColumnSenseTests : IDisposable
     public void Dispose()
     {
         World.Free(_world);
-        Assert.True(Stamp.Free(_box));
-        Assert.True(Stamp.Free(_dome));
-        Assert.True(Stamp.Free(_cone));
     }
 
     private World.SourceId ExcludeAt(int index)
@@ -339,33 +339,33 @@ public sealed class ColumnSenseTests : IDisposable
         Assert.Equal(2, derivedRecipe.SecondWeight);
         Assert.False(Layer.TryGetRecipe(_world, 31, out _));
 
-        Assert.True(Stamp.TryGetSpec(_box, out var boxSpec));
+        Assert.True(Stamp.TryGetSpec(_world, _box, out var boxSpec));
         Assert.Equal(Stamp.Shape.Box, boxSpec.StampShape);
         Assert.Equal(8, boxSpec.Width);
         Assert.Equal(100, boxSpec.Value);
         Assert.Equal(360, boxSpec.ArcDegrees);
 
-        Assert.True(Stamp.TryGetSpec(_cone, out var coneSpec));
+        Assert.True(Stamp.TryGetSpec(_world, _cone, out var coneSpec));
         Assert.Equal(Stamp.Shape.Cone, coneSpec.StampShape);
         Assert.Equal(270, coneSpec.ArcDegrees);
         Assert.Equal(-80, coneSpec.Value);
 
         for (ushort arc = 1; arc <= 360; arc++)
         {
-            var custom = Stamp.Dome(4, 42, arc);
+            var custom = Stamp.Dome(_world, 4, 42, arc);
             try
             {
-                Assert.True(Stamp.TryGetSpec(custom, out var customSpec));
+                Assert.True(Stamp.TryGetSpec(_world, custom, out var customSpec));
                 Assert.Equal(Stamp.Shape.Dome, customSpec.StampShape);
                 Assert.Equal(arc, customSpec.ArcDegrees);
             }
             finally
             {
-                Assert.True(Stamp.Free(custom));
+                Assert.True(Stamp.Free(_world, custom));
             }
         }
 
-        Assert.False(Stamp.TryGetSpec(0, out _));
+        Assert.False(Stamp.TryGetSpec(_world, 0, out _));
     }
 
     private static void FillCoordinates(Random random, Span<float> xs, Span<float> ys, int count)

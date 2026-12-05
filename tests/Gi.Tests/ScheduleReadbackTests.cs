@@ -17,8 +17,8 @@ public unsafe class ScheduleReadbackTests
     public void ReadBackMatchesTheReferenceAtEveryTick(int from, int to, int fadeTicks, int expireTicks)
     {
         var w = World.New();
-        var rw = new ReferenceWorld();
-        var stamps = new List<byte> { Stamp.Box(3, 3, 30) };
+        var rw = new ReferenceWorld(w);
+        var stamps = new List<byte> { Stamp.Box(w, 3, 3, 30) };
         try
         {
             Grid.New(w, 6, 0f, 0f, 64f);
@@ -50,7 +50,6 @@ public unsafe class ScheduleReadbackTests
         finally
         {
             World.Free(w);
-            foreach (var stamp in stamps) Stamp.Free(stamp);
         }
     }
 
@@ -58,7 +57,7 @@ public unsafe class ScheduleReadbackTests
     public void AMidFadeReadReportsTheRampAndTicksLeft()
     {
         var w = World.New();
-        var stamps = new List<byte> { Stamp.Box(3, 3, 30) };
+        var stamps = new List<byte> { Stamp.Box(w, 3, 3, 30) };
         try
         {
             Grid.New(w, 6, 0f, 0f, 64f);
@@ -88,7 +87,6 @@ public unsafe class ScheduleReadbackTests
         finally
         {
             World.Free(w);
-            foreach (var stamp in stamps) Stamp.Free(stamp);
         }
     }
 
@@ -96,7 +94,7 @@ public unsafe class ScheduleReadbackTests
     public void AFinishedFadeStopsReportingBeforeItsNominalEnd()
     {
         var w = World.New();
-        var stamps = new List<byte> { Stamp.Box(3, 3, 30) };
+        var stamps = new List<byte> { Stamp.Box(w, 3, 3, 30) };
         try
         {
             Grid.New(w, 6, 0f, 0f, 64f);
@@ -124,7 +122,6 @@ public unsafe class ScheduleReadbackTests
         finally
         {
             World.Free(w);
-            foreach (var stamp in stamps) Stamp.Free(stamp);
         }
     }
 
@@ -132,7 +129,7 @@ public unsafe class ScheduleReadbackTests
     public void APlainExpiryReportsRemainingTicksUntilRemoval()
     {
         var w = World.New();
-        var stamps = new List<byte> { Stamp.Box(3, 3, 30) };
+        var stamps = new List<byte> { Stamp.Box(w, 3, 3, 30) };
         try
         {
             Grid.New(w, 6, 0f, 0f, 64f);
@@ -164,7 +161,6 @@ public unsafe class ScheduleReadbackTests
         finally
         {
             World.Free(w);
-            foreach (var stamp in stamps) Stamp.Free(stamp);
         }
     }
 
@@ -172,7 +168,7 @@ public unsafe class ScheduleReadbackTests
     public void UnscheduledDeadAndRecycledSourcesReadFalse()
     {
         var w = World.New();
-        var stamps = new List<byte> { Stamp.Box(3, 3, 30) };
+        var stamps = new List<byte> { Stamp.Box(w, 3, 3, 30) };
         try
         {
             Grid.New(w, 6, 0f, 0f, 64f);
@@ -198,7 +194,6 @@ public unsafe class ScheduleReadbackTests
         finally
         {
             World.Free(w);
-            foreach (var stamp in stamps) Stamp.Free(stamp);
         }
     }
 
@@ -206,21 +201,20 @@ public unsafe class ScheduleReadbackTests
     public void AFreedWorldReadsFalse()
     {
         var w = World.New();
-        var stamps = new List<byte> { Stamp.Box(2, 2, 10) };
+        var stamps = new List<byte> { Stamp.Box(w, 2, 2, 10) };
         Grid.New(w, 5, 0f, 0f, 32f);
         var l = Layer.New(w);
         var id = World.Place(w, l, 5f, 5f, stamps[0], 3);
         World.Fade(w, id, 8, 4);
         World.Free(w);
         Assert.False(World.TryGetSchedule(w, id, out _, out _, out _, out _, out _, out _));
-        Stamp.Free(stamps[0]);
     }
 
     [Fact]
     public void ReadingAScheduleAllocatesNothing()
     {
         var w = World.New();
-        var stamps = new List<byte> { Stamp.Box(3, 3, 30) };
+        var stamps = new List<byte> { Stamp.Box(w, 3, 3, 30) };
         try
         {
             Grid.New(w, 6, 0f, 0f, 64f);
@@ -246,7 +240,6 @@ public unsafe class ScheduleReadbackTests
         finally
         {
             World.Free(w);
-            foreach (var stamp in stamps) Stamp.Free(stamp);
         }
     }
 
@@ -255,14 +248,12 @@ public unsafe class ScheduleReadbackTests
     {
         const int interrupt = 15;
         const int total = 90;
-        var stamps = new List<byte> { Stamp.Box(3, 3, 30), Stamp.Tent(5, 5, -20), Stamp.Cone(4, 25) };
         var page = new short[64 * 64];
-        try
         {
             var expected = new ulong[total];
             {
                 var w = World.New();
-                SeedDeterministicWorld(w, stamps);
+                SeedDeterministicWorld(w, DeterministicStamps(w));
                 for (var k = 1; k <= total; k++)
                 {
                     World.Process(w);
@@ -275,7 +266,7 @@ public unsafe class ScheduleReadbackTests
             var saved = new List<SavedSource>();
             {
                 var w = World.New();
-                var ids = SeedDeterministicWorld(w, stamps);
+                var ids = SeedDeterministicWorld(w, DeterministicStamps(w));
                 for (var k = 1; k <= interrupt; k++)
                 {
                     World.Process(w);
@@ -291,6 +282,7 @@ public unsafe class ScheduleReadbackTests
                 Grid.New(w, 6, 0f, 0f, 64f);
                 Layer.New(w, Layer.Precision.Cell);
                 Layer.New(w, Layer.Precision.Exact);
+                DeterministicStamps(w);
                 var drives = new List<Drive>();
                 foreach (var source in saved)
                 {
@@ -323,10 +315,6 @@ public unsafe class ScheduleReadbackTests
                 World.Free(w);
             }
         }
-        finally
-        {
-            foreach (var stamp in stamps) Stamp.Free(stamp);
-        }
     }
 
     [Theory]
@@ -348,12 +336,10 @@ public unsafe class ScheduleReadbackTests
         var maxCells = 1;
         foreach (var grid in setup.Grids) maxCells = Math.Max(maxCells, 1 << grid.Power);
         var page = new short[maxCells * maxCells];
-        var stamps = CreateStamps(setup);
-        try
         {
             var expected = new List<ulong>();
             {
-                using var h = new StreamHarness(setup, stamps, page, null, 0);
+                using var h = new StreamHarness(setup, page, null, 0);
                 foreach (var command in commands)
                 {
                     if (command.Op == StreamOp.Process)
@@ -371,7 +357,7 @@ public unsafe class ScheduleReadbackTests
             int savedCount;
             int resume;
             {
-                using var h = new StreamHarness(setup, stamps, page, null, 0);
+                using var h = new StreamHarness(setup, page, null, 0);
                 var frame = 0;
                 resume = -1;
                 for (var i = 0; i < commands.Count; i++)
@@ -404,7 +390,7 @@ public unsafe class ScheduleReadbackTests
             var mapping = new World.SourceId[savedCount];
             var drives = new List<Drive>();
             {
-                using var h = new StreamHarness(setup, stamps, page, handle => mapping[handle], savedCount);
+                using var h = new StreamHarness(setup, page, handle => mapping[handle], savedCount);
                 foreach (var source in saved)
                 {
                     var spec = source.Spec;
@@ -459,10 +445,6 @@ public unsafe class ScheduleReadbackTests
 
             Assert.True(scheduled > 0, $"stream {seed} had no schedule in flight at frame {interruptFrame}");
         }
-        finally
-        {
-            foreach (var stamp in stamps) Stamp.Free(stamp);
-        }
     }
 
     private static void CompareReadBackWithReference(byte w, ReferenceWorld rw, World.SourceId id)
@@ -507,6 +489,11 @@ public unsafe class ScheduleReadbackTests
         var delta = Math.Abs(source.FadeTo - source.FadeFrom);
         var step = (int)(((long)delta * Math.Max(elapsed, 0) + source.FadeTicks / 2) / source.FadeTicks);
         return step < delta;
+    }
+
+    private static List<byte> DeterministicStamps(byte w)
+    {
+        return [Stamp.Box(w, 3, 3, 30), Stamp.Tent(w, 5, 5, -20), Stamp.Cone(w, 4, 25)];
     }
 
     private static World.SourceId[] SeedDeterministicWorld(byte w, List<byte> stamps)
@@ -625,7 +612,7 @@ public unsafe class ScheduleReadbackTests
         return (sbyte)(from + (delta < 0 ? -step : step));
     }
 
-    private static byte[] CreateStamps(StreamSetup setup)
+    private static byte[] CreateStamps(byte world, StreamSetup setup)
     {
         var stamps = new byte[setup.Stamps.Length];
         for (var s = 0; s < setup.Stamps.Length; s++)
@@ -634,28 +621,28 @@ public unsafe class ScheduleReadbackTests
             switch (spec.Kind)
             {
                 case StampKind.Box:
-                    stamps[s] = Stamp.Box((ushort)spec.Width, (ushort)spec.Height, (sbyte)spec.Value);
+                    stamps[s] = Stamp.Box(world, (ushort)spec.Width, (ushort)spec.Height, (sbyte)spec.Value);
                     break;
                 case StampKind.Tent:
-                    stamps[s] = Stamp.Tent((ushort)spec.Width, (ushort)spec.Height, (sbyte)spec.Value);
+                    stamps[s] = Stamp.Tent(world, (ushort)spec.Width, (ushort)spec.Height, (sbyte)spec.Value);
                     break;
                 case StampKind.Bell:
-                    stamps[s] = Stamp.Bell((ushort)spec.Width, (ushort)spec.Height, (sbyte)spec.Value);
+                    stamps[s] = Stamp.Bell(world, (ushort)spec.Width, (ushort)spec.Height, (sbyte)spec.Value);
                     break;
                 case StampKind.Disk:
-                    stamps[s] = Stamp.Disk((ushort)spec.Radius, (sbyte)spec.Value, (ushort)spec.Arc);
+                    stamps[s] = Stamp.Disk(world, (ushort)spec.Radius, (sbyte)spec.Value, (ushort)spec.Arc);
                     break;
                 case StampKind.Cone:
-                    stamps[s] = Stamp.Cone((ushort)spec.Radius, (sbyte)spec.Value, (ushort)spec.Arc);
+                    stamps[s] = Stamp.Cone(world, (ushort)spec.Radius, (sbyte)spec.Value, (ushort)spec.Arc);
                     break;
                 case StampKind.Dome:
-                    stamps[s] = Stamp.Dome((ushort)spec.Radius, (sbyte)spec.Value, (ushort)spec.Arc);
+                    stamps[s] = Stamp.Dome(world, (ushort)spec.Radius, (sbyte)spec.Value, (ushort)spec.Arc);
                     break;
                 default:
                     var rng = new SplitMix64(spec.DataSeed);
                     var data = new sbyte[spec.Width * spec.Height];
                     for (var i = 0; i < data.Length; i++) data[i] = (sbyte)(rng.NextInt(0, 201) - 100);
-                    stamps[s] = Stamp.New(data, (ushort)spec.Width, (ushort)spec.Height);
+                    stamps[s] = Stamp.New(world, data, (ushort)spec.Width, (ushort)spec.Height);
                     break;
             }
         }
@@ -699,14 +686,14 @@ public unsafe class ScheduleReadbackTests
         public byte WorldId;
 
         public StreamHarness(
-            StreamSetup setup, byte[] stamps, short[] page, Func<int, World.SourceId>? remap, int remapped)
+            StreamSetup setup, short[] page, Func<int, World.SourceId>? remap, int remapped)
         {
             _setup = setup;
-            _stamps = stamps;
             _page = page;
             _remap = remap;
             _remapped = remapped;
             WorldId = World.New();
+            _stamps = CreateStamps(WorldId, setup);
             foreach (var grid in setup.Grids) Grid.New(WorldId, grid.Power, grid.X, grid.Y, grid.Size);
             for (var l = 0; l < setup.Layers.Length; l++)
             {

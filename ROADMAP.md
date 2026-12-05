@@ -885,7 +885,6 @@ QUESTIONS: <for the owner or for Claude>
 | `TransformRange.Keys` skip hints | comparing against the internal anchor is always correct; hints are deferred to X-4 |
 | per-chunk copy-on-write for Rewind | under netcode rollback it costs O(chunks); the per-slot journal costs O(changed) |
 | "fix R3 by saturating" | not exact; promotion is |
-| a per-world stamp registry | an API break with no measured gain |
 
 **Theorem check: why masked main is the oracle at every precision.**
 

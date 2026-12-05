@@ -129,7 +129,7 @@ namespace Gi.Entities
             GiRuntime.CompleteAll();
             state.EntityManager.CompleteAllTrackedJobs();
             var frame = state.EntityManager.GetComponentData<GiFrame>(_frame);
-            if (frame.Alive) GiWorldBuilder.Release(frame.World, frame.Tables, GiRuntime.Stamps);
+            if (frame.Alive) GiWorldBuilder.Release(frame.World);
             _generation = Math.Max(_generation, frame.Generation);
             frame.Generation = 0u;
             _builtHash = 0ul;
@@ -145,7 +145,7 @@ namespace Gi.Entities
             byte world = 0;
             var tables = default(GiTables);
             var status = intact
-                ? GiWorldBuilder.TryBuild(grids, layers, stamps, cells, GiRuntime.Stamps, out world, out tables)
+                ? GiWorldBuilder.TryBuild(grids, layers, stamps, cells, out world, out tables)
                 : GiBuildStatus.Unexpected;
             if (!intact || status != GiBuildStatus.Built)
             {
@@ -193,7 +193,7 @@ namespace Gi.Entities
         private void Release(ref SystemState state)
         {
             var frame = state.EntityManager.GetComponentData<GiFrame>(_frame);
-            if (frame.Alive) GiWorldBuilder.Release(frame.World, frame.Tables, GiRuntime.Stamps);
+            if (frame.Alive) GiWorldBuilder.Release(frame.World);
             _generation = Math.Max(_generation, frame.Generation);
             frame.Generation = 0u;
             frame.ProfileHash = 0ul;
