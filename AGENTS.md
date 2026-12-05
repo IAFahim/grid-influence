@@ -34,7 +34,13 @@ dotnet test tests/Gi.Tests -c Release -p:GiHosted=true
 dotnet run --project samples/world -c Release --no-build
 dotnet run --project benchmarks -c Release --no-build -- --verify
 DOTNET_EnableHWIntrinsic=0 dotnet run --project benchmarks -c Release --no-build -- --verify
+jb inspectcode Gi.slnx --severity=WARNING --build --output=inspect.json   # CI fails on any finding
 ```
+
+CI's `inspect` job fails on any JetBrains finding at warning level, which the compiler does not
+report: unused parameters and locals, redundant qualifiers and usings, private static field
+names. Install the tool with `dotnet tool install --global jetbrains.resharper.globaltools` and
+read `inspect.json` before pushing; a refactor that removes a use of a parameter leaves one behind.
 
 Changes that can move a timing also run `dotnet run --project benchmarks -c Release --no-build -- --gate` on one
 pinned core (`taskset -c 0`), and refresh `benchmarks/gate-baseline.json` with `--gate --update` only
