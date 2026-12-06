@@ -796,6 +796,45 @@ public unsafe class SnapshotTests
     }
 
     [Fact]
+    public void RestoreRejectsStaleTileIndicesOutsideTheGridBeforeApplying()
+    {
+        var source = World.New();
+        var target = World.New();
+        try
+        {
+            Grid.New(source, 5, 0f, 0f, 32f);
+            var layer = Layer.New(source, Layer.Residency.Transient, Layer.Precision.Cell);
+            var stamp = Stamp.Box(source, 3, 3, 40);
+            World.Splat(source, layer, new[] { 16f }, new[] { 16f }, stamp, 8);
+            World.Process(source);
+            var buffer = Snapshot(source);
+            SectionLayout(buffer, 0, layer, out _, out var pairs);
+            var staleTile = pairs - sizeof(uint);
+            Assert.Equal(1, System.Buffers.Binary.BinaryPrimitives.ReadInt32LittleEndian(buffer.AsSpan(staleTile - sizeof(int))));
+            Assert.Equal(0u, System.Buffers.Binary.BinaryPrimitives.ReadUInt32LittleEndian(buffer.AsSpan(staleTile)));
+
+            var empty = Snapshot(target);
+            foreach (var outside in new[] { uint.MaxValue, 1u })
+            {
+                Rejects(buffer, target, data =>
+                    System.Buffers.Binary.BinaryPrimitives.WriteUInt32LittleEndian(data.AsSpan(staleTile), outside));
+                Assert.Equal(empty, Snapshot(target));
+            }
+
+            Assert.True(World.TryRestore(target, buffer));
+            Assert.Equal(buffer, Snapshot(target));
+            World.Process(source);
+            World.Process(target);
+            Assert.Equal(Snapshot(source), Snapshot(target));
+        }
+        finally
+        {
+            World.Free(target);
+            World.Free(source);
+        }
+    }
+
+    [Fact]
     public void RestoreRejectsSparsePairsNamingLiveTiles()
     {
         var a = World.New();

@@ -12,7 +12,8 @@ namespace Gi.Entities.Editor
         private readonly GiFieldModel _model = new GiFieldModel();
         private DropdownField _worlds;
         private DropdownField _grids;
-        private DropdownField _layers;
+        private Button _showInScene;
+        private PopupField<int> _layers;
         private Image _heatmap;
         private Image _tiles;
         private Toggle _occupancy;
@@ -35,29 +36,42 @@ namespace Gi.Entities.Editor
 
         public void CreateGUI()
         {
-            var root = rootVisualElement;
+            var root = new ScrollView { style = { flexGrow = 1 } };
+            rootVisualElement.Add(root);
             _worlds = new DropdownField("ECS world");
             _grids = new DropdownField("Grid");
-            _layers = new DropdownField("Layer");
+            _layers = new PopupField<int>
+            {
+                label = "Layer",
+                formatSelectedValueCallback = LayerLabel,
+                formatListItemCallback = LayerLabel,
+            };
             _worlds.RegisterValueChangedCallback(_ => Reselect(true));
             _grids.RegisterValueChangedCallback(_ => Reselect(false));
             _layers.RegisterValueChangedCallback(_ => Reselect(false));
             root.Add(_worlds);
             root.Add(_grids);
             root.Add(_layers);
+            _showInScene = new Button(() => GiSceneOverlay.ShowLayer(_model.EcsWorld, _model.Grid, _model.LayerKey))
+            {
+                text = "Show This Layer in Scene View",
+            };
+            root.Add(_showInScene);
 
             _heatmap = new Image { scaleMode = ScaleMode.ScaleToFit };
-            _heatmap.style.width = 512;
-            _heatmap.style.height = 512;
+            _heatmap.style.width = Length.Percent(100);
+            _heatmap.style.height = Length.Percent(100);
             _heatmap.RegisterCallback<PointerMoveEvent>(OnPointerMove);
             _heatmap.RegisterCallback<PointerDownEvent>(OnPointerDown);
             _tiles = new Image { scaleMode = ScaleMode.ScaleToFit, pickingMode = PickingMode.Ignore };
             _tiles.style.position = Position.Absolute;
-            _tiles.style.width = 512;
-            _tiles.style.height = 512;
-            var stage = new VisualElement();
-            stage.style.width = 512;
-            stage.style.height = 512;
+            _tiles.style.width = Length.Percent(100);
+            _tiles.style.height = Length.Percent(100);
+            var stage = new VisualElement { style = { width = Length.Percent(100), maxWidth = 512 } };
+            stage.RegisterCallback<GeometryChangedEvent>(change =>
+            {
+                if (change.newRect.width != change.oldRect.width) stage.style.height = change.newRect.width;
+            });
             stage.Add(_heatmap);
             stage.Add(_tiles);
             root.Add(stage);
@@ -67,8 +81,25 @@ namespace Gi.Entities.Editor
             root.Add(_occupancy);
             root.Add(_changed);
             _reach = new Slider("Reach (world units)", 1f, 64f) { value = _model.Reach, showInputField = true };
-            _reach.RegisterValueChangedCallback(change => _model.Reach = change.newValue);
+            _reach.RegisterValueChangedCallback(change =>
+            {
+                _model.Reach = change.newValue;
+                ReportProbe();
+            });
             root.Add(_reach);
+            var threshold = new IntegerField("Minimum value for nearest match")
+            {
+                value = _model.Threshold,
+                tooltip = "Nearest finds the closest cell at or above this value.",
+            };
+            threshold.RegisterValueChangedCallback(change =>
+            {
+                var value = Mathf.Clamp(change.newValue, short.MinValue, short.MaxValue);
+                threshold.SetValueWithoutNotify(value);
+                _model.Threshold = (short)value;
+                ReportProbe();
+            });
+            root.Add(threshold);
             _readout = new Label("Move over the heatmap to probe.");
             root.Add(_readout);
             root.Add(new Button(() => _model.Pin()) { text = "Pin probe" });
@@ -113,7 +144,12 @@ namespace Gi.Entities.Editor
             if (names.Count == 0)
             {
                 _worlds.SetValueWithoutNotify(string.Empty);
+                _grids.choices = new List<string>();
+                _grids.SetValueWithoutNotify(string.Empty);
+                _layers.choices = new List<int>();
+                _layers.SetEnabled(false);
                 _model.Select(null, 0, 0);
+                _showInScene.SetEnabled(false);
                 return;
             }
 
@@ -131,21 +167,30 @@ namespace Gi.Entities.Editor
                 var grids = new List<string>();
                 foreach (var grid in info.Grids) grids.Add(grid.Index + ": 2^" + grid.Power + " cells over " + grid.Size.ToString("0.##", CultureInfo.InvariantCulture));
                 _grids.choices = grids;
-                if (grids.Count > 0) _grids.SetValueWithoutNotify(grids[0]);
-                var layers = new List<string>();
-                for (var i = 0; i < info.LayerCount; i++) layers.Add("Layer " + i);
+                if (!grids.Contains(_grids.value)) _grids.SetValueWithoutNotify(grids.Count == 0 ? string.Empty : grids[0]);
+                var layers = new List<int>();
+                for (var key = 0; key < info.LayerCount; key++) layers.Add(key);
                 _layers.choices = layers;
-                if (layers.Count > 0) _layers.SetValueWithoutNotify(layers[0]);
+                _layers.SetEnabled(layers.Count > 0);
+                _layers.SetValueWithoutNotify(layers.Contains(_layers.value) && _model.EcsWorld == info.EcsWorld ? _layers.value : 0);
             }
 
-            var gridIndex = Mathf.Max(0, _grids.choices == null ? 0 : new List<string>(_grids.choices).IndexOf(_grids.value));
-            var layerIndex = Mathf.Max(0, _layers.choices == null ? 0 : new List<string>(_layers.choices).IndexOf(_layers.value));
-            _model.Select(_worlds.value, gridIndex, layerIndex);
+            var gridIndex = _grids.choices.IndexOf(_grids.value);
+            _model.Select(gridIndex >= 0 && _layers.choices.Count > 0 ? info.EcsWorld : null, gridIndex, _layers.value);
+            _showInScene.SetEnabled(_model.EcsWorld != null);
+        }
+
+        private string LayerLabel(int key)
+        {
+            return GiInspectorBoard.Find(_worlds.value)?.LayerLabel(key) ?? string.Empty;
         }
 
         private void OnPointerMove(PointerMoveEvent move)
         {
-            if (TryWorld(move.localPosition, out var world)) _model.Hover(world);
+            if (!TryWorld(move.localPosition, out var world)) return;
+
+            _model.Hover(world);
+            ReportProbe();
         }
 
         private void OnPointerDown(PointerDownEvent down)
@@ -162,6 +207,8 @@ namespace Gi.Entities.Editor
             if (view == null || view.Mirror == null) return false;
 
             var size = _heatmap.contentRect;
+            if (size.width <= 0f || size.height <= 0f) return false;
+
             var cell = new Vector2(view.Region.x + local.x / size.width * view.Region.width,
                 view.Region.y + (1f - local.y / size.height) * view.Region.height);
             world = _model.CellToWorld(cell);
@@ -201,13 +248,14 @@ namespace Gi.Entities.Editor
             return value.ToString("0.##", CultureInfo.InvariantCulture);
         }
 
-        private void Report()
+        private void ReportProbe()
         {
             var text = new System.Text.StringBuilder();
             if (_model.HasCursor)
             {
                 text.Append("(").Append(F(_model.Cursor.x)).Append(", ").Append(F(_model.Cursor.y)).Append(")");
                 if (_model.TryLatest(GiProbeKind.Value, out var value)) text.Append("  value ").Append(value.Value);
+                else text.Append("  Waiting for a simulation update");
                 if (_model.TryLatest(GiProbeKind.Gradient, out var gradient))
                     text.Append("  gradient (").Append(F(gradient.GradientX)).Append(", ").Append(F(gradient.GradientY)).Append(")");
                 if (_model.TryLatest(GiProbeKind.Area, out var area)) text.Append("  area ").Append(area.Total);
@@ -216,7 +264,7 @@ namespace Gi.Entities.Editor
                 if (_model.TryLatest(GiProbeKind.Nearest, out var near))
                 {
                     if (near.Ok) text.Append("  nearest ").Append(near.Value).Append(" at (").Append(F(near.PositionX)).Append(", ").Append(F(near.PositionY)).Append(")");
-                    else text.Append("  nothing in reach");
+                    else text.Append("  no cell in reach at or above ").Append(_model.Threshold);
                 }
             }
             else
@@ -225,7 +273,11 @@ namespace Gi.Entities.Editor
             }
 
             _readout.text = text.ToString();
+        }
 
+        private void Report()
+        {
+            ReportProbe();
             _pinList.Clear();
             foreach (var pin in _model.Pins)
             {

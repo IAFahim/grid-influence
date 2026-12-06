@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Text;
 using Unity.Collections;
 using Unity.Entities;
 
@@ -32,6 +33,17 @@ namespace Gi.Entities.Authoring
             AddBlobAsset(ref blob, out _);
             var entity = GetEntity(TransformUsageFlags.None);
             AddComponent(entity, new GiProfileReference { Value = blob });
+
+            var names = new string[profile.Layers.Count];
+            for (var i = 0; i < names.Length; i++) names[i] = profile.Layers[i].name;
+            var utf8 = Encoding.UTF8.GetBytes(string.Join("\0", names));
+            using var builder = new BlobBuilder(Allocator.Temp);
+            ref var root = ref builder.ConstructRoot<GiLayerNamesBlob>();
+            var bytes = builder.Allocate(ref root.Utf8, utf8.Length);
+            for (var i = 0; i < utf8.Length; i++) bytes[i] = utf8[i];
+            var labels = builder.CreateBlobAssetReference<GiLayerNamesBlob>(Allocator.Persistent);
+            AddBlobAsset(ref labels, out _);
+            AddComponent(entity, new GiLayerNames { Value = labels });
         }
     }
 }

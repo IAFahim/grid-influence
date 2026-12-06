@@ -18,6 +18,8 @@ namespace Gi.Entities.Editor
         private GiStampAsset _stamp;
         private Texture2D _exactTexture;
         private Texture2D _cellTexture;
+        private ObjectField _picker;
+        private VisualElement _stampWatch;
         private Image _exactImage;
         private Image _cellImage;
         private GiIssueBox _issues;
@@ -54,6 +56,8 @@ namespace Gi.Entities.Editor
         public void Edit(GiStampAsset stamp)
         {
             _stamp = stamp;
+            _picker?.SetValueWithoutNotify(stamp);
+            WatchStamp();
             Refresh();
         }
 
@@ -72,8 +76,7 @@ namespace Gi.Entities.Editor
             var issues = new List<GiProfileIssue>();
             if (_stamp == null)
             {
-                _preview.Clear();
-                Draw();
+                ClearPreview();
                 Report(issues, "Choose a stamp.");
                 return;
             }
@@ -82,31 +85,31 @@ namespace Gi.Entities.Editor
             var spec = _stamp.ToSpec(cells);
             if (!GiStampPreview.TryFootprint(spec, _scale, out var footprint)) issues.Add(new GiProfileIssue(GiProfileSection.Stamp, 0, footprint));
             if (!_preview.Set(spec, cells.ToArray(), out var error))
-            {
                 issues.Add(new GiProfileIssue(GiProfileSection.Stamp, 0, error));
-                Draw();
+            if (issues.Count != 0)
+            {
+                ClearPreview();
                 Report(issues, "No preview.");
                 return;
             }
 
-            if (issues.Count == 0)
-            {
-                LastHash = _preview.Render(new GiPreviewPose(_phaseX, _phaseY, _angleDegrees * Mathf.Deg2Rad, _scale), _exact, _cell, out var bounds);
-                LastBounds = bounds;
-            }
-
+            LastHash = _preview.Render(new GiPreviewPose(_phaseX, _phaseY, _angleDegrees * Mathf.Deg2Rad, _scale), _exact, _cell, out var bounds);
+            LastBounds = bounds;
             Draw();
-            Report(issues, issues.Count == 0
-                ? "Footprint " + LastBounds.Width + " x " + LastBounds.Height + " cells, hash " + LastHash.ToString("x16", System.Globalization.CultureInfo.InvariantCulture) + "."
-                : "No preview.");
+            Report(issues, "Footprint " + LastBounds.Width + " x " + LastBounds.Height + " cells, hash " +
+                           LastHash.ToString("x16", System.Globalization.CultureInfo.InvariantCulture) + ".");
         }
 
         public void CreateGUI()
         {
             var root = rootVisualElement;
-            var picker = new ObjectField("Stamp") { objectType = typeof(GiStampAsset), allowSceneObjects = false };
-            picker.RegisterValueChangedCallback(change => Edit(change.newValue as GiStampAsset));
-            root.Add(picker);
+            _picker = new ObjectField("Stamp") { objectType = typeof(GiStampAsset), allowSceneObjects = false };
+            _picker.SetValueWithoutNotify(_stamp);
+            _picker.RegisterValueChangedCallback(change => Edit(change.newValue as GiStampAsset));
+            root.Add(_picker);
+            _stampWatch = new VisualElement { style = { display = DisplayStyle.None } };
+            root.Add(_stampWatch);
+            WatchStamp();
             root.Add(Slider("Phase X", 0f, 1f, _phaseX, value => SetPose(value, _phaseY, _angleDegrees, _scale)));
             root.Add(Slider("Phase Y", 0f, 1f, _phaseY, value => SetPose(_phaseX, value, _angleDegrees, _scale)));
             root.Add(Slider("Angle", 0f, 360f, _angleDegrees, value => SetPose(_phaseX, _phaseY, value, _scale)));
@@ -135,8 +138,26 @@ namespace Gi.Entities.Editor
             Refresh();
         }
 
+        private void WatchStamp()
+        {
+            if (_stampWatch == null) return;
+
+            _stampWatch.Clear();
+            if (_stamp == null) return;
+
+            var tracker = new VisualElement();
+            _stampWatch.Add(tracker);
+            tracker.TrackSerializedObjectValue(new SerializedObject(_stamp), _ => Refresh());
+        }
+
+        private void OnEnable()
+        {
+            Undo.undoRedoPerformed += Refresh;
+        }
+
         private void OnDisable()
         {
+            Undo.undoRedoPerformed -= Refresh;
             _preview?.Dispose();
             _preview = null;
             if (_exactTexture != null) DestroyImmediate(_exactTexture);
@@ -174,6 +195,15 @@ namespace Gi.Entities.Editor
         private static Texture2D NewTexture()
         {
             return new Texture2D(Cells, Cells, TextureFormat.RGBA32, false) { filterMode = FilterMode.Point, hideFlags = HideFlags.HideAndDontSave };
+        }
+
+        private void ClearPreview()
+        {
+            _preview.Clear();
+            LastHash = 0;
+            LastBounds = new GiPreviewBounds(0, 0, -1, -1);
+            if (_exactImage != null) _exactImage.image = null;
+            if (_cellImage != null) _cellImage.image = null;
         }
 
         private void Draw()

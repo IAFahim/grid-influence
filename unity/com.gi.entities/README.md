@@ -72,12 +72,12 @@ that hear footsteps), **Read** (a game job that reads the field).
 2. A red box says the profile has no binding that writes the gradient. Click **Fix bindings**: the
    profile gets the row it needs, and the box goes away.
 3. Press **Play**. Open **Window > Entities > Hierarchy**, select the sphere, and look at
-   **Gi Sensor Gradient** in the Inspector: its x is above 0, because it points uphill, towards the
-   cube. A game system reads it from there.
+   **Gi Sensor Gradient** in the Inspector. The X value should be negative because the strongest
+   influence is to the left, toward the cube at X = 0. A game system reads it from there.
 
 Each sense you tick (Value, Gradient, Area, Max, Nearest) needs its own row in the profile's
-**Bindings**. **Fix bindings** adds or mends them, and the red box says when one is missing or
-disagrees with the sensor.
+**Bindings**. **Fix bindings** adds a row when the output has no writer. If an existing binding
+disagrees with the sensor, the red box explains what to match or edit in the profile.
 
 ### 4. Nothing shows? Check these
 

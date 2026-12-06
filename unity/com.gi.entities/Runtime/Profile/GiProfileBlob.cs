@@ -17,4 +17,14 @@ namespace Gi.Entities
     {
         public BlobAssetReference<GiProfileBlob> Value;
     }
+
+    public struct GiLayerNamesBlob
+    {
+        public BlobArray<byte> Utf8;
+    }
+
+    public struct GiLayerNames : IComponentData
+    {
+        public BlobAssetReference<GiLayerNamesBlob> Value;
+    }
 }

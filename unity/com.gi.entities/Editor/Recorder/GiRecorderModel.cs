@@ -1,9 +1,9 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.IO;
 using System.Text;
 using Gi.Entities.Presentation;
-using GiWorld = Gi.World;
 
 namespace Gi.Entities.Editor
 {
@@ -20,7 +20,7 @@ namespace Gi.Entities.Editor
 
         public bool HasWorld { get; private set; }
 
-        public string Message { get; private set; } = string.Empty;
+        public string Message { get; internal set; } = string.Empty;
 
         public GiReplay Replay => _replay;
 
@@ -112,7 +112,11 @@ namespace Gi.Entities.Editor
                 return 0;
             }
 
-            if (!_recorder.TryWindow(out _, out var last)) return 0;
+            if (!_recorder.TryWindow(out _, out var last))
+            {
+                Message = "Nothing is recorded.";
+                return 0;
+            }
 
             if (_replay == null || _replayTick != last)
                 if (!ReplayTo(last))
@@ -121,41 +125,121 @@ namespace Gi.Entities.Editor
 
             GiRuntime.CompleteAll();
             _replay.Diff(_recorder.Hashes, _diff);
-            Message = _diff.Count == 0 ? "The replay and the live field agree." : _diff.Count + " tiles differ between the replay and the live field.";
+            if (_diff.Count > 0) Message = _diff.Count + " tiles differ from the recording at tick " + last + ".";
+            else if (_replay.Status == GiReplayStatus.Matching || _replay.Status == GiReplayStatus.Ready)
+                Message = "Replay matches the recording at tick " + last + ".";
+            else Message = "The replay diverged while verifying the recording through tick " + last + ".";
             return _diff.Count;
         }
 
         public GiExportStatus Export(string folder, int fromTick, int toTick, out string path)
         {
+            return WriteExport(folder, null, false, fromTick, toTick, out path);
+        }
+
+        internal void ExportTo(string path, bool replace, int fromTick, int toTick)
+        {
+            WriteExport(null, path, replace, fromTick, toTick, out _);
+        }
+
+        private GiExportStatus WriteExport(string folder, string destination, bool replace, int fromTick, int toTick, out string path)
+        {
             path = null;
-            if (!HasWorld) return GiExportStatus.EmptyRange;
+            if (!TryStatus(out _, out var first, out var last, out _))
+            {
+                Message = "Nothing is recorded.";
+                return GiExportStatus.EmptyRange;
+            }
 
-            GiRuntime.CompleteAll();
-            _recorder = GiRecorderGate.Find(GiWorldId);
-            if (_recorder == null || !_recorder.TryPlan(fromTick, toTick, out var keyframe, out var ticks)) return GiExportStatus.EmptyRange;
+            if (fromTick < first || toTick > last || fromTick > toTick)
+            {
+                Message = "Choose ticks from " + first + " to " + last + ".";
+                return GiExportStatus.EmptyRange;
+            }
 
-            var name = "Range_" + keyframe.Tick + "_" + toTick;
+            if (!_recorder.TryPlan(fromTick, toTick, out var keyframe, out var ticks))
+            {
+                Message = "Cannot export the chosen ticks.";
+                return GiExportStatus.EmptyRange;
+            }
+
+            if (ticks.Count == 0)
+            {
+                Message = "Choose an end tick after keyframe tick " + keyframe.Tick + ", or record more ticks.";
+                return GiExportStatus.EmptyRange;
+            }
+
+            if (destination == null)
+            {
+                var suggestedName = "Recorded_Range_" + keyframe.Tick.ToString(CultureInfo.InvariantCulture) + "_" +
+                                    toTick.ToString(CultureInfo.InvariantCulture);
+                destination = Path.GetFullPath(Path.Combine(folder, AvailableName(folder, suggestedName, "cs") + ".cs"));
+            }
+
+            var name = Path.GetFileNameWithoutExtension(destination);
+            if (name.StartsWith("Recorded_", StringComparison.Ordinal)) name = name.Substring("Recorded_".Length);
             var status = GiStreamExport.Write(name, _recorder.Profile, keyframe, ticks, out var text);
-            Message = status == GiExportStatus.Exported ? "Exported " + ticks.Count + " ticks." : "Cannot export: " + status + ".";
-            if (status != GiExportStatus.Exported) return status;
+            if (status != GiExportStatus.Exported)
+            {
+                Message = "Cannot export: " + status + ".";
+                return status;
+            }
 
-            Directory.CreateDirectory(folder);
-            path = Path.Combine(folder, GiStreamExport.Identifier(name) + ".cs");
-            File.WriteAllText(path, text, new UTF8Encoding(false));
+            if (folder != null) Directory.CreateDirectory(folder);
+            WriteFile(destination, new UTF8Encoding(false).GetBytes(text), replace);
+            path = destination;
+            Message = "Exported test to " + path + ".";
             return status;
         }
 
         public bool Save(string path)
         {
-            if (!HasWorld) return false;
+            return Save(path, false);
+        }
 
-            GiRuntime.CompleteAll();
-            _recorder = GiRecorderGate.Find(GiWorldId);
-            if (_recorder == null) return false;
+        internal bool Save(string path, bool replace)
+        {
+            if (!TryStatus(out _, out _, out _, out _))
+            {
+                Message = "Nothing is recorded.";
+                return false;
+            }
 
-            File.WriteAllBytes(path, GiRecordingCodec.Encode(_recorder.Export()));
-            Message = "Saved " + _recorder.Count + " ticks.";
+            if (!replace && File.Exists(path))
+            {
+                Message = "A file already exists at " + Path.GetFullPath(path) + ".";
+                return false;
+            }
+
+            WriteFile(path, GiRecordingCodec.Encode(_recorder.Export()), replace);
+            Message = "Saved recording to " + Path.GetFullPath(path) + ".";
             return true;
+        }
+
+        internal static string AvailableName(string folder, string name, string extension)
+        {
+            var available = name;
+            for (var suffix = 2; File.Exists(Path.Combine(folder, available + "." + extension)); suffix++)
+                available = name + "_" + suffix.ToString(CultureInfo.InvariantCulture);
+            return available;
+        }
+
+        private static void WriteFile(string path, byte[] contents, bool replace)
+        {
+            var folder = Path.GetDirectoryName(Path.GetFullPath(path));
+            var temporary = Path.Combine(folder, "." + Guid.NewGuid().ToString("N") + ".tmp");
+            try
+            {
+                using (var stream = new FileStream(temporary, FileMode.CreateNew, FileAccess.Write))
+                    stream.Write(contents, 0, contents.Length);
+
+                if (replace && File.Exists(path)) File.Replace(temporary, path, null);
+                else File.Move(temporary, path);
+            }
+            finally
+            {
+                if (File.Exists(temporary)) File.Delete(temporary);
+            }
         }
 
         public static bool TryLoad(string path, out GiRecordingData data)

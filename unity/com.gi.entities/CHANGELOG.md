@@ -4,7 +4,7 @@
   or a row that reads another layer, has another Exclude Self, or ignores the sensor's Reach,
   Threshold or found tag, now logs an error naming the row to add or mend, and bakes nothing.
   Before, it baked and read 0 or the wrong layer without a word (#183).
-- **Fix bindings** on the sensor Inspector adds or mends those rows in one Undo step
+- **Fix bindings** on the sensor Inspector adds rows for outputs without writers in one Undo step
   (`GiSensorBindings.Fix`). The check is `GiSensorResolve.Sensor`, shared by the baker and the
   Inspector.
 - The Emitter, Splat and Sensor authoring components have Inspectors: **Layer** and **Stamp** are

@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Globalization;
 using Gi.Entities.Authoring;
 using UnityEditor;
 using UnityEngine;
@@ -36,10 +37,7 @@ namespace Gi.Entities.Editor
         {
             name = name == null ? string.Empty : name.Trim();
             if (layer == null || name.Length == 0 || layer.name == name) return false;
-            if (layer.Owner != null)
-                foreach (var other in layer.Owner.Layers)
-                    if (other != null && other != layer && other.name == name)
-                        return false;
+            if (NameTaken(layer.Owner, name, layer)) return false;
 
             Undo.RecordObject(layer, "Rename Gi layer");
             layer.name = name;
@@ -70,26 +68,11 @@ namespace Gi.Entities.Editor
             var owner = (GiProfile)profile.targetObject;
             if (index < 0 || index >= owner.Layers.Count) return false;
 
+            var layer = owner.Layers[index];
+            if (RemovalBlockers(owner, layer).Count != 0) return false;
+
             Undo.IncrementCurrentGroup();
             var group = Undo.GetCurrentGroup();
-            var layer = owner.Layers[index];
-            foreach (var other in owner.Layers)
-            {
-                if (other == null || other == layer) continue;
-                var edit = new SerializedObject(other);
-                var changed = false;
-                foreach (var name in new[] { "First", "Second" })
-                {
-                    var property = edit.FindProperty(name);
-                    if (property.objectReferenceValue != layer) continue;
-
-                    property.objectReferenceValue = null;
-                    changed = true;
-                }
-
-                if (changed) edit.ApplyModifiedProperties();
-            }
-
             profile.Update();
             var list = profile.FindProperty(LayersProperty);
             var element = list.GetArrayElementAtIndex(index);
@@ -100,6 +83,26 @@ namespace Gi.Entities.Editor
             Undo.SetCurrentGroupName("Remove Gi layer");
             Undo.CollapseUndoOperations(group);
             return true;
+        }
+
+        internal static List<string> RemovalBlockers(GiProfile profile, GiLayerAsset layer)
+        {
+            var messages = new List<string>();
+            if (layer == null) return messages;
+
+            for (var i = 0; i < profile.Bindings.Count; i++)
+            {
+                var binding = profile.Bindings[i];
+                if (binding.Layer == layer)
+                    messages.Add(layer.name + " is used by " + binding.Kind + " binding " + (i + 1) +
+                                 ". Reassign or remove that binding before removing " + layer.name + ".");
+            }
+
+            foreach (var other in profile.Layers)
+                if (other != null && other != layer && !other.IsBase && (other.First == layer || other.Second == layer))
+                    messages.Add(layer.name + " is used by the derived layer " + other.name +
+                                 ". Reassign its input or remove that layer before removing " + layer.name + ".");
+            return messages;
         }
 
         public static bool SetInput(SerializedObject layer, bool second, GiLayerAsset candidate)
@@ -146,13 +149,23 @@ namespace Gi.Entities.Editor
             return position >= index;
         }
 
+        internal static bool NameTaken(GiProfile owner, string name, GiLayerAsset except)
+        {
+            if (owner == null) return false;
+
+            foreach (var other in owner.Layers)
+                if (other != null && other != except && other.name == name)
+                    return true;
+            return false;
+        }
+
         private static string NameFor(GiProfile owner, GiLayerKind kind)
         {
-            var count = 1;
-            foreach (var layer in owner.Layers)
-                if (layer != null && layer.Kind == kind)
-                    count++;
-            return kind + " " + count;
+            for (var number = 1; ; number++)
+            {
+                var name = kind + " " + number.ToString(CultureInfo.InvariantCulture);
+                if (!NameTaken(owner, name, null)) return name;
+            }
         }
     }
 }

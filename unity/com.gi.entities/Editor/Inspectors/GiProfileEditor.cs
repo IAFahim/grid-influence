@@ -51,6 +51,21 @@ namespace Gi.Entities.Editor
             return row;
         }
 
+        private void RemoveLayer(GiProfile profile, GiLayerAsset layer)
+        {
+            if (profile.LayerIndex(layer) < 0) return;
+
+            var blockers = GiLayerStack.RemovalBlockers(profile, layer);
+            if (blockers.Count != 0)
+            {
+                EditorUtility.DisplayDialog("Cannot remove " + layer.name, string.Join("\n\n", blockers), "OK");
+                return;
+            }
+
+            if (EditorUtility.DisplayDialog("Remove Gi layer?", "Remove " + layer.name + " from " + profile.name + "?", "Remove", "Cancel"))
+                GiLayerStack.Remove(serializedObject, profile.LayerIndex(layer));
+        }
+
         private void RebuildStack(VisualElement stack)
         {
             stack.Clear();
@@ -67,7 +82,7 @@ namespace Gi.Entities.Editor
                 var buttons = new VisualElement { style = { flexDirection = FlexDirection.Row } };
                 buttons.Add(new Button(() => GiLayerStack.Move(serializedObject, index, index - 1)) { text = "Up" });
                 buttons.Add(new Button(() => GiLayerStack.Move(serializedObject, index, index + 1)) { text = "Down" });
-                buttons.Add(new Button(() => GiLayerStack.Remove(serializedObject, index)) { text = "Remove" });
+                buttons.Add(new Button(() => RemoveLayer(profile, layer)) { text = "Remove" });
                 row.Add(buttons);
                 row.Add(new InspectorElement(layer));
                 stack.Add(row);

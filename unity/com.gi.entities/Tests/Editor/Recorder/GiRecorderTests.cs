@@ -156,6 +156,7 @@ namespace Gi.Entities.Editor.Tests
             Assert.That(model.ReplayTick, Is.EqualTo(first + 20));
             Assert.That(model.CompareWithLive(), Is.EqualTo(0));
             Assert.That(model.Replay.Status, Is.EqualTo(GiReplayStatus.Matching));
+            Assert.That(model.Message, Is.EqualTo("Replay matches the recording at tick " + last + "."));
 
             var frame = fixture.Frame;
             frame.Tables.TryLayer(new GiLayerKey(0), out var layer);
@@ -180,6 +181,9 @@ namespace Gi.Entities.Editor.Tests
                 var saved = Path.Combine(folder, "recording.girec");
                 Directory.CreateDirectory(folder);
                 Assert.That(model.Save(saved), Is.True);
+                var original = File.ReadAllBytes(saved);
+                Assert.That(model.Save(saved), Is.False);
+                Assert.That(File.ReadAllBytes(saved), Is.EqualTo(original));
                 Assert.That(GiRecorderModel.TryLoad(saved, out var data), Is.True);
                 Assert.That(data.Ticks.Count, Is.EqualTo(ticks + 2).Or.EqualTo(ticks + 1).Or.EqualTo(ticks));
                 Assert.That(GiRecorderModel.TryLoad(Path.Combine(folder, "missing.girec"), out _), Is.False);
@@ -208,7 +212,12 @@ namespace Gi.Entities.Editor.Tests
             var folder = Path.Combine(Path.GetTempPath(), "gi-recorder-" + System.Guid.NewGuid().ToString("N"));
             try
             {
+                Assert.That(model.Export(folder, first - 1, last, out _), Is.EqualTo(GiExportStatus.EmptyRange));
+                Assert.That(model.Message, Is.EqualTo("Choose ticks from " + first + " to " + last + "."));
                 Assert.That(model.Export(folder, first, last, out var path), Is.EqualTo(GiExportStatus.Exported));
+                Assert.That(model.Message, Is.EqualTo("Exported test to " + path + "."));
+                Assert.That(model.Export(folder, first, last, out var second), Is.EqualTo(GiExportStatus.Exported));
+                Assert.That(second, Is.Not.EqualTo(path));
                 var text = File.ReadAllText(path);
                 Assert.That(text, Does.Contain("StreamRunner.TryRun(setup, setup.Commands)"));
                 Assert.That(text, Does.Not.Contain("\r"));

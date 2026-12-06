@@ -1,5 +1,7 @@
+using System;
 using System.Collections.Generic;
 using System.Globalization;
+using System.IO;
 using Gi.Entities.Presentation;
 using UnityEditor;
 using UnityEngine;
@@ -24,6 +26,8 @@ namespace Gi.Entities.Editor
         private IntegerField _layer;
         private IntegerField _from;
         private IntegerField _to;
+        private bool _fromEdited;
+        private bool _toEdited;
         private Label _tiles;
         private Texture2D _texture;
         private IVisualElementScheduledItem _poll;
@@ -40,7 +44,7 @@ namespace Gi.Entities.Editor
         {
             var root = rootVisualElement;
             _worlds = new DropdownField("ECS world");
-            _worlds.RegisterValueChangedCallback(_ => _model.Select(_worlds.value));
+            _worlds.RegisterValueChangedCallback(_ => SelectWorld(_worlds.value));
             root.Add(_worlds);
             _record = new Toggle("Record (gi.record)") { value = GiDebugConfig.Record.Data };
             _record.RegisterValueChangedCallback(change => _model.SetRecording(change.newValue));
@@ -50,7 +54,7 @@ namespace Gi.Entities.Editor
             _scrub = new SliderInt("Tick", 0, 1) { showInputField = true };
             root.Add(_scrub);
             root.Add(new Button(() => _model.ReplayTo(_scrub.value)) { text = "Replay to tick" });
-            root.Add(new Button(() => _model.CompareWithLive()) { text = "Compare with live" });
+            root.Add(new Button(() => _model.CompareWithLive()) { text = "Verify Last Recorded Tick" });
             _grid = new IntegerField("Grid") { value = 0 };
             _layer = new IntegerField("Layer") { value = 0 };
             root.Add(_grid);
@@ -61,8 +65,10 @@ namespace Gi.Entities.Editor
             root.Add(_picture);
             _tiles = new Label();
             root.Add(_tiles);
-            _from = new IntegerField("Export from") { value = 0 };
-            _to = new IntegerField("Export to") { value = 0 };
+            _from = new IntegerField("From tick");
+            _to = new IntegerField("To tick");
+            _from.RegisterValueChangedCallback(_ => _fromEdited = true);
+            _to.RegisterValueChangedCallback(_ => _toEdited = true);
             root.Add(_from);
             root.Add(_to);
             root.Add(new Button(ExportRange) { text = "Export as a Gi test" });
@@ -84,9 +90,13 @@ namespace Gi.Entities.Editor
                                bytes.ToString(CultureInfo.InvariantCulture) + " bytes";
                 _scrub.lowValue = first;
                 _scrub.highValue = Mathf.Max(first + 1, last);
+                if (!_fromEdited) _from.SetValueWithoutNotify(first);
+                if (!_toEdited) _to.SetValueWithoutNotify(last);
             }
             else
             {
+                _fromEdited = false;
+                _toEdited = false;
                 _status.text = _model.HasWorld ? "Nothing recorded yet. Turn recording on." : "No Gi world is running.";
             }
 
@@ -115,24 +125,88 @@ namespace Gi.Entities.Editor
             if (names.Count == 0)
             {
                 _worlds.SetValueWithoutNotify(string.Empty);
-                _model.Select(null);
+                SelectWorld(null);
                 return;
             }
 
             if (!names.Contains(_worlds.value)) _worlds.SetValueWithoutNotify(names[0]);
-            _model.Select(_worlds.value);
+            SelectWorld(_worlds.value);
+        }
+
+        private void SelectWorld(string world)
+        {
+            if (_model.EcsWorld != world)
+            {
+                _fromEdited = false;
+                _toEdited = false;
+            }
+
+            _model.Select(world);
+            Tick();
         }
 
         private void ExportRange()
         {
-            _model.Export(System.IO.Path.Combine(Application.dataPath, "..", "Logs", "GiRecorder"), _from.value, _to.value, out _);
+            if (!TryRecordedWindow(out var first, out var last)) return;
+
+            var from = _from.value;
+            var to = _to.value;
+            if (from < first || to > last || from > to)
+            {
+                SetMessage("Choose ticks from " + first + " to " + last + ".");
+                return;
+            }
+
+            var name = "Recorded_Range_" + from.ToString(CultureInfo.InvariantCulture) + "_" + to.ToString(CultureInfo.InvariantCulture);
+            SaveFile("Export as a Gi test", name, "cs", (path, replace) => _model.ExportTo(path, replace, from, to));
         }
 
         private void SaveRecording()
         {
-            var folder = System.IO.Path.Combine(Application.dataPath, "..", "Logs", "GiRecorder");
-            System.IO.Directory.CreateDirectory(folder);
-            _model.Save(System.IO.Path.Combine(folder, "recording.girec"));
+            if (!TryRecordedWindow(out var first, out var last)) return;
+
+            var name = "Recording_" + first.ToString(CultureInfo.InvariantCulture) + "_" + last.ToString(CultureInfo.InvariantCulture);
+            SaveFile("Save recording", name, "girec", (path, replace) => _model.Save(path, replace));
+        }
+
+        private bool TryRecordedWindow(out int first, out int last)
+        {
+            if (_model.TryStatus(out _, out first, out last, out _)) return true;
+
+            SetMessage("Nothing is recorded.");
+            return false;
+        }
+
+        private void SaveFile(string title, string name, string extension, Action<string, bool> write)
+        {
+            try
+            {
+                var folder = Path.GetFullPath(Path.Combine(Application.dataPath, "..", "Logs", "GiRecorder"));
+                Directory.CreateDirectory(folder);
+                var suggested = GiRecorderModel.AvailableName(folder, name, extension);
+                var path = EditorUtility.SaveFilePanel(title, folder, suggested + "." + extension, extension);
+                if (string.IsNullOrEmpty(path)) return;
+
+                var replace = File.Exists(path);
+                if (replace && !EditorUtility.DisplayDialog("Replace file?", "Replace the existing file at " + path + "?", "Replace", "Cancel")) return;
+
+                write(path, replace);
+                _message.text = _model.Message;
+            }
+            catch (IOException exception)
+            {
+                SetMessage(exception.Message);
+            }
+            catch (UnauthorizedAccessException exception)
+            {
+                SetMessage(exception.Message);
+            }
+        }
+
+        private void SetMessage(string message)
+        {
+            _model.Message = message;
+            _message.text = message;
         }
 
         private void Paint()
@@ -161,7 +235,7 @@ namespace Gi.Entities.Editor
             _texture.SetPixels32(pixels);
             _texture.Apply(false);
             _picture.image = _texture;
-            _tiles.text = "Replay at tick " + _model.ReplayTick + ", " + _model.Diff.Count + " tiles differ from the live field.";
+            _tiles.text = "Replay at tick " + _model.ReplayTick;
         }
 
         public static Color32[] Render(GiReplay replay, int gridIndex, int layerIndex, IReadOnlyList<GiTileDiff> diff, out int side)

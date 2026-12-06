@@ -138,30 +138,30 @@ namespace Gi.Entities.Authoring
             if (index < 0)
             {
                 errors.Add(label + " is ticked, but the profile '" + profile.name + "' has no " + Kind(sense) + " binding that writes " + output +
-                           ", so it would always read 0. Click Fix bindings on this sensor, or add that row on layer '" + authoring.Layer.name +
-                           "' in the profile's Bindings.");
+                           ", so it would always read 0. Add that row on layer '" + authoring.Layer.name +
+                           "' in the profile's Bindings, or click Fix bindings if available.");
                 return;
             }
 
             var binding = profile.Bindings[index];
             if (binding.Layer != authoring.Layer)
-                errors.Add(label + ": the profile's binding that writes " + output + " reads layer '" + (binding.Layer == null ? "none" : binding.Layer.name) +
-                           "', not this sensor's layer '" + authoring.Layer.name + "'. Click Fix bindings, or make the two layers the same.");
+                errors.Add(label + (binding.Layer == null ? " already has a binding with no layer" : " is already bound to " + binding.Layer.name) +
+                           " in this profile. Changing that binding affects every " + label + " sensor using it.");
 
             if (binding.ExcludeSelf != ExcludeSelf(authoring, sense))
                 errors.Add(label + " Exclude Self is " + OnOff(ExcludeSelf(authoring, sense)) + " here but " + OnOff(binding.ExcludeSelf) +
-                           " on the profile's binding, and the binding's is the one used. Click Fix bindings, or make them the same.");
+                           " on the profile's binding, and the binding's is the one used. Match the sensor to the binding or edit the binding in the profile.");
 
             if (HasReach(sense) && !Refers(binding.ReachField, sense, nameof(GiSensorArea.Reach)))
                 errors.Add(label + " Reach is not used: the profile's binding reads a fixed Reach of " + binding.Reach +
-                           " m. Click Fix bindings, or set the binding's Reach Field to " + Component(sense).Name + ".Reach.");
+                           " m. Set the binding's Reach Field to " + Component(sense).Name + ".Reach.");
 
             if (sense == GiSense.Nearest && !Refers(binding.ThresholdField, sense, nameof(GiSensorNearest.Threshold)))
                 errors.Add("Nearest Threshold is not used: the profile's binding reads a fixed Threshold of " + binding.Threshold +
-                           ". Click Fix bindings, or set the binding's Threshold Field to GiSensorNearest.Threshold.");
+                           ". Set the binding's Threshold Field to GiSensorNearest.Threshold.");
 
             if (sense == GiSense.Nearest && !(binding.Coverage.IsSet && Type.GetType(binding.Coverage.Type) == typeof(GiSensorFound) && string.IsNullOrEmpty(binding.Coverage.Field)))
-                errors.Add("Nearest: GiSensorFound is never switched on, because the profile's binding has no Coverage. Click Fix bindings, or set its Coverage to GiSensorFound.");
+                errors.Add("Nearest: GiSensorFound is never switched on, because the profile's binding has no Coverage. Set its Coverage to GiSensorFound.");
         }
 
         private static string OnOff(bool on)

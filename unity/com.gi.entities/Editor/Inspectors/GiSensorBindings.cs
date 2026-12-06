@@ -1,3 +1,5 @@
+using System;
+using System.Collections.Generic;
 using Gi.Entities.Authoring;
 using UnityEditor;
 
@@ -17,49 +19,65 @@ namespace Gi.Entities.Editor
             var profile = sensor.Profile;
             Undo.IncrementCurrentGroup();
             Undo.RecordObject(profile, "Fix Gi sensor bindings");
-            profile.Bindings.Clear();
             profile.Bindings.AddRange(bindings);
             EditorUtility.SetDirty(profile);
             Undo.SetCurrentGroupName("Fix Gi sensor bindings");
             return true;
         }
 
-        private static bool Plan(GiSensorAuthoring sensor, out System.Collections.Generic.List<GiBindingEntry> bindings)
+        private static bool Plan(GiSensorAuthoring sensor, out List<GiBindingEntry> bindings)
         {
             bindings = null;
             var profile = sensor.Profile;
             if (profile == null || profile.LayerIndex(sensor.Layer) < 0) return false;
 
-            bindings = new System.Collections.Generic.List<GiBindingEntry>(profile.Bindings);
-            var changed = false;
             foreach (var sense in GiSensorResolve.Senses)
             {
-                if (!GiSensorResolve.Ticked(sensor, sense)) continue;
+                if (!GiSensorResolve.Ticked(sensor, sense) || GiSensorResolve.Writer(profile, sense) >= 0) continue;
 
-                var index = Writer(bindings, sense);
-                var binding = index < 0 ? New(sense) : bindings[index];
-                var fixedRow = Matched(binding, sensor, sense);
-                if (index < 0) bindings.Add(fixedRow);
-                else if (!Same(binding, fixedRow)) bindings[index] = fixedRow;
-                else continue;
-                changed = true;
+                var binding = New(sensor, sense);
+                if (!OutputsAreFree(profile.Bindings, binding)) continue;
+
+                bindings ??= new List<GiBindingEntry>();
+                bindings.Add(binding);
             }
 
-            return changed;
+            return bindings != null;
         }
 
-        private static int Writer(System.Collections.Generic.List<GiBindingEntry> bindings, GiSense sense)
+        private static bool OutputsAreFree(List<GiBindingEntry> existing, in GiBindingEntry candidate)
         {
-            for (var i = 0; i < bindings.Count; i++)
-                if (GiSensorResolve.Writes(bindings[i], sense))
-                    return i;
-            return -1;
+            var outputs = Outputs(candidate);
+            foreach (var binding in existing)
+            foreach (var used in Outputs(binding))
+            {
+                if (!used.IsSet) continue;
+
+                var usedType = Type.GetType(used.Type);
+                foreach (var output in outputs)
+                    if (output.IsSet && usedType == Type.GetType(output.Type) &&
+                        (used.Field == output.Field || string.IsNullOrEmpty(used.Field) || string.IsNullOrEmpty(output.Field)))
+                        return false;
+            }
+
+            return true;
         }
 
-        private static GiBindingEntry New(GiSense sense)
+        private static GiFieldRef[] Outputs(in GiBindingEntry binding)
+        {
+            return new[] { binding.Value, binding.Gradient, binding.Total, binding.Position, binding.Coverage };
+        }
+
+        private static GiBindingEntry New(GiSensorAuthoring sensor, GiSense sense)
         {
             var type = GiSensorResolve.Component(sense);
-            var binding = new GiBindingEntry { Kind = GiSensorResolve.Kind(sense) };
+            var binding = new GiBindingEntry
+            {
+                Kind = GiSensorResolve.Kind(sense),
+                Layer = sensor.Layer,
+                ExcludeSelf = GiSensorResolve.ExcludeSelf(sensor, sense),
+            };
+            if (GiSensorResolve.HasReach(sense)) binding.ReachField = GiFieldRef.Of(type, nameof(GiSensorArea.Reach));
             switch (sense)
             {
                 case GiSense.Value:
@@ -78,30 +96,12 @@ namespace Gi.Entities.Editor
                 default:
                     binding.Value = GiFieldRef.Of(type, nameof(GiSensorNearest.Value));
                     binding.Position = GiFieldRef.Of(type, nameof(GiSensorNearest.Position));
+                    binding.ThresholdField = GiFieldRef.Of(type, nameof(GiSensorNearest.Threshold));
+                    binding.Coverage = GiFieldRef.Of(typeof(GiSensorFound));
                     break;
             }
 
             return binding;
-        }
-
-        private static GiBindingEntry Matched(GiBindingEntry binding, GiSensorAuthoring sensor, GiSense sense)
-        {
-            var type = GiSensorResolve.Component(sense);
-            binding.Layer = sensor.Layer;
-            binding.ExcludeSelf = GiSensorResolve.ExcludeSelf(sensor, sense);
-            if (GiSensorResolve.HasReach(sense) && !GiSensorResolve.Refers(binding.ReachField, sense, nameof(GiSensorArea.Reach)))
-                binding.ReachField = GiFieldRef.Of(type, nameof(GiSensorArea.Reach));
-            if (sense == GiSense.Nearest && !GiSensorResolve.Refers(binding.ThresholdField, sense, nameof(GiSensorNearest.Threshold)))
-                binding.ThresholdField = GiFieldRef.Of(type, nameof(GiSensorNearest.Threshold));
-            if (sense == GiSense.Nearest) binding.Coverage = GiFieldRef.Of(typeof(GiSensorFound));
-            return binding;
-        }
-
-        private static bool Same(in GiBindingEntry a, in GiBindingEntry b)
-        {
-            return a.Layer == b.Layer && a.ExcludeSelf == b.ExcludeSelf && a.ReachField.Type == b.ReachField.Type && a.ReachField.Field == b.ReachField.Field &&
-                   a.ThresholdField.Type == b.ThresholdField.Type && a.ThresholdField.Field == b.ThresholdField.Field &&
-                   a.Coverage.Type == b.Coverage.Type && a.Coverage.Field == b.Coverage.Field;
         }
     }
 }

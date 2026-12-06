@@ -15,6 +15,7 @@ namespace Gi.Entities.Editor
         private const int Lattice = 48;
 
         private static GiOverlaySettings _settings;
+        private static (string World, int Grid, int Layer)? _fieldSelection;
 
         private static readonly Vector3[] Quad = new Vector3[4];
 
@@ -54,22 +55,43 @@ namespace Gi.Entities.Editor
             SceneView.RepaintAll();
         }
 
+        internal static void ShowLayer(string world, int grid, int layer)
+        {
+            var info = GiInspectorBoard.Find(world);
+            if (info == null || !info.Alive || (uint)grid >= (uint)info.Grids.Length || (uint)layer >= (uint)info.LayerCount) return;
+
+            _fieldSelection = (world, grid, layer);
+            Settings.Heatmap = true;
+            SceneView.RepaintAll();
+        }
+
         private static void Draw(SceneView view)
         {
             var settings = Settings;
+            if (_fieldSelection is { } selection && GiInspectorBoard.Find(selection.World)?.Alive != true)
+                _fieldSelection = null;
+
             foreach (var info in GiInspectorBoard.All)
             {
                 if (!info.Alive) continue;
-
-                var grid = settings.Grid < info.Grids.Length ? info.Grids[settings.Grid] : null;
-                if (grid == null) continue;
 
                 var world = GiOverlayWorld(info);
                 var frame = FrameOf(world);
                 var axes = frame?.Plane.Axes ?? GiPlaneAxes.Xz;
 
                 if (settings.GridBounds) DrawGrids(info, axes);
-                if (settings.Heatmap) DrawHeatmap(frame, grid, settings, axes);
+                if (settings.Heatmap)
+                {
+                    if (_fieldSelection is { } selected)
+                    {
+                        if (selected.World == info.EcsWorld && (uint)selected.Grid < (uint)info.Grids.Length)
+                            DrawHeatmap(frame, info.Grids[selected.Grid], selected.Layer, settings.ValueScale, axes, true);
+                    }
+                    else if ((uint)settings.Grid < (uint)info.Grids.Length)
+                    {
+                        DrawHeatmap(frame, info.Grids[settings.Grid], settings.Layer, settings.ValueScale, axes, false);
+                    }
+                }
                 if (settings.Footprints) DrawFootprints(world, axes, settings);
                 if (settings.ReachDiscs) DrawReaches(world, axes);
             }
@@ -93,10 +115,12 @@ namespace Gi.Entities.Editor
             }
         }
 
-        private static void DrawHeatmap(GiFrame? frame, GiGridInfo grid, GiOverlaySettings settings, GiPlaneAxes axes)
+        private static void DrawHeatmap(GiFrame? frame, GiGridInfo grid, int layerKey, float valueScale, GiPlaneAxes axes, bool useGrid)
         {
-            if (frame == null || !frame.Value.Alive || !frame.Value.Tables.TryLayer(new GiLayerKey((byte)settings.Layer), out var layer)) return;
+            if (frame == null || !frame.Value.Alive || (uint)layerKey >= frame.Value.Tables.LayerCount ||
+                !frame.Value.Tables.TryLayer(new GiLayerKey((byte)layerKey), out var layer)) return;
 
+            GiRuntime.CompleteAll();
             var step = grid.Size / Lattice;
             var half = step * 0.5f;
             for (var row = 0; row < Lattice; row++)
@@ -104,10 +128,20 @@ namespace Gi.Entities.Editor
             {
                 var x = grid.X + (column + 0.5f) * step;
                 var y = grid.Y + (row + 0.5f) * step;
-                global::Gi.World.TrySense(frame.Value.World, layer, x, y, out var value);
+                short value;
+                if (useGrid)
+                {
+                    var cellX = (2 * column + 1) * grid.Cells / (2 * Lattice);
+                    var cellY = (2 * row + 1) * grid.Cells / (2 * Lattice);
+                    value = global::Gi.World.Query(frame.Value.World, grid.GridId, layer, cellX, cellY);
+                }
+                else
+                {
+                    global::Gi.World.TrySense(frame.Value.World, layer, x, y, out value);
+                }
                 if (value == 0) continue;
 
-                var t = Mathf.Clamp(value / settings.ValueScale, -1f, 1f);
+                var t = Mathf.Clamp(value / valueScale, -1f, 1f);
                 var color = t >= 0f ? Color.Lerp(Color.white, new Color(0.90f, 0.45f, 0.05f), t) : Color.Lerp(Color.white, new Color(0.05f, 0.35f, 0.75f), -t);
                 color.a = 0.55f;
                 Quad[0] = Embed(new Vector2(x - half, y - half), axes);

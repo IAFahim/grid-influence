@@ -11,7 +11,9 @@ namespace Gi.Entities.Editor
     {
         private readonly GiExplainModel _model = new GiExplainModel();
         private DropdownField _worlds;
-        private DropdownField _layers;
+        private PopupField<int> _layers;
+        private GiWorldInfo _selectedWorld;
+        private Button _explain;
         private FloatField _x;
         private FloatField _y;
         private Label _summary;
@@ -42,14 +44,20 @@ namespace Gi.Entities.Editor
         {
             var root = rootVisualElement;
             _worlds = new DropdownField("ECS world");
-            _layers = new DropdownField("Layer");
+            _layers = new PopupField<int>
+            {
+                label = "Layer",
+                formatSelectedValueCallback = LayerLabel,
+                formatListItemCallback = LayerLabel,
+            };
             _x = new FloatField("X");
             _y = new FloatField("Y");
             root.Add(_worlds);
             root.Add(_layers);
             root.Add(_x);
             root.Add(_y);
-            root.Add(new Button(Submit) { text = "Explain cell" });
+            _explain = new Button(Submit) { text = "Explain cell" };
+            root.Add(_explain);
             root.Add(new Button(InspectSelected) { text = "Inspect selected entity" });
             _summary = new Label("Pick a cell in the Field window, or enter one here.");
             root.Add(_summary);
@@ -63,6 +71,8 @@ namespace Gi.Entities.Editor
             _entity.Show(null);
             root.Add(_entity);
 
+            _worlds.RegisterValueChangedCallback(_ => FillLayers());
+            _layers.RegisterValueChangedCallback(_ => ClearExplanation());
             GiInspectorBoard.WorldsChanged += RefreshWorlds;
             RefreshWorlds();
             _poll = root.schedule.Execute(Tick).Every(100);
@@ -73,9 +83,13 @@ namespace Gi.Entities.Editor
             if (_worlds == null) CreateGUI();
 
             if (!_worlds.choices.Contains(ecsWorld)) RefreshWorlds();
+            if (!_worlds.choices.Contains(ecsWorld)) return;
+
             _worlds.SetValueWithoutNotify(ecsWorld);
             FillLayers();
-            _layers.SetValueWithoutNotify("Layer " + layerKey);
+            if (!_layers.choices.Contains(layerKey)) return;
+
+            _layers.SetValueWithoutNotify(layerKey);
             _x.SetValueWithoutNotify(world.x);
             _y.SetValueWithoutNotify(world.y);
             Submit();
@@ -104,38 +118,49 @@ namespace Gi.Entities.Editor
                 if (world.Alive)
                     names.Add(world.EcsWorld);
             _worlds.choices = names;
-            if (names.Count == 0)
-            {
-                _worlds.SetValueWithoutNotify(string.Empty);
-                return;
-            }
-
-            if (!names.Contains(_worlds.value)) _worlds.SetValueWithoutNotify(names[0]);
+            if (!names.Contains(_worlds.value)) _worlds.SetValueWithoutNotify(names.Count == 0 ? string.Empty : names[0]);
             FillLayers();
         }
 
         private void FillLayers()
         {
             var info = GiInspectorBoard.Find(_worlds.value);
-            var layers = new List<string>();
-            if (info != null)
-                for (var i = 0; i < info.LayerCount; i++)
-                    layers.Add("Layer " + i);
+            var changedWorld = _selectedWorld != info;
+            var sameWorld = _selectedWorld != null && info != null && _selectedWorld.EcsWorld == info.EcsWorld;
+            _selectedWorld = info;
+
+            var layers = new List<int>();
+            if (info != null && info.Alive)
+                for (var key = 0; key < info.LayerCount; key++)
+                    layers.Add(key);
             _layers.choices = layers;
-            if (layers.Count > 0 && !layers.Contains(_layers.value)) _layers.SetValueWithoutNotify(layers[0]);
+            _layers.SetValueWithoutNotify(sameWorld && layers.Contains(_layers.value) ? _layers.value : 0);
+            _layers.SetEnabled(layers.Count > 0);
+            _explain.SetEnabled(layers.Count > 0);
+            if (changedWorld || layers.Count == 0) ClearExplanation();
         }
 
-        private int LayerKey()
+        private string LayerLabel(int key)
         {
-            var index = _layers.choices == null ? -1 : new List<string>(_layers.choices).IndexOf(_layers.value);
-            return Mathf.Max(0, index);
+            return _selectedWorld?.LayerLabel(key) ?? string.Empty;
+        }
+
+        private void ClearExplanation()
+        {
+            _model.Clear();
+            Present();
+            _summary.text = _layers.choices.Count == 0
+                ? "Press Play or open a SubScene with a Gi Profile to inspect its field."
+                : "Pick a cell in the Field window, or enter one here.";
         }
 
         private void Submit()
         {
-            if (string.IsNullOrEmpty(_worlds.value)) return;
+            if (_selectedWorld == null || !_selectedWorld.Alive || !_layers.choices.Contains(_layers.value)) return;
 
-            _model.Explain(_worlds.value, LayerKey(), new Vector2(_x.value, _y.value));
+            ClearExplanation();
+            _model.Explain(_selectedWorld.EcsWorld, _layers.value, new Vector2(_x.value, _y.value));
+            _summary.text = "Waiting for a simulation update";
         }
 
         private void InspectSelected()
@@ -148,7 +173,7 @@ namespace Gi.Entities.Editor
         private void Selected()
         {
             if (_model.Waiting || !GiEntitySelection.TryGetSelected(out var world, out var entity)) return;
-            if (GiInspectorBoard.Find(world.Name) == null) return;
+            if (_selectedWorld == null || _selectedWorld.EcsWorld != world.Name) return;
 
             _model.Inspect(world.Name, entity);
         }
@@ -172,7 +197,7 @@ namespace Gi.Entities.Editor
             for (var i = 0; i < _shown.Contributions.Length; i++)
             {
                 var entity = _shown.Entities[i];
-                var world = _model.EcsWorld;
+                var world = _selectedWorld.EcsWorld;
                 var button = new Button(() => Follow(world, entity)) { text = GiExplainText.Contribution(_shown.Contributions[i]) };
                 button.SetEnabled(entity != Entity.Null);
                 _contributions.Add(button);

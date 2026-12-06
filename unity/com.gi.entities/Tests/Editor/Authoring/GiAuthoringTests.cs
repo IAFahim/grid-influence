@@ -193,11 +193,24 @@ namespace Gi.Entities.Editor.Tests
             Assert.That(profile.Layers[0], Is.SameAs(b));
             Assert.That(GiLayerStack.HasForwardReference(profile.Layers), Is.False);
 
-            Assert.That(GiLayerStack.Remove(so, 0), Is.True);
-            Assert.That(sum.Second, Is.Null, "removing an input clears the readers");
-            Assert.That(max.Second, Is.Null);
+            Assert.That(GiLayerStack.Remove(so, 0), Is.False);
+            Assert.That(sum.Second, Is.SameAs(b));
+            Assert.That(max.Second, Is.SameAs(b));
             Assert.That(GiLayerStack.HasForwardReference(profile.Layers), Is.False);
             Assert.That(profile.Check().Any(issue => issue.Message == GiProfileCheck.ForwardReference), Is.False);
+        }
+
+        [Test]
+        public void ABindingPreventsRemovingItsLayer()
+        {
+            var profile = NewProfile();
+            var serialized = new SerializedObject(profile);
+            var layer = GiLayerStack.Add(serialized, GiLayerKind.Persistent);
+            profile.Bindings.Add(new GiBindingEntry { Kind = GiBindingKind.Gradient, Layer = layer });
+
+            Assert.That(GiLayerStack.Remove(serialized, 0), Is.False);
+            Assert.That(profile.Layers, Is.EqualTo(new[] { layer }));
+            Assert.That(profile.Bindings[0].Layer, Is.SameAs(layer));
         }
 
         [Test]

@@ -72,8 +72,8 @@ YAML; every edit is undoable.
   ticked sense there must be a row that writes its `GiSensor*` output, reads the sensor's layer, has
   the same Exclude Self, takes its reach from the component's `Reach` (and, for Nearest, its threshold
   from `Threshold` and its coverage from `GiSensorFound`). If one does not, the Inspector shows why in a
-  red box and baking logs the same text and bakes nothing. **Fix bindings** adds or mends the rows in
-  one Undo step.
+  red box and baking logs the same text and bakes nothing. **Fix bindings** adds rows for outputs
+  without writers in one Undo step. Edit existing rows in the profile to change a shared binding.
 
 The Emitter, Splat and Sensor Inspectors pick **Layer** and **Stamp** from the assigned profile's
 lists and show the baker's errors before any bake. Every authoring field has a tooltip with its unit.

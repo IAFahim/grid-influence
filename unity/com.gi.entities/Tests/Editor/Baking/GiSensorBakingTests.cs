@@ -204,7 +204,7 @@ namespace Gi.Entities.Editor.Tests
         }
 
         [Test]
-        public void ABindingThatDisagreesWithTheSensorIsAnErrorAndFixBindingsMakesThemAgree()
+        public void FixBindingsLeavesAnExistingWriterAndItsWorkingSensorAlone()
         {
             var profile = Profile();
             var authoring = Sensor("Guard", profile, 0);
@@ -219,22 +219,28 @@ namespace Gi.Entities.Editor.Tests
                 Total = GiFieldRef.Of(typeof(GiSensorArea), nameof(GiSensorArea.Total)),
             });
 
-            var errors = new List<string>();
-            Assert.That(GiSensorResolve.Sensor(authoring, out _, errors), Is.False);
-            Assert.That(errors, Has.Some.Contains("reads layer '" + profile.Layers[1].name + "', not this sensor's layer '" + profile.Layers[0].name + "'"));
-            Assert.That(errors, Has.Some.Contains("Area Exclude Self is on here but off on the profile's binding"));
-            Assert.That(errors, Has.Some.Contains("Area Reach is not used: the profile's binding reads a fixed Reach of 3 m"));
-            Assert.That(errors.Count, Is.EqualTo(3));
+            var existing = Sensor("Existing guard", profile, 1);
+            existing.Area = true;
+            var row = profile.Bindings[0];
+            row.ReachField = GiFieldRef.Of(typeof(GiSensorArea), nameof(GiSensorArea.Reach));
+            profile.Bindings[0] = row;
 
+            var errors = new List<string>();
+            Assert.That(GiSensorResolve.Sensor(existing, out _, errors), Is.True, string.Join("\n", errors));
+            Assert.That(GiSensorResolve.Sensor(authoring, out _, errors), Is.False);
+            Assert.That(errors, Has.Some.Contains("Area is already bound to " + profile.Layers[1].name + " in this profile."));
+            Assert.That(GiSensorBindings.Needed(authoring), Is.False);
+            Assert.That(GiSensorBindings.Fix(authoring), Is.False);
+
+            authoring.Value = true;
             Assert.That(GiSensorBindings.Fix(authoring), Is.True);
-            Assert.That(profile.Bindings.Count, Is.EqualTo(1), "Fix bindings mends the row that writes the sense instead of adding a second writer");
+            Assert.That(profile.Bindings.Count, Is.EqualTo(2));
+            Assert.That(profile.Bindings[0], Is.EqualTo(row));
             errors.Clear();
-            Assert.That(GiSensorResolve.Sensor(authoring, out _, errors), Is.True, string.Join("\n", errors));
-            Assert.That(profile.Check(), Is.Empty, "the mended row passes the profile check");
-            Assert.That(GiSensorBindings.Fix(authoring), Is.False, "a second Fix bindings has nothing to change");
+            Assert.That(GiSensorResolve.Sensor(existing, out _, errors), Is.True, string.Join("\n", errors));
 
             Undo.PerformUndo();
-            Assert.That(profile.Bindings[0].Layer, Is.EqualTo(profile.Layers[1]), "Fix bindings is one Undo step");
+            Assert.That(profile.Bindings, Is.EqualTo(new[] { row }));
         }
 
         [Test]

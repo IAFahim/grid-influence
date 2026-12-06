@@ -20,6 +20,8 @@ namespace Gi.Entities.Editor
         private readonly GiProbeResult[] _latest = new GiProbeResult[KindCount];
         private readonly bool[] _has = new bool[KindCount];
         private readonly List<GiPin> _pins = new List<GiPin>();
+        private float _reach = 8f;
+        private short _threshold = 1;
 
         public string EcsWorld { get; private set; }
 
@@ -29,9 +31,29 @@ namespace Gi.Entities.Editor
 
         public GiView View { get; private set; }
 
-        public float Reach { get; set; } = 8f;
+        public float Reach
+        {
+            get => _reach;
+            set
+            {
+                if (_reach.Equals(value)) return;
 
-        public short Threshold { get; set; } = 1;
+                _reach = value;
+                RefreshCursor();
+            }
+        }
+
+        public short Threshold
+        {
+            get => _threshold;
+            set
+            {
+                if (_threshold == value) return;
+
+                _threshold = value;
+                RefreshCursor();
+            }
+        }
 
         public bool HasCursor { get; private set; }
 
@@ -43,7 +65,7 @@ namespace Gi.Entities.Editor
 
         public bool TryLatest(GiProbeKind kind, out GiProbeResult result)
         {
-            result = _latest[(int)kind];
+            result = _has[(int)kind] ? _latest[(int)kind] : default;
             return _has[(int)kind];
         }
 
@@ -53,9 +75,7 @@ namespace Gi.Entities.Editor
             EcsWorld = ecsWorld;
             Grid = grid;
             LayerKey = layerKey;
-            Array.Clear(_has, 0, _has.Length);
-            Array.Clear(_pending, 0, _pending.Length);
-            _pins.Clear();
+            ClearProbes();
             HasCursor = false;
             if (ecsWorld != null) View = GiInspectorBoard.Open(ecsWorld, grid, layerKey);
         }
@@ -76,9 +96,14 @@ namespace Gi.Entities.Editor
         {
             if (EcsWorld == null) return;
 
+            if (!HasCursor || !Cursor.Equals(world)) Array.Clear(_has, 0, _has.Length);
             HasCursor = true;
             Cursor = world;
-            for (var kind = 0; kind < KindCount; kind++) _pending[kind] = GiInspectorBoard.Request(EcsWorld, Request((GiProbeKind)kind, world));
+            for (var kind = 0; kind < KindCount; kind++)
+            {
+                GiInspectorBoard.CancelProbe(_pending[kind]);
+                _pending[kind] = GiInspectorBoard.Request(EcsWorld, Request((GiProbeKind)kind, world));
+            }
         }
 
         public GiPin Pin()
@@ -92,7 +117,7 @@ namespace Gi.Entities.Editor
 
         public void Unpin(GiPin pin)
         {
-            _pins.Remove(pin);
+            if (_pins.Remove(pin)) GiInspectorBoard.CancelProbe(pin.Pending);
         }
 
         public int Poll()
@@ -130,8 +155,24 @@ namespace Gi.Entities.Editor
         public void Dispose()
         {
             CloseView();
-            _pins.Clear();
+            ClearProbes();
             EcsWorld = null;
+            HasCursor = false;
+        }
+
+        private void RefreshCursor()
+        {
+            Array.Clear(_has, 0, _has.Length);
+            if (HasCursor) Hover(Cursor);
+        }
+
+        private void ClearProbes()
+        {
+            foreach (var pending in _pending) GiInspectorBoard.CancelProbe(pending);
+            foreach (var pin in _pins) GiInspectorBoard.CancelProbe(pin.Pending);
+            Array.Clear(_has, 0, _has.Length);
+            Array.Clear(_pending, 0, _pending.Length);
+            _pins.Clear();
         }
 
         private GiProbeRequest Request(GiProbeKind kind, Vector2 world)

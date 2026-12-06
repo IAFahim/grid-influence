@@ -1,4 +1,5 @@
 using System.Runtime.InteropServices;
+using System.Text;
 using Unity.Entities;
 using UnityEngine;
 using GiGrid = Gi.Grid;
@@ -12,6 +13,8 @@ namespace Gi.Entities.Presentation
         private GCHandle _info;
         private EntityQuery _sources;
         private EntityQuery _profiles;
+        private EntityQuery _layerNames;
+        private BlobAssetReference<GiLayerNamesBlob> _publishedLayerNames;
 
         private GiWorldInfo Published => _info.IsAllocated ? (GiWorldInfo)_info.Target : null;
 
@@ -20,6 +23,7 @@ namespace Gi.Entities.Presentation
             state.RequireForUpdate<GiFrame>();
             _sources = state.GetEntityQuery(ComponentType.ReadOnly<GiSource>());
             _profiles = state.GetEntityQuery(ComponentType.ReadOnly<GiProfileReference>());
+            _layerNames = state.GetEntityQuery(ComponentType.ReadOnly<GiLayerNames>());
         }
 
         public void OnDestroy(ref SystemState state)
@@ -47,8 +51,10 @@ namespace Gi.Entities.Presentation
 
         private void Publish(string name, in GiFrame frame)
         {
+            var labels = frame.Alive && !_layerNames.IsEmptyIgnoreFilter ? _layerNames.GetSingleton<GiLayerNames>().Value : default;
             var current = Published;
-            if (current != null && current.Alive == frame.Alive && current.Generation == frame.Generation && current.GiWorld == frame.World)
+            if (current != null && current.Alive == frame.Alive && current.Generation == frame.Generation &&
+                current.GiWorld == frame.World && _publishedLayerNames.Equals(labels))
             {
                 current.Tick = frame.Tick;
                 current.Faults = frame.Faults.Raised;
@@ -67,6 +73,9 @@ namespace Gi.Entities.Presentation
                 DesyncTick = frame.Faults.FirstTick(GiFaultKind.Desync),
                 LayerCount = frame.Alive ? frame.Tables.LayerCount : 0,
             };
+            if (labels.IsCreated && labels.Value.Utf8.Length > 0)
+                info.LayerNames = Encoding.UTF8.GetString(labels.Value.Utf8.ToArray()).Split('\0');
+
             if (frame.Alive)
             {
                 info.Grids = new GiGridInfo[frame.Tables.GridCount];
@@ -80,6 +89,7 @@ namespace Gi.Entities.Presentation
 
             if (_info.IsAllocated) _info.Free();
             _info = GCHandle.Alloc(info);
+            _publishedLayerNames = labels;
             GiInspectorBoard.Publish(name, info);
         }
 

@@ -103,6 +103,32 @@ namespace Gi.Entities.Editor.Tests
         }
 
         [Test]
+        public void MovingTheProbeOrChangingItsSettingsClearsOldResults()
+        {
+            using var fixture = Fixture("FieldPending");
+            using var model = new GiFieldModel();
+            model.Select("FieldPending", 0, 0);
+            model.Hover(new Vector2(20f, 20f));
+            fixture.Frame1();
+            model.Poll();
+            Assert.That(model.TryLatest(GiProbeKind.Value, out _), Is.True);
+
+            model.Hover(new Vector2(30f, 30f));
+            Assert.That(model.TryLatest(GiProbeKind.Value, out _), Is.False);
+            fixture.Frame1();
+            model.Poll();
+            Assert.That(model.TryLatest(GiProbeKind.Area, out _), Is.True);
+
+            model.Reach = 12f;
+            Assert.That(model.TryLatest(GiProbeKind.Area, out _), Is.False);
+            fixture.Frame1();
+            model.Poll();
+            Assert.That(model.TryLatest(GiProbeKind.Nearest, out _), Is.True);
+            model.Threshold = -1;
+            Assert.That(model.TryLatest(GiProbeKind.Nearest, out _), Is.False);
+        }
+
+        [Test]
         public void ClosingTheWindowModelFreesItsMirrorAndTexture()
         {
             Assume.That(GiMirror.Supported, "needs compute shaders");

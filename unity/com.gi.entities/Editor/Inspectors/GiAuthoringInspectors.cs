@@ -24,32 +24,46 @@ namespace Gi.Entities.Editor
             return new PropertyField(serialized.FindProperty(property));
         }
 
-        public static VisualElement Picker<T>(SerializedObject serialized, string property, IList<T> options) where T : Object
+        public static VisualElement Picker<T>(SerializedObject serialized, string property, GiProfile profile, Func<IList<T>> options) where T : Object
         {
             var target = serialized.FindProperty(property);
             if (serialized.isEditingMultipleObjects || target.hasMultipleDifferentValues) return new PropertyField(target);
 
-            var choices = new List<T> { null };
-            if (options != null)
-                foreach (var option in options)
-                    if (option != null && !choices.Contains(option))
-                        choices.Add(option);
-            var current = target.objectReferenceValue as T;
-            if (!choices.Contains(current)) choices.Add(current);
-
             Func<T, string> name = value => value == null ? "(none)" : value.name;
-            var popup = new PopupField<T>(target.displayName, choices, choices.IndexOf(current), name, name)
+            var popup = new PopupField<T>(target.displayName, new List<T> { null }, 0, name, name)
             {
                 tooltip = Tooltip(serialized.targetObject.GetType(), property),
             };
             popup.AddToClassList(BaseField<T>.alignedFieldUssClassName);
+
+            void Sync(SerializedProperty selection)
+            {
+                var choices = new List<T> { null };
+                var available = options();
+                if (available != null)
+                    foreach (var option in available)
+                        if (option != null && !choices.Contains(option))
+                            choices.Add(option);
+                var current = selection.objectReferenceValue as T;
+                if (!choices.Contains(current)) choices.Add(current);
+                popup.choices = choices;
+                popup.SetValueWithoutNotify(current);
+            }
+
             popup.RegisterValueChangedCallback(change =>
             {
                 serialized.Update();
                 serialized.FindProperty(property).objectReferenceValue = change.newValue;
                 serialized.ApplyModifiedProperties();
             });
-            return popup;
+            popup.TrackPropertyValue(target, Sync);
+            Sync(target);
+            if (profile == null) return popup;
+
+            var wrapper = new VisualElement();
+            wrapper.Add(popup);
+            wrapper.TrackSerializedObjectValue(new SerializedObject(profile), _ => Sync(serialized.FindProperty(property)));
+            return wrapper;
         }
 
         public static VisualElement Rebuilding(SerializedObject serialized, Func<VisualElement> build)
@@ -109,8 +123,8 @@ namespace Gi.Entities.Editor
                 var profile = ((GiEmitterAuthoring)target).Profile;
                 var root = new VisualElement();
                 root.Add(GiAuthoringInspector.Field(serializedObject, "Profile"));
-                root.Add(GiAuthoringInspector.Picker(serializedObject, "Layer", profile == null ? null : profile.Layers));
-                root.Add(GiAuthoringInspector.Picker(serializedObject, "Stamp", profile == null ? null : profile.Stamps));
+                root.Add(GiAuthoringInspector.Picker(serializedObject, "Layer", profile, () => profile == null ? null : profile.Layers));
+                root.Add(GiAuthoringInspector.Picker(serializedObject, "Stamp", profile, () => profile == null ? null : profile.Stamps));
                 foreach (var property in new[] { "Gain", "Moves", "Oriented", "Scaled", "RampTicks" })
                     root.Add(GiAuthoringInspector.Field(serializedObject, property));
                 root.Add(GiAuthoringInspector.Issues(targets, Errors));
@@ -137,8 +151,8 @@ namespace Gi.Entities.Editor
                 var profile = ((GiSplatAuthoring)target).Profile;
                 var root = new VisualElement();
                 root.Add(GiAuthoringInspector.Field(serializedObject, "Profile"));
-                root.Add(GiAuthoringInspector.Picker(serializedObject, "Layer", profile == null ? null : profile.Layers));
-                root.Add(GiAuthoringInspector.Picker(serializedObject, "Stamp", profile == null ? null : profile.Stamps));
+                root.Add(GiAuthoringInspector.Picker(serializedObject, "Layer", profile, () => profile == null ? null : profile.Layers));
+                root.Add(GiAuthoringInspector.Picker(serializedObject, "Stamp", profile, () => profile == null ? null : profile.Stamps));
                 root.Add(GiAuthoringInspector.Field(serializedObject, "Gain"));
                 root.Add(GiAuthoringInspector.Field(serializedObject, "Moves"));
                 root.Add(GiAuthoringInspector.Issues(targets, Errors));
@@ -174,7 +188,7 @@ namespace Gi.Entities.Editor
                 var profile = ((GiSensorAuthoring)target).Profile;
                 var root = new VisualElement();
                 root.Add(GiAuthoringInspector.Field(serializedObject, "Profile"));
-                root.Add(GiAuthoringInspector.Picker(serializedObject, "Layer", profile == null ? null : profile.Layers));
+                root.Add(GiAuthoringInspector.Picker(serializedObject, "Layer", profile, () => profile == null ? null : profile.Layers));
                 root.Add(GiAuthoringInspector.Field(serializedObject, "Moves"));
                 foreach (var sense in Senses)
                 {
@@ -201,22 +215,56 @@ namespace Gi.Entities.Editor
 
         private void FixButton(VisualElement box)
         {
-            var needed = false;
-            foreach (var sensor in targets)
-                if (sensor != null && GiSensorBindings.Needed((GiSensorAuthoring)sensor))
-                    needed = true;
-            if (!needed) return;
+            var repairable = new List<GiSensorAuthoring>();
+            foreach (var target in targets)
+                if (target is GiSensorAuthoring sensor && sensor != null && GiSensorBindings.Needed(sensor))
+                    repairable.Add(sensor);
+            if (repairable.Count == 0) return;
+
+            if (ConflictingRepairs(repairable))
+            {
+                box.Add(new HelpBox("The selected sensors require different bindings for the same output. Select one sensor to add the binding.", HelpBoxMessageType.Warning));
+                return;
+            }
 
             box.Add(new Button(() =>
             {
-                foreach (var sensor in targets)
-                    if (sensor != null)
-                        GiSensorBindings.Fix((GiSensorAuthoring)sensor);
+                if (ConflictingRepairs(repairable)) return;
+
+                Undo.IncrementCurrentGroup();
+                var group = Undo.GetCurrentGroup();
+                Undo.SetCurrentGroupName("Fix Gi sensor bindings");
+                foreach (var sensor in repairable)
+                    if (sensor != null) GiSensorBindings.Fix(sensor);
+                Undo.CollapseUndoOperations(group);
             })
             {
                 text = "Fix bindings",
-                tooltip = "Adds or mends the rows in the profile's Bindings so that each ticked sense is written on this sensor's layer, with its Exclude Self, Reach and Threshold.",
+                tooltip = "Adds a row for each enabled output that has no writer in the profile.",
             });
+        }
+
+        private static bool ConflictingRepairs(List<GiSensorAuthoring> sensors)
+        {
+            for (var i = 0; i < sensors.Count; i++)
+            {
+                var sensor = sensors[i];
+                if (sensor == null || sensor.Profile == null) continue;
+
+                for (var j = 0; j < i; j++)
+                {
+                    var other = sensors[j];
+                    if (other == null || sensor.Profile != other.Profile) continue;
+
+                    foreach (var sense in GiSensorResolve.Senses)
+                        if (GiSensorResolve.Ticked(sensor, sense) && GiSensorResolve.Ticked(other, sense) &&
+                            GiSensorResolve.Writer(sensor.Profile, sense) < 0 &&
+                            (sensor.Layer != other.Layer || GiSensorResolve.ExcludeSelf(sensor, sense) != GiSensorResolve.ExcludeSelf(other, sense)))
+                            return true;
+                }
+            }
+
+            return false;
         }
     }
 }

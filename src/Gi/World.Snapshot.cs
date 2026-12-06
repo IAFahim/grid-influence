@@ -745,7 +745,6 @@ public static unsafe partial class World
             reads[l] = readMask;
         }
 
-        var powers = stackalloc int[MaxGrids];
         var tileCounts = stackalloc int[MaxGrids];
         for (var gi = 0; gi < gridCount; gi++)
         {
@@ -754,7 +753,6 @@ public static unsafe partial class World
             if (!reader.F32(out var y) || !float.IsFinite(y)) return false;
             if (!reader.F32(out var size) || !ValidationRules.IsGridSize(size)) return false;
             if (!ValidationRules.TryGridScaleQ8(power, size, out _)) return false;
-            powers[gi] = power;
             var side = (1 << power) >> TileBake.TileBits;
             tileCounts[gi] = side * side;
         }
@@ -843,7 +841,7 @@ public static unsafe partial class World
 
                 if (!reader.I32(out var staleCount) || staleCount < 0 || staleCount > tileCount) return false;
                 for (var i = 0; i < staleCount; i++)
-                    if (!reader.U32(out var tile) || (int)tile >= tileCount)
+                    if (!reader.U32(out var tile) || tile >= (uint)tileCount)
                         return false;
 
                 previous = -1;

@@ -29,6 +29,13 @@ namespace Gi.Entities.Presentation
         public int DesyncTick = -1;
         public GiGridInfo[] Grids = Array.Empty<GiGridInfo>();
         public int LayerCount;
+        internal string[] LayerNames = Array.Empty<string>();
+
+        public string LayerLabel(int key)
+        {
+            var name = (uint)key < (uint)LayerNames.Length ? LayerNames[key] : null;
+            return string.IsNullOrWhiteSpace(name) ? "Layer " + key : name + " (layer " + key + ")";
+        }
     }
 
     [NoAutoStaticsCleanup]
@@ -83,6 +90,20 @@ namespace Gi.Entities.Presentation
 
             Results.Remove(id);
             return true;
+        }
+
+        public static void CancelProbe(int id)
+        {
+            if (id == 0) return;
+
+            Results.Remove(id);
+            for (var i = 0; i < Requests.Count; i++)
+            {
+                if (Requests[i].Request.Id != id) continue;
+
+                Requests.RemoveAt(i);
+                return;
+            }
         }
 
         internal static int ViewCount => Views.Count;
