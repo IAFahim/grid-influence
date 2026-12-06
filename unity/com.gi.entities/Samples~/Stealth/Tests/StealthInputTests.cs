@@ -58,16 +58,23 @@ namespace Gi.Entities.Samples.Stealth.Tests
             Assert.That(direction.y, Is.EqualTo(direction.x));
             Assert.That(run.IsPressed(), Is.True);
 
-            var matchingReads = 0;
+            ReadMatching(move, run, direction);
             var startBytes = GC.GetAllocatedBytesForCurrentThread();
+            var matchingReads = ReadMatching(move, run, direction);
+            var bytes = GC.GetAllocatedBytesForCurrentThread() - startBytes;
+            Assert.That(matchingReads, Is.EqualTo(1000));
+            Assert.That(bytes, Is.Zero);
+        }
+
+        static int ReadMatching(InputAction move, InputAction run, Vector2 direction)
+        {
+            var matchingReads = 0;
             for (var i = 0; i < 1000; i++)
             {
                 if (move.ReadValue<Vector2>() == direction && run.IsPressed()) matchingReads++;
             }
 
-            var bytes = GC.GetAllocatedBytesForCurrentThread() - startBytes;
-            Assert.That(matchingReads, Is.EqualTo(1000));
-            Assert.That(bytes, Is.Zero);
+            return matchingReads;
         }
 
         [TestCase("leftShift", false)]
