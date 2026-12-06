@@ -1,0 +1,31 @@
+{
+    "name": "Gi.Entities.Samples.Stealth.Tests",
+    "rootNamespace": "Gi.Entities.Samples.Stealth.Tests",
+    "references": [
+        "Gi.Entities.Samples.Stealth",
+        "UnityEditor.TestRunner",
+        "UnityEngine.TestRunner",
+        "Unity.InputSystem",
+        "Unity.InputSystem.TestFramework"
+    ],
+    "includePlatforms": ["Editor"],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": true,
+    "precompiledReferences": ["nunit.framework.dll"],
+    "autoReferenced": false,
+    "defineConstraints": ["GI_INPUT_SYSTEM", "ENABLE_INPUT_SYSTEM", "UNITY_INCLUDE_TESTS", "UNITY_TESTS_FRAMEWORK"],
+    "versionDefines": [
+        {
+            "name": "com.unity.inputsystem",
+            "expression": "",
+            "define": "GI_INPUT_SYSTEM"
+        },
+        {
+            "name": "com.unity.test-framework",
+            "expression": "",
+            "define": "UNITY_TESTS_FRAMEWORK"
+        }
+    ],
+    "noEngineReferences": false
+}

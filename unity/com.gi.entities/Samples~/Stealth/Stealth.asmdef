@@ -7,6 +7,7 @@
         "Unity.Collections",
         "Unity.Entities",
         "Unity.Entities.Hybrid",
+        "Unity.InputSystem",
         "Unity.Mathematics",
         "Unity.Transforms"
     ],
@@ -17,6 +18,12 @@
     "precompiledReferences": [],
     "autoReferenced": true,
     "defineConstraints": [],
-    "versionDefines": [],
+    "versionDefines": [
+        {
+            "name": "com.unity.inputsystem",
+            "expression": "",
+            "define": "GI_INPUT_SYSTEM"
+        }
+    ],
     "noEngineReferences": false
 }
