@@ -2,6 +2,7 @@
   <Folder Name="/src/">
     <Project Path="src/Gi/Gi.csproj" />
     <Project Path="src/Gi.Validation/Gi.Validation.csproj" />
+    <Project Path="src/Gi.Columns/Gi.Columns.csproj" />
   </Folder>
   <Folder Name="/samples/">
     <Project Path="samples/crowd/Gi.CrowdSample.csproj" />

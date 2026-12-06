@@ -153,7 +153,7 @@ namespace Gi.Entities.Tests
 
             Assert.That(GiGuard.Violations, Is.GreaterThan(before), "the guard saw no overlap");
 
-            LogAssert.Expect(LogType.Error, new Regex("(?=.*GiRogueHolderSystem)(?=.*GiRogueIntruderSystem)Gi guard"));
+            LogAssert.Expect(LogType.Error, new Regex(@"(?=.*GiRogue(Holder|Intruder)System)Gi guard: \w+System (wrote|read) Gi world \d+ while \w+System held it"));
             fixture.Tick();
             fixture.Complete();
             Assert.That(fixture.Frame.Faults.Has(GiFaultKind.Overlap), Is.True);

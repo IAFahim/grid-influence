@@ -131,7 +131,13 @@ namespace Gi.Entities
             var height = spec.Shape == GiStampShape.Disk || spec.Shape == GiStampShape.Cone || spec.Shape == GiStampShape.Dome
                 ? spec.Radius * 2
                 : spec.Height;
-            return GiValidation.TryFootprint((int)Math.Ceiling(width * scale), (int)Math.Ceiling(height * scale), out error);
+            return GiValidation.TryFootprint(ScaledCells(width, scale), ScaledCells(height, scale), out error);
+        }
+
+        private static int ScaledCells(int cells, float scale)
+        {
+            var scaled = Math.Ceiling(cells * scale);
+            return scaled >= int.MinValue && scaled <= int.MaxValue ? (int)scaled : -1;
         }
 
         public unsafe ulong Render(in GiPreviewPose pose, short[] exact, short[] cell, out GiPreviewBounds bounds)

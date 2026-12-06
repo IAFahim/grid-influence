@@ -88,69 +88,23 @@ namespace Gi.Entities
 
         private static void CheckLayer(in GiLayerSpec layer, int index, List<GiProfileIssue> issues)
         {
-            switch (layer.Kind)
-            {
-                case GiLayerKind.Persistent:
-                case GiLayerKind.Transient:
-                    if (!GiLayer.Precision.TryCreate(layer.PhaseBits, layer.TurnBits, out _))
-                        issues.Add(new GiProfileIssue(GiProfileSection.Layer, index, PrecisionMessage));
-                    break;
-                case GiLayerKind.Sum:
-                    if (layer.First >= index || !InputAbove(layer.Second, index))
-                        issues.Add(new GiProfileIssue(GiProfileSection.Layer, index, ForwardReference));
-                    if (!GiValidation.TryDerivedLayer(layer.FirstWeight, layer.Second == GiLayerSpec.NoLayer ? 0 : layer.SecondWeight, layer.Shift,
-                            out var error))
-                        issues.Add(new GiProfileIssue(GiProfileSection.Layer, index, error));
-                    break;
-                case GiLayerKind.Min:
-                case GiLayerKind.Max:
-                    if (layer.First >= index || layer.Second >= index)
-                        issues.Add(new GiProfileIssue(GiProfileSection.Layer, index, ForwardReference));
-                    break;
-                case GiLayerKind.Mask:
-                    if (layer.First >= index || layer.Second >= index)
-                        issues.Add(new GiProfileIssue(GiProfileSection.Layer, index, ForwardReference));
-                    if (layer.MaskLow > layer.MaskHigh) issues.Add(new GiProfileIssue(GiProfileSection.Layer, index, EmptyMask));
-                    break;
-                default:
-                    issues.Add(new GiProfileIssue(GiProfileSection.Layer, index, UnknownLayerKind));
-                    break;
-            }
-        }
-
-        private static bool InputAbove(byte input, int index)
-        {
-            return input == GiLayerSpec.NoLayer || input < index;
+            var failures = GiProfileRules.CheckLayer(layer, index, out var derivedWeightsError);
+            if ((failures & GiLayerIssue.Precision) != 0)
+                issues.Add(new GiProfileIssue(GiProfileSection.Layer, index, PrecisionMessage));
+            if ((failures & GiLayerIssue.ForwardReference) != 0)
+                issues.Add(new GiProfileIssue(GiProfileSection.Layer, index, ForwardReference));
+            if ((failures & GiLayerIssue.DerivedWeights) != 0)
+                issues.Add(new GiProfileIssue(GiProfileSection.Layer, index, derivedWeightsError));
+            if ((failures & GiLayerIssue.EmptyMask) != 0)
+                issues.Add(new GiProfileIssue(GiProfileSection.Layer, index, EmptyMask));
+            if ((failures & GiLayerIssue.UnknownKind) != 0)
+                issues.Add(new GiProfileIssue(GiProfileSection.Layer, index, UnknownLayerKind));
         }
 
         public static void CheckStamp(in GiStampSpec stamp, int index, int cellCount, List<GiProfileIssue> issues)
         {
-            string error;
-            switch (stamp.Shape)
-            {
-                case GiStampShape.Box:
-                case GiStampShape.Tent:
-                case GiStampShape.Bell:
-                    if (!GiValidation.TryRectangle(stamp.Width, stamp.Height, stamp.Value, out error))
-                        issues.Add(new GiProfileIssue(GiProfileSection.Stamp, index, error));
-                    break;
-                case GiStampShape.Disk:
-                case GiStampShape.Cone:
-                case GiStampShape.Dome:
-                    if (!GiValidation.TryRound(stamp.Radius, stamp.Arc, stamp.Value, out error))
-                        issues.Add(new GiProfileIssue(GiProfileSection.Stamp, index, error));
-                    break;
-                case GiStampShape.Raster:
-                    if (!GiValidation.TryRectangle(stamp.Width, stamp.Height, 0, out error))
-                        issues.Add(new GiProfileIssue(GiProfileSection.Stamp, index, error));
-                    else if (stamp.CellOffset < 0 || stamp.CellCount != stamp.Width * stamp.Height ||
-                             (long)stamp.CellOffset + stamp.CellCount > cellCount)
-                        issues.Add(new GiProfileIssue(GiProfileSection.Stamp, index, RasterCells));
-                    break;
-                default:
-                    issues.Add(new GiProfileIssue(GiProfileSection.Stamp, index, UnknownShape));
-                    break;
-            }
+            if (!GiProfileRules.TryStamp(stamp, cellCount, out var error))
+                issues.Add(new GiProfileIssue(GiProfileSection.Stamp, index, error));
         }
 
         private static void CheckBindings(GiProfileSpec spec, List<GiProfileIssue> issues)
@@ -188,6 +142,77 @@ namespace Gi.Entities
             return "Layer phase bits must be " + phaseLow.ToString(CultureInfo.InvariantCulture) + " through " +
                    phaseHigh.ToString(CultureInfo.InvariantCulture) + " and turn bits " + turnLow.ToString(CultureInfo.InvariantCulture) +
                    " through " + turnHigh.ToString(CultureInfo.InvariantCulture) + ".";
+        }
+    }
+
+    [Flags]
+    internal enum GiLayerIssue : byte
+    {
+        None = 0,
+        Precision = 1,
+        ForwardReference = 2,
+        DerivedWeights = 4,
+        EmptyMask = 8,
+        UnknownKind = 16,
+    }
+
+    internal static class GiProfileRules
+    {
+        internal static GiLayerIssue CheckLayer(in GiLayerSpec layer, int index, out string derivedWeightsError)
+        {
+            derivedWeightsError = null;
+            switch (layer.Kind)
+            {
+                case GiLayerKind.Persistent:
+                case GiLayerKind.Transient:
+                    return GiLayer.Precision.TryCreate(layer.PhaseBits, layer.TurnBits, out _)
+                        ? GiLayerIssue.None
+                        : GiLayerIssue.Precision;
+                case GiLayerKind.Sum:
+                    var sumIssues = layer.First >= index || (layer.Second != GiLayerSpec.NoLayer && layer.Second >= index)
+                        ? GiLayerIssue.ForwardReference
+                        : GiLayerIssue.None;
+                    var secondWeight = layer.Second == GiLayerSpec.NoLayer ? 0 : layer.SecondWeight;
+                    if (!GiValidation.TryDerivedLayer(layer.FirstWeight, secondWeight, layer.Shift, out derivedWeightsError))
+                        sumIssues |= GiLayerIssue.DerivedWeights;
+                    return sumIssues;
+                case GiLayerKind.Min:
+                case GiLayerKind.Max:
+                case GiLayerKind.Mask:
+                    var issues = layer.First >= index || layer.Second >= index
+                        ? GiLayerIssue.ForwardReference
+                        : GiLayerIssue.None;
+                    if (layer.Kind == GiLayerKind.Mask && layer.MaskLow > layer.MaskHigh)
+                        issues |= GiLayerIssue.EmptyMask;
+                    return issues;
+                default:
+                    return GiLayerIssue.UnknownKind;
+            }
+        }
+
+        internal static bool TryStamp(in GiStampSpec stamp, int cellCount, out string error)
+        {
+            switch (stamp.Shape)
+            {
+                case GiStampShape.Box:
+                case GiStampShape.Tent:
+                case GiStampShape.Bell:
+                    return GiValidation.TryRectangle(stamp.Width, stamp.Height, stamp.Value, out error);
+                case GiStampShape.Disk:
+                case GiStampShape.Cone:
+                case GiStampShape.Dome:
+                    return GiValidation.TryRound(stamp.Radius, stamp.Arc, stamp.Value, out error);
+                case GiStampShape.Raster:
+                    if (!GiValidation.TryRectangle(stamp.Width, stamp.Height, 0, out error)) return false;
+                    if (stamp.CellOffset >= 0 && stamp.CellCount == stamp.Width * stamp.Height &&
+                        (long)stamp.CellOffset + stamp.CellCount <= cellCount)
+                        return true;
+                    error = GiProfileCheck.RasterCells;
+                    return false;
+                default:
+                    error = GiProfileCheck.UnknownShape;
+                    return false;
+            }
         }
     }
 }

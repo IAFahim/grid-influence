@@ -169,6 +169,19 @@ public sealed unsafe class StampPreviewTests
         Assert.False(GiStampPreview.TryFootprint(disk, 2.25f, out _));
     }
 
+    [Theory]
+    [InlineData(float.NaN)]
+    [InlineData(float.PositiveInfinity)]
+    [InlineData(float.NegativeInfinity)]
+    public void AFootprintWithNonFiniteScaleIsInvalid(float scale)
+    {
+        var box = new GiStampSpec { Shape = GiStampShape.Box, Width = 3, Height = 5 };
+        GiValidation.TryFootprint(-1, -1, out var expected);
+
+        Assert.False(GiStampPreview.TryFootprint(box, scale, out var error));
+        Assert.Equal(expected, error);
+    }
+
     [Fact]
     public void ImportingTheSameTextureTwiceGivesIdenticalRasterCells()
     {

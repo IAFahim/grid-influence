@@ -159,6 +159,69 @@ public sealed class ProfileCheckTests
     }
 
     [Fact]
+    public void SimultaneousFailuresKeepTheOrderOfSectionsAndMessages()
+    {
+        var spec = new GiProfileSpec
+        {
+            Grids = new[] { new GiGridSpec { Power = 6, Size = 64 } },
+            Layers = new[]
+            {
+                new GiLayerSpec { Kind = GiLayerKind.Sum, Second = GiLayerSpec.NoLayer, FirstWeight = 40000 },
+                new GiLayerSpec { Kind = GiLayerKind.Mask, Second = 1, MaskLow = 10, MaskHigh = 5 },
+            },
+            Stamps = new[]
+            {
+                new GiStampSpec { Shape = GiStampShape.Raster, Height = 4, CellOffset = -1 },
+                new GiStampSpec { Shape = GiStampShape.Raster, Width = 4, Height = 4, CellOffset = -1 },
+            },
+            Bindings = new[] { new GiBindingSpec { Layer = 2 } },
+        };
+        Grow(ref spec.Grids, 33);
+        spec.Grids[0].Power = 4;
+        GiValidation.TryGrid(4, 64, out var grid);
+        GiValidation.TryDerivedLayer(40000, 0, 0, out var weights);
+        GiValidation.TryRectangle(0, 4, 0, out var rectangle);
+
+        Assert.Equal(new[]
+        {
+            (GiProfileSection.Profile, 0, GiProfileCheck.TooManyGrids),
+            (GiProfileSection.Grid, 0, grid),
+            (GiProfileSection.Layer, 0, GiProfileCheck.ForwardReference),
+            (GiProfileSection.Layer, 0, weights),
+            (GiProfileSection.Layer, 1, GiProfileCheck.ForwardReference),
+            (GiProfileSection.Layer, 1, GiProfileCheck.EmptyMask),
+            (GiProfileSection.Stamp, 0, rectangle),
+            (GiProfileSection.Stamp, 1, GiProfileCheck.RasterCells),
+            (GiProfileSection.Binding, 0, GiBindingTable.Describe(GiBindingStatus.LayerOutOfRange)),
+        }, GiProfileCheck.Check(spec).Select(issue => (issue.Section, issue.Index, issue.Message)));
+    }
+
+    [Fact]
+    public void ValidateReturnsTheFirstStatusWhenSeveralRulesFail()
+    {
+        var grids = new GiGridSpec[33];
+        var layers = new GiLayerSpec[33];
+        var stamps = new GiStampSpec[256];
+        layers[0].PhaseBits = 9;
+        var grid = grids.AsSpan(0, 1);
+        var layer = layers.AsSpan(0, 1);
+        var stamp = stamps.AsSpan(0, 1);
+
+        Assert.Equal(GiBuildStatus.NoGrids, GiWorldBuilder.Validate(default, default, stamps, default));
+        Assert.Equal(GiBuildStatus.NoLayers, GiWorldBuilder.Validate(grids, default, stamps, default));
+        Assert.Equal(GiBuildStatus.TooManyGrids, GiWorldBuilder.Validate(grids, layers, stamps, default));
+        Assert.Equal(GiBuildStatus.TooManyLayers, GiWorldBuilder.Validate(grid, layers, stamps, default));
+        Assert.Equal(GiBuildStatus.TooManyStamps, GiWorldBuilder.Validate(grid, layer, stamps, default));
+        Assert.Equal(GiBuildStatus.InvalidGrid, GiWorldBuilder.Validate(grid, layer, stamp, default));
+        grids[0] = new GiGridSpec { Power = 5, Size = 32 };
+        Assert.Equal(GiBuildStatus.InvalidLayer, GiWorldBuilder.Validate(grid, layer, stamp, default));
+        layers[0].PhaseBits = 8;
+        Assert.Equal(GiBuildStatus.InvalidStamp, GiWorldBuilder.Validate(grid, layer, stamp, default));
+        stamps[0] = new GiStampSpec { Width = 1, Height = 1 };
+        Assert.Equal(GiBuildStatus.Built, GiWorldBuilder.Validate(grid, layer, stamp, default));
+    }
+
+    [Fact]
     public void IssuesFormatWithTheirLocation()
     {
         Assert.Equal("Layer 3: x", new GiProfileIssue(GiProfileSection.Layer, 3, "x").ToString());

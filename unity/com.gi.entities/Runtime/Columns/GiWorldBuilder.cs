@@ -38,11 +38,11 @@ namespace Gi.Entities
                     return GiBuildStatus.InvalidGrid;
 
             for (var i = 0; i < layers.Length; i++)
-                if (!LayerValid(layers[i], i))
+                if (GiProfileRules.CheckLayer(layers[i], i, out _) != GiLayerIssue.None)
                     return GiBuildStatus.InvalidLayer;
 
             foreach (var stamp in stamps)
-                if (!StampValid(stamp, cells))
+                if (!GiProfileRules.TryStamp(stamp, cells.Length, out _))
                     return GiBuildStatus.InvalidStamp;
 
             return GiBuildStatus.Built;
@@ -106,52 +106,6 @@ namespace Gi.Entities
                     return GiStamp.Dome(world, spec.Radius, spec.Value, spec.Arc);
                 default:
                     return GiStamp.New(world, cells.Slice(spec.CellOffset, spec.CellCount), spec.Width, spec.Height);
-            }
-        }
-
-        private static bool LayerValid(GiLayerSpec layer, int index)
-        {
-            switch (layer.Kind)
-            {
-                case GiLayerKind.Persistent:
-                case GiLayerKind.Transient:
-                    return GiLayer.Precision.TryCreate(layer.PhaseBits, layer.TurnBits, out _);
-                case GiLayerKind.Sum:
-                    return layer.First < index && InputValid(layer.Second, index) &&
-                           GiValidation.TryDerivedLayer(layer.FirstWeight, layer.Second == GiLayerSpec.NoLayer ? 0 : layer.SecondWeight, layer.Shift, out _);
-                case GiLayerKind.Min:
-                case GiLayerKind.Max:
-                    return layer.First < index && layer.Second < index;
-                case GiLayerKind.Mask:
-                    return layer.First < index && layer.Second < index && layer.MaskLow <= layer.MaskHigh;
-                default:
-                    return false;
-            }
-        }
-
-        private static bool InputValid(byte input, int index)
-        {
-            return input == GiLayerSpec.NoLayer || input < index;
-        }
-
-        private static bool StampValid(GiStampSpec stamp, ReadOnlySpan<sbyte> cells)
-        {
-            switch (stamp.Shape)
-            {
-                case GiStampShape.Box:
-                case GiStampShape.Tent:
-                case GiStampShape.Bell:
-                    return GiValidation.TryRectangle(stamp.Width, stamp.Height, stamp.Value, out _);
-                case GiStampShape.Disk:
-                case GiStampShape.Cone:
-                case GiStampShape.Dome:
-                    return GiValidation.TryRound(stamp.Radius, stamp.Arc, stamp.Value, out _);
-                case GiStampShape.Raster:
-                    return GiValidation.TryRectangle(stamp.Width, stamp.Height, 0, out _) && stamp.CellOffset >= 0 &&
-                           stamp.CellCount == stamp.Width * stamp.Height &&
-                           (long)stamp.CellOffset + stamp.CellCount <= cells.Length;
-                default:
-                    return false;
             }
         }
 
