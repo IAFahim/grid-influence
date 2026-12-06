@@ -6,6 +6,7 @@ using Gi.Entities.Tests.Support;
 using NUnit.Framework;
 using UnityEditor;
 using UnityEngine;
+using UnityEngine.UIElements;
 using GiWorld = Gi.World;
 
 namespace Gi.Entities.Editor.Tests
@@ -274,7 +275,7 @@ namespace Gi.Entities.Editor.Tests
             try
             {
                 window.CreateGUI();
-                Assert.That(window.rootVisualElement.childCount, Is.GreaterThan(5));
+                Assert.That(window.rootVisualElement.Q<ScrollView>().contentContainer.childCount, Is.GreaterThan(5));
                 window.Tick();
                 Assert.That(window.Model.View, Is.Null);
             }

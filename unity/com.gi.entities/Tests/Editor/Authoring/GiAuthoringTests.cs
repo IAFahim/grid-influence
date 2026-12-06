@@ -50,7 +50,7 @@ namespace Gi.Entities.Editor.Tests
 
         private static List<string> HelpTexts(UnityEditor.Editor editor)
         {
-            return editor.CreateInspectorGUI().Query<HelpBox>().ToList().Select(box => box.text).ToList();
+            return editor.CreateInspectorGUI().Query<HelpBox>().ToList().Where(box => box.style.display != DisplayStyle.None).Select(box => box.text).ToList();
         }
 
         private static void Edit(Object target, System.Action<SerializedObject> change)

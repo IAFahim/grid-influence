@@ -240,7 +240,10 @@ namespace Gi.Entities.Editor.Tests
             Assert.That(GiSensorResolve.Sensor(existing, out _, errors), Is.True, string.Join("\n", errors));
 
             Undo.PerformUndo();
-            Assert.That(profile.Bindings, Is.EqualTo(new[] { row }));
+            Assert.That(profile.Bindings.Count, Is.EqualTo(1), "Fix bindings is one Undo step");
+            Assert.That(profile.Bindings[0].Layer, Is.EqualTo(row.Layer));
+            Assert.That(profile.Bindings[0].Total.Field, Is.EqualTo(row.Total.Field));
+            Assert.That(profile.Bindings[0].ReachField.Field, Is.EqualTo(row.ReachField.Field));
         }
 
         [Test]
