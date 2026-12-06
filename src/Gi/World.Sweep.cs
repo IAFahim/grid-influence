@@ -171,10 +171,54 @@ public static unsafe partial class World
             var rec = RecordOf(g, entry->Slot);
             var key = KeyOf(w, g, entry, in target);
             if (Same(rec, in key)) continue;
-            EmitDelta(root, w, gi, in *rec, -1);
-            EmitDelta(root, w, gi, in key, 1);
+            if (!TryEmitBoxMove(root, w, g, rec, in key))
+            {
+                EmitDelta(root, w, gi, in *rec, -1);
+                EmitDelta(root, w, gi, in key, 1);
+            }
             *rec = key;
         }
+    }
+
+    [MethodImpl(Jit.Hot)]
+    private static bool TryEmitBoxMove(GiRoot* root, WorldCtx* w, GridCtx* g, DepositRecord* rec, in DepositRecord key)
+    {
+        if (rec->Alive == 0 || key.Alive == 0 ||
+            rec->Layer != key.Layer || rec->Stamp != key.Stamp || rec->Gain != key.Gain ||
+            rec->Angle != key.Angle || rec->Scale != key.Scale)
+            return false;
+        if (key.Angle != 0 || key.Gain == 0 || !TileBake.LanesSupported) return false;
+
+        var v = StampCatalog.Get(w, key.Stamp);
+        if (v->Kind != StampKind.ConstantRectangle) return false;
+
+        var sampling = (int)Math.Min(((long)g->ScaleQ8 * key.Scale) >> 8, int.MaxValue);
+        if (sampling == 0) return true;
+
+        TileBake.SpanAnchored(rec->Ax, v->OriginQ8X, v->Width, sampling, g->Size, true, TileBake.MaxExtent,
+            out var pox, out var fox, out var eox, out var ox0, out var ox1);
+        TileBake.SpanAnchored(rec->Ay, v->OriginQ8Y, v->Height, sampling, g->Size, true, TileBake.MaxExtent,
+            out var poy, out var foy, out var eoy, out var oy0, out var oy1);
+        TileBake.SpanAnchored(key.Ax, v->OriginQ8X, v->Width, sampling, g->Size, true, TileBake.MaxExtent,
+            out var pnx, out var fnx, out var enx, out var nx0, out var nx1);
+        TileBake.SpanAnchored(key.Ay, v->OriginQ8Y, v->Height, sampling, g->Size, true, TileBake.MaxExtent,
+            out var pny, out var fny, out var eny, out var ny0, out var ny1);
+        if (ox0 < 0 || oy0 < 0 || ox1 > g->Size || oy1 > g->Size) return false;
+        if (nx0 < 0 || ny0 < 0 || nx1 > g->Size || ny1 > g->Size) return false;
+        if (!NarrowPlaceOf(g, pox, poy, fox, foy, eox, eoy, out var oldPlace)) return false;
+        if (!NarrowPlaceOf(g, pnx, pny, fnx, fny, enx, eny, out var newPlace)) return false;
+
+        if (oldPlace.Tile != newPlace.Tile) return false;
+
+        var ld = EnsureDirty(root, g, key.Layer);
+        if (ld->Epochs == null) EnsureEpochs(root, g, ld);
+        var weights = stackalloc int[TileBake.LaneCount];
+        var lanes = stackalloc int[TileBake.LaneCount];
+        var target = default(NarrowTarget);
+        var gain = key.Gain;
+        EmitNarrowBands(root, g, ld, in oldPlace, v->Constant, -gain, weights, lanes, ref target);
+        EmitNarrowBands(root, g, ld, in newPlace, v->Constant, gain, weights, lanes, ref target);
+        return true;
     }
 
     [MethodImpl(Jit.Hot)]
@@ -264,10 +308,34 @@ public static unsafe partial class World
         return tent ? cells.T : cells.B;
     }
 
-    [MethodImpl(Jit.Hot)]
-    private static bool EmitBoxNarrow(GiRoot* root,
-        GridCtx* g, LayerData* ld, int px, int py, int fx, int fy, int extentX, int extentY, int constant, int gain)
+    private struct NarrowPlace
     {
+        public int Fx;
+        public int Fy;
+        public int LocalX;
+        public int LocalY;
+        public int CellsX;
+        public int CellsY;
+        public int Column;
+        public int Tile;
+        public int FullX;
+        public int FullY;
+        public int TailX;
+        public int TailY;
+    }
+
+    private struct NarrowTarget
+    {
+        public int* Plane;
+        public TilePlanes* Set;
+        public int Dirty;
+    }
+
+    [MethodImpl(Jit.Hot)]
+    private static bool NarrowPlaceOf(
+        GridCtx* g, int px, int py, int fx, int fy, int extentX, int extentY, out NarrowPlace place)
+    {
+        place = default;
         var endX = fx + extentX;
         var endY = fy + extentY;
         var fullX = endX >> 8;
@@ -282,20 +350,39 @@ public static unsafe partial class World
         var localY = py & (TileBake.TileSize - 1);
         if (localX + cellsX > TileBake.TileSize || localY + cellsY > TileBake.TileSize) return false;
 
-        var column = Math.Min(localX, TileBake.TileSize - TileBake.LaneCount);
-        var weights = stackalloc int[TileBake.LaneCount];
-        var lanes = stackalloc int[TileBake.LaneCount];
-        var leadX = fx != 0 ? 1 : 0;
-        var leadWeightX = 256 - fx;
+        place = new NarrowPlace
+        {
+            Fx = fx,
+            Fy = fy,
+            LocalX = localX,
+            LocalY = localY,
+            CellsX = cellsX,
+            CellsY = cellsY,
+            Column = Math.Min(localX, TileBake.TileSize - TileBake.LaneCount),
+            Tile = (py >> TileBake.TileBits) * g->TilesPerSide + (px >> TileBake.TileBits),
+            FullX = fullX,
+            FullY = fullY,
+            TailX = tailX,
+            TailY = tailY
+        };
+        return true;
+    }
+
+    [MethodImpl(Jit.Hot)]
+    private static void EmitNarrowBands(
+        GiRoot* root, GridCtx* g, LayerData* ld, in NarrowPlace place, int constant, int gain, int* weights, int* lanes,
+        ref NarrowTarget target)
+    {
+        var localX = place.LocalX;
+        var leadX = place.Fx != 0 ? 1 : 0;
         TileBake.LaneWeights3(
-            column,
-            localX, localX + leadX, leadWeightX,
-            localX + leadX, localX + fullX, 256,
-            localX + fullX, localX + fullX + (tailX != 0 ? 1 : 0), tailX,
+            place.Column,
+            localX, localX + leadX, 256 - place.Fx,
+            localX + leadX, localX + place.FullX, 256,
+            localX + place.FullX, localX + place.FullX + (place.TailX != 0 ? 1 : 0), place.TailX,
             weights);
-        var tile = (py >> TileBake.TileBits) * g->TilesPerSide + (px >> TileBake.TileBits);
-        var leadY = fy != 0 ? 1 : 0;
-        int* plane = null;
+        var leadY = place.Fy != 0 ? 1 : 0;
+        var wrote = false;
         for (var band = 0; band < 3; band++)
         {
             int rowLo;
@@ -303,43 +390,57 @@ public static unsafe partial class World
             int weightY;
             if (band == 0)
             {
-                rowLo = localY;
-                rowHi = localY + leadY;
-                weightY = 256 - fy;
+                rowLo = place.LocalY;
+                rowHi = place.LocalY + leadY;
+                weightY = 256 - place.Fy;
             }
             else if (band == 1)
             {
-                rowLo = localY + leadY;
-                rowHi = localY + fullY;
+                rowLo = place.LocalY + leadY;
+                rowHi = place.LocalY + place.FullY;
                 weightY = 256;
             }
             else
             {
-                rowLo = localY + fullY;
-                rowHi = rowLo + (tailY != 0 ? 1 : 0);
-                weightY = tailY;
+                rowLo = place.LocalY + place.FullY;
+                rowHi = rowLo + (place.TailY != 0 ? 1 : 0);
+                weightY = place.TailY;
             }
 
             if (rowHi <= rowLo || !TileBake.BandLanes(weights, constant * weightY, gain, lanes)) continue;
 
-            if (plane == null)
+            if (!wrote)
             {
-                plane = IntPlane(root, g, ld, tile, Math.Abs(constant * gain));
-                DirtyIndex(root, g, ld, tile);
+                if (target.Plane == null)
+                {
+                    target.Set = EnsureSet(root, g, ld, place.Tile);
+                    PrepareTransientSet(root, ld, target.Set);
+                    target.Plane = (int*)ld->Store.Int32Planes.Unit(target.Set->I);
+                    target.Dirty = DirtyIndex(root, g, ld, place.Tile);
+                }
+
+                PlaneFold.ChargeI(root, &ld->Store, target.Set, Math.Abs(constant * gain));
             }
 
-            TileBake.AddRows(plane, rowLo, rowHi, column, lanes);
+            TileBake.AddRows(target.Plane, rowLo, rowHi, place.Column, lanes);
+            wrote = true;
         }
 
-        if (plane != null)
-        {
-            var rect = &ld->Rects.Pointer[ld->InDirty[tile] - 1];
-            if (localX < rect->X0) rect->X0 = localX;
-            if (localY < rect->Y0) rect->Y0 = localY;
-            if (localX + cellsX > rect->X1) rect->X1 = localX + cellsX;
-            if (localY + cellsY > rect->Y1) rect->Y1 = localY + cellsY;
-        }
+        if (wrote)
+            IncludeRect(ld->Rects.Pointer + target.Dirty,
+                localX, place.LocalY, localX + place.CellsX, place.LocalY + place.CellsY);
+    }
 
+    [MethodImpl(Jit.Hot)]
+    private static bool EmitBoxNarrow(
+        GiRoot* root, GridCtx* g, LayerData* ld, int px, int py, int fx, int fy, int extentX, int extentY, int constant, int gain)
+    {
+        if (!NarrowPlaceOf(g, px, py, fx, fy, extentX, extentY, out var place)) return false;
+
+        var weights = stackalloc int[TileBake.LaneCount];
+        var lanes = stackalloc int[TileBake.LaneCount];
+        var target = default(NarrowTarget);
+        EmitNarrowBands(root, g, ld, in place, constant, gain, weights, lanes, ref target);
         return true;
     }
 
@@ -592,12 +693,18 @@ public static unsafe partial class World
             }
 
             var dirty = DirtyIndex(root, g, ld, tile);
-            var rect = &ld->Rects.Pointer[dirty];
-            rect->X0 = 0;
-            rect->Y0 = 0;
-            rect->X1 = TileBake.TileSize;
-            rect->Y1 = TileBake.TileSize;
+            IncludeRect(ld->Rects.Pointer + dirty, Math.Max(cx0 - tileX0, 0), Math.Max(cy0 - tileY0, 0),
+                Math.Min(cx1 - tileX0, TileBake.TileSize), Math.Min(cy1 - tileY0, TileBake.TileSize));
         }
+    }
+
+    [MethodImpl(Jit.Inline)]
+    private static void IncludeRect(TileRect* rect, int x0, int y0, int x1, int y1)
+    {
+        rect->X0 = Math.Min(rect->X0, x0);
+        rect->Y0 = Math.Min(rect->Y0, y0);
+        rect->X1 = Math.Max(rect->X1, x1);
+        rect->Y1 = Math.Max(rect->Y1, y1);
     }
 
     [MethodImpl(Jit.Hot)]

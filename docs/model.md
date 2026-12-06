@@ -291,9 +291,10 @@ before reading command payloads, writing
   Scale multiplies the stamp's sampling rate on every grid: extents and origin offsets use
   `sampling = ScaleQ8·scale_Q8 >> 8` in place of `ScaleQ8`, so a box of width `w` at scale 2 is
   bit-identical to a box of width `2w`. A source with angle 0 deposits through the exact
-  axis-aligned paths above; a turned source — or any round stamp — evaluates every cell of its
-  rotated bounds: boxes weigh the product of their two one-cell anti-aliased edge coverages
-  along the turned axes, tents and bells add `value·gain·C·Wu·Wv` with the same per-axis units
+  axis-aligned paths above. For a turned source or a round stamp, each row of the placement
+  is clipped to the interval where the kernel can contribute. Boxes weigh the product of their
+  two one-cell anti-aliased edge coverages along the turned axes. Tents and bells add
+  `value·gain·C·Wu·Wv` with the same per-axis units
   and normalizer as unturned kernels into the same sum stores, and rasters sample bilinearly at
   the turned cell centre — its Q16.16 sample coordinates are `(dx·Ux + dy·Uy + U0) >> 32` with
   `Ux = ⌊cos·2^33/S⌋`, `Uy = ⌊sin·2^33/S⌋`, `U0 = w·2^47 − ⌊2^55/S⌋` (and `−sin`, `cos`, `h` for
@@ -339,10 +340,13 @@ before reading command payloads, writing
   band adding `RoundQ16(Constant·wx·wy)·gain` to its cells (two bands can cover one cell, and
   the adds accumulate). When a tile's live columns span at most eight cells and 256-bit vectors
   are supported, each row band adds one eight-lane vector instead — lanes outside the live
-  columns hold zero — and wider boxes add per band. Every other placement first looks up gain-1
+  columns hold zero — and wider boxes add per band. A move that changes only the anchor can use
+  the same tile plane and dirty entry for both narrow emissions when both footprints fit one tile.
+  Every other placement first looks up gain-1
   taps in the per-world kernel cache and adds `tap·gain`, and falls back to the exact per-kind
-  emitters when the cache refuses the kernel. Before emitting slot `i` the sweep prefetches the
-  `I` rows slot `i + 8` will touch (x86 `Sse` only; it reads no cell and writes nothing). There
+  emitters when the cache refuses the kernel. Fallback emissions unite the clipped footprint's
+  tile-local rectangle with any earlier writes to that tile. Before emitting slot `i` the sweep
+  prefetches the `I` rows slot `i + 8` will touch on x86 `Sse`. There
   is no crowd heuristic and no rebuild: a frame costs in proportion to the slots whose target
   differs from their record, never to the field.
 - **Caps.** A source's stamp footprint after scaling, `ceil(extent · ScaleQ8 · scale / 2^16)` cells on
@@ -1213,6 +1217,56 @@ J24 rewrite set (ISA namers): rows 9, 14, 19-22, 24, 41 (`PairSums` only), 43, 5
 alongside the vector rewrite, not just a class swap.
 
 ## Unsafe proof
+
+### Turned emission windows and the raster tile gate
+
+Turned rectangle, raster, tent and bell emission starts each row at its clipped placement
+bound. The rotated coordinates advance by `512 * Cos` and `-512 * Sin`, and the texel
+coordinates advance by `512 * SampleUx` and `512 * SampleVx`. Each coordinate is affine in
+the cell column. The intersection of both coordinate windows is therefore one interval, and
+the running coordinates equal the values computed by the independent point evaluators.
+The rectangle window includes the shifted coordinates with positive overlap. The smooth
+window includes every shifted coordinate with positive axis weight. A round row at offset
+`dy` has no contribution unless `dy² < Bound²`. The integer square root of `Bound² - dy²`
+and signed floor and ceiling division bound its columns. `RoundAt` still applies the exact
+distance and arc tests inside that window.
+
+The raster window is `[-2^(48 + Level), Width * 2^(48 + Level))` on U, with `Height` on V.
+This is the pre-shift form of the texel-index check, including the one-texel bilinear border.
+Each original axis is at most 256 and a mip axis is rounded up at each halving through level
+8, so its size times `2^Level` is at most 256. The four corners of the tile contain the extrema
+of each affine coordinate. An empty intersection on either axis excludes every cell centre.
+For sampling `S`, each unrotated support is at most `258S + 256` in half-cell coordinates.
+Projection, rounding to cell indices and extending to the corners of a visited tile bound
+each displacement by `516S + 18176`. Each sample coefficient has magnitude at most
+`2^47 / S + 1`, and the sample offset has magnitude at most `2^55`. With
+`1 ≤ S ≤ int.MaxValue`, the sum of two coordinate products and the offset fits in `long`.
+
+- **Lifetime and aliasing.** The emitters use the caller's placement and write only to the
+  supplied tile plane, during fallback or kernel capture. A row pointer starts within its
+  tile and indexes by tile-local columns. The gate only reads the placement. Raster reads
+  still use `TexelAt` and stay within the bordered mip slab owned by the stamp.
+- **Alignment and concurrency.** Plane accesses use the existing naturally aligned `int`
+  and `long` elements. Emission uses the world's single-writer path and introduces no shared
+  state.
+
+### Sweep pair emission and fallback rectangles
+
+An anchor-only move shares the narrow box emitter's tile set, integer plane, and dirty index
+when both unturned boxes fit the same tile. It emits the removal and then the addition and
+charges each nonempty box before its first write. A fold can move the wide slab while the
+integer plane and set remain valid. The dirty rectangle is the union of the boxes that wrote
+bands. Fallback emission contributes the tile-local intersection of the clipped placement
+and tile. Every fallback writer is bounded by that placement. A dirty union therefore covers
+every changed cell in its tile, including when other emitters also write into it.
+
+- **Lifetime and aliasing.** The pair keeps the tile set and integer plane only until both
+  emissions finish. `ChargeI` can grow the wide slab and does not resize the set or integer
+  slab. Rectangle pointers are derived from the dirty index after any list growth. Each
+  emitter unions into its own tile's rectangle, and old bands are written before new bands.
+- **Alignment and concurrency.** The pair uses unaligned-safe vector accesses to naturally
+  aligned `int` cells and two stack buffers of `int` lanes. The sweep has exclusive access
+  until it finishes, and publishing follows it.
 
 - **Lifetime**: the world arena (255 `WorldCtx`), shared zero page, revision array, revision
   floor, heap-call counter, allocator hooks, measuring flag, and world count are the nine fields
