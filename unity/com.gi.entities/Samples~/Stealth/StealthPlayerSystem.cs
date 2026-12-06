@@ -34,7 +34,10 @@ namespace Gi.Entities.Samples.Stealth
             if (!_moveAction.IsAllocated) _moveAction = GCHandle.Alloc(CreateMoveAction());
             ((InputAction)_moveAction.Target).Enable();
 #endif
-            if (Application.isPlaying) _readout = new GameObject("Stealth Controls", typeof(StealthReadout));
+            if (!Application.isPlaying) return;
+            var readout = new GameObject("Stealth Controls", typeof(StealthReadout));
+            Object.DontDestroyOnLoad(readout);
+            _readout = readout;
         }
 
         public void OnStopRunning(ref SystemState state)

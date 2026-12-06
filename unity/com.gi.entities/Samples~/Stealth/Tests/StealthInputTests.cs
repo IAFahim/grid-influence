@@ -92,5 +92,18 @@ namespace Gi.Entities.Samples.Stealth.Tests
             Release(control);
             Assert.That(run.IsPressed(), Is.False);
         }
+
+        [Test]
+        public void HintNamesTheKeysPrintedOnTheActiveLayout()
+        {
+            var keyboard = InputSystem.AddDevice<Keyboard>();
+            Assert.That(StealthReadout.Text(keyboard), Does.StartWith("Move with WASD or arrows."));
+
+            SetKeyboardLayout("AZERTY", keyboard);
+            SetKeyInfo(Key.W, "z");
+            SetKeyInfo(Key.A, "q");
+            Assert.That(StealthReadout.Text(keyboard), Does.StartWith("Move with ZQSD or arrows."));
+            Assert.That(StealthReadout.Text(null), Does.StartWith("Move with WASD or arrows."));
+        }
     }
 }
