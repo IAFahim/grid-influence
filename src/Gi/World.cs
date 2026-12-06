@@ -49,112 +49,131 @@ internal unsafe struct SourceColumns
     public int Issued;
     public int Chunks;
 
-    public readonly int Slots => Chunks << ChunkBits;
+    private const int InitialSlots = 64;
+    private const int ColumnCount = 10;
+    private const int BytesPerSlot = sizeof(long) + 2 * sizeof(float) + sizeof(uint) + 2 * sizeof(ushort) + 4;
+
+    private readonly int PointerSlots => X.Chunks == null ? 0 : (int)(Y.Chunks - X.Chunks);
+    public readonly long HotBytes => (long)Slots * BytesPerSlot + (long)PointerSlots * ColumnCount * sizeof(void*);
+    public int Slots { readonly get; private set; }
 
     [MethodImpl(Jit.Hot)]
-    public void AddChunks(int chunks)
+    public void Reserve(GiRoot* root, int required)
     {
-        if (Chunks == 0)
+        if (required <= Slots) return;
+
+        if (Slots < ChunkSlots)
         {
-            var pointers = (nuint)(MaxChunks * sizeof(void*));
-            X.Chunks = (float**)NativeHeap.AllocZeroed(pointers);
-            Y.Chunks = (float**)NativeHeap.AllocZeroed(pointers);
-            Stamp.Chunks = (byte**)NativeHeap.AllocZeroed(pointers);
-            Layer.Chunks = (byte**)NativeHeap.AllocZeroed(pointers);
-            Gain.Chunks = (byte**)NativeHeap.AllocZeroed(pointers);
-            Angle.Chunks = (ushort**)NativeHeap.AllocZeroed(pointers);
-            Scale.Chunks = (ushort**)NativeHeap.AllocZeroed(pointers);
-            Alive.Chunks = (byte**)NativeHeap.AllocZeroed(pointers);
-            Gen.Chunks = (uint**)NativeHeap.AllocZeroed(pointers);
-            Mark.Chunks = (long**)NativeHeap.AllocZeroed(pointers);
+            var firstSlots = Math.Min(ChunkSlots, Math.Max(required, Math.Max(InitialSlots, Slots * 2)));
+            if (Chunks == 0) ReservePointers(root, 1);
+            WriteChunk(root, 0, firstSlots, Slots);
+            Chunks = 1;
+            Slots = firstSlots;
         }
 
-        for (var i = 0; i < chunks; i++)
+        if (required <= Slots) return;
+
+        var chunks = (required + ChunkMask) >> ChunkBits;
+        ReservePointers(root, chunks);
+        while (Chunks < chunks)
         {
-            var chunk = Chunks;
-            X.Chunks[chunk] = (float*)NativeHeap.AllocZeroed(ChunkSlots * sizeof(float));
-            Y.Chunks[chunk] = (float*)NativeHeap.AllocZeroed(ChunkSlots * sizeof(float));
-            Stamp.Chunks[chunk] = (byte*)NativeHeap.AllocZeroed(ChunkSlots);
-            Layer.Chunks[chunk] = (byte*)NativeHeap.AllocZeroed(ChunkSlots);
-            Gain.Chunks[chunk] = (byte*)NativeHeap.AllocZeroed(ChunkSlots);
-            Angle.Chunks[chunk] = (ushort*)NativeHeap.AllocZeroed(ChunkSlots * sizeof(ushort));
-            Scale.Chunks[chunk] = (ushort*)NativeHeap.AllocZeroed(ChunkSlots * sizeof(ushort));
-            Alive.Chunks[chunk] = (byte*)NativeHeap.AllocZeroed(ChunkSlots);
-            Gen.Chunks[chunk] = (uint*)NativeHeap.AllocZeroed(ChunkSlots * sizeof(uint));
-            Mark.Chunks[chunk] = (long*)NativeHeap.AllocZeroed(ChunkSlots * sizeof(long));
+            WriteChunk(root, Chunks, ChunkSlots, 0);
             Chunks++;
         }
+
+        Slots = Chunks << ChunkBits;
     }
-    [MethodImpl(Jit.Hot)]
-    public void AddChunks(GiRoot* root, int chunks)
-    {
-        if (Chunks == 0)
-        {
-            var pointers = (nuint)(MaxChunks * sizeof(void*));
-            X.Chunks = (float**)NativeHeap.AllocZeroed(root, pointers);
-            Y.Chunks = (float**)NativeHeap.AllocZeroed(root, pointers);
-            Stamp.Chunks = (byte**)NativeHeap.AllocZeroed(root, pointers);
-            Layer.Chunks = (byte**)NativeHeap.AllocZeroed(root, pointers);
-            Gain.Chunks = (byte**)NativeHeap.AllocZeroed(root, pointers);
-            Angle.Chunks = (ushort**)NativeHeap.AllocZeroed(root, pointers);
-            Scale.Chunks = (ushort**)NativeHeap.AllocZeroed(root, pointers);
-            Alive.Chunks = (byte**)NativeHeap.AllocZeroed(root, pointers);
-            Gen.Chunks = (uint**)NativeHeap.AllocZeroed(root, pointers);
-            Mark.Chunks = (long**)NativeHeap.AllocZeroed(root, pointers);
-        }
 
-        for (var i = 0; i < chunks; i++)
-        {
-            var chunk = Chunks;
-            X.Chunks[chunk] = (float*)NativeHeap.AllocZeroed(root, ChunkSlots * sizeof(float));
-            Y.Chunks[chunk] = (float*)NativeHeap.AllocZeroed(root, ChunkSlots * sizeof(float));
-            Stamp.Chunks[chunk] = (byte*)NativeHeap.AllocZeroed(root, ChunkSlots);
-            Layer.Chunks[chunk] = (byte*)NativeHeap.AllocZeroed(root, ChunkSlots);
-            Gain.Chunks[chunk] = (byte*)NativeHeap.AllocZeroed(root, ChunkSlots);
-            Angle.Chunks[chunk] = (ushort*)NativeHeap.AllocZeroed(root, ChunkSlots * sizeof(ushort));
-            Scale.Chunks[chunk] = (ushort*)NativeHeap.AllocZeroed(root, ChunkSlots * sizeof(ushort));
-            Alive.Chunks[chunk] = (byte*)NativeHeap.AllocZeroed(root, ChunkSlots);
-            Gen.Chunks[chunk] = (uint*)NativeHeap.AllocZeroed(root, ChunkSlots * sizeof(uint));
-            Mark.Chunks[chunk] = (long*)NativeHeap.AllocZeroed(root, ChunkSlots * sizeof(long));
-            Chunks++;
-        }
+    [MethodImpl(Jit.Hot)]
+    private void ReservePointers(GiRoot* root, int chunks)
+    {
+        var previousSlots = PointerSlots;
+        if (chunks <= previousSlots) return;
+
+        var capacity = Math.Min(MaxChunks, Math.Max(chunks, previousSlots * 2));
+        var columns = (void**)NativeHeap.AlignedAlloc(root, (nuint)(capacity * ColumnCount * sizeof(void*)));
+        var previous = (void**)X.Chunks;
+        for (var column = 0; column < ColumnCount && Chunks > 0; column++)
+            new Span<nint>(previous + column * previousSlots, Chunks)
+                .CopyTo(new Span<nint>(columns + column * capacity, Chunks));
+
+        X.Chunks = (float**)columns;
+        Y.Chunks = (float**)(columns + capacity);
+        Stamp.Chunks = (byte**)(columns + 2 * capacity);
+        Layer.Chunks = (byte**)(columns + 3 * capacity);
+        Gain.Chunks = (byte**)(columns + 4 * capacity);
+        Angle.Chunks = (ushort**)(columns + 5 * capacity);
+        Scale.Chunks = (ushort**)(columns + 6 * capacity);
+        Alive.Chunks = (byte**)(columns + 7 * capacity);
+        Gen.Chunks = (uint**)(columns + 8 * capacity);
+        Mark.Chunks = (long**)(columns + 9 * capacity);
+        if (previous != null) NativeHeap.AlignedFree(root, previous);
+    }
+
+    [MethodImpl(Jit.Hot)]
+    private void WriteChunk(GiRoot* root, int chunk, int slots, int previousSlots)
+    {
+        var bytes = slots * BytesPerSlot;
+        var block = (byte*)NativeHeap.AlignedAlloc(root, (nuint)bytes);
+        new Span<byte>(block, bytes).Clear();
+        var previous = previousSlots == 0 ? null : X.Chunks[chunk];
+
+        var x = (float*)block;
+        var y = x + slots;
+        var mark = (long*)(y + slots);
+        var generation = (uint*)(mark + slots);
+        var angle = (ushort*)(generation + slots);
+        var scale = angle + slots;
+        var stamp = (byte*)(scale + slots);
+        var layer = stamp + slots;
+        var gain = layer + slots;
+        var alive = gain + slots;
+
+        ReplaceChunk(ref X, chunk, x, previousSlots);
+        ReplaceChunk(ref Y, chunk, y, previousSlots);
+        ReplaceChunk(ref Mark, chunk, mark, previousSlots);
+        ReplaceChunk(ref Gen, chunk, generation, previousSlots);
+        ReplaceChunk(ref Angle, chunk, angle, previousSlots);
+        ReplaceChunk(ref Scale, chunk, scale, previousSlots);
+        ReplaceChunk(ref Stamp, chunk, stamp, previousSlots);
+        ReplaceChunk(ref Layer, chunk, layer, previousSlots);
+        ReplaceChunk(ref Gain, chunk, gain, previousSlots);
+        ReplaceChunk(ref Alive, chunk, alive, previousSlots);
+        if (previous != null) NativeHeap.AlignedFree(root, previous);
+    }
+
+    [MethodImpl(Jit.Inline)]
+    private static void ReplaceChunk<T>(ref SourceColumn<T> column, int chunk, T* next, int oldSlots)
+        where T : unmanaged
+    {
+        if (oldSlots > 0) new Span<T>(column.Chunks[chunk], oldSlots).CopyTo(new Span<T>(next, oldSlots));
+        column.Chunks[chunk] = next;
     }
 
     [MethodImpl(Jit.Hot)]
     public void Release()
     {
-        ReleaseColumn(ref X);
-        ReleaseColumn(ref Y);
-        ReleaseColumn(ref Stamp);
-        ReleaseColumn(ref Layer);
-        ReleaseColumn(ref Gain);
-        ReleaseColumn(ref Angle);
-        ReleaseColumn(ref Scale);
-        ReleaseColumn(ref Alive);
-        ReleaseColumn(ref Gen);
-        ReleaseColumn(ref Mark);
-        Chunks = 0;
-        HotStamp.Free();
-        SchedStamp.Free();
-        Timed.Free();
-        FadeFrom.Free();
-        FadeTo.Free();
-        FadeStart.Free();
-        FadeTicks.Free();
-        ExpireAt.Free();
-        TimedAt.Free();
-        GenFloor.Free();
-        Free.Release();
-    }
+        fixed (GiRoot* root = &Runtime.Root)
+        {
+            if (X.Chunks != null)
+            {
+                for (var i = 0; i < Chunks; i++) NativeHeap.AlignedFree(root, X.Chunks[i]);
+                NativeHeap.AlignedFree(root, X.Chunks);
+            }
 
-    [MethodImpl(Jit.Hot)]
-    private void ReleaseColumn<T>(ref SourceColumn<T> column) where T : unmanaged
-    {
-        if (column.Chunks == null) return;
-
-        for (var i = 0; i < Chunks; i++) NativeHeap.Free(column.Chunks[i]);
-        NativeHeap.Free(column.Chunks);
-        column.Chunks = null;
+            HotStamp.Free(root);
+            SchedStamp.Free(root);
+            Timed.Free(root);
+            FadeFrom.Free(root);
+            FadeTo.Free(root);
+            FadeStart.Free(root);
+            FadeTicks.Free(root);
+            ExpireAt.Free(root);
+            TimedAt.Free(root);
+            GenFloor.Free(root);
+            Free.Release(root);
+            this = default;
+        }
     }
 }
 
@@ -1123,32 +1142,15 @@ public static unsafe partial class World
     [MethodImpl(Jit.Hot)]
     private static void EnsureSourceCapacity(SourceColumns* s, WorldCtx* w, int required)
     {
-        var initialized = s->Slots;
-        if (required <= initialized) return;
-        var capacity = Math.Min(MaxSourceSlots, (required + SourceColumns.ChunkMask) & ~SourceColumns.ChunkMask);
-        s->AddChunks((capacity - initialized) >> SourceColumns.ChunkBits);
-        s->HotStamp.Resize(capacity);
-        s->SchedStamp.Resize(capacity);
-        s->Timed.Resize(capacity);
-        s->FadeFrom.Resize(capacity);
-        s->FadeTo.Resize(capacity);
-        s->FadeStart.Resize(capacity);
-        s->FadeTicks.Resize(capacity);
-        s->ExpireAt.Resize(capacity);
-        s->TimedAt.Resize(capacity);
-        s->GenFloor.Resize(capacity);
-        s->Free.Reserve(capacity);
-        for (var gi = 0; gi < w->GridCount; gi++)
-            if (w->Grids[gi].Records.Length < capacity)
-                w->Grids[gi].Records.Resize(capacity);
+        fixed (GiRoot* root = &Runtime.Root) EnsureSourceCapacity(root, s, w, required);
     }
+
     [MethodImpl(Jit.Hot)]
     private static void EnsureSourceCapacity(GiRoot* root, SourceColumns* s, WorldCtx* w, int required)
     {
-        var initialized = s->Slots;
-        if (required <= initialized) return;
-        var capacity = Math.Min(MaxSourceSlots, (required + SourceColumns.ChunkMask) & ~SourceColumns.ChunkMask);
-        s->AddChunks(root, (capacity - initialized) >> SourceColumns.ChunkBits);
+        if (required <= s->Slots) return;
+        s->Reserve(root, required);
+        var capacity = s->Slots;
         s->HotStamp.Resize(root, capacity);
         s->SchedStamp.Resize(root, capacity);
         s->Timed.Resize(root, capacity);

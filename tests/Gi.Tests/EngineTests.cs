@@ -622,7 +622,8 @@ public sealed class EngineTests
         Assert.Equal(1, pending.LiveSources);
         Assert.Equal(0, pending.LiveTiles);
         Assert.Equal(0, pending.DirtyTiles);
-        Assert.Equal(1_048_576, pending.SourceBytes);
+        var expectedSources = 64L * 63 + 10 * sizeof(void*);
+        Assert.Equal(expectedSources, pending.SourceBytes);
         Assert.Equal(0, pending.DirectoryBytes + pending.SlabBytes + pending.Int32Bytes + pending.PageBytes);
         World.Process(w);
         var processed = Inspection.Read(w);
@@ -637,13 +638,13 @@ public sealed class EngineTests
         World.Clear(w);
         var cleared = Inspection.Read(w);
         Assert.Equal(0, cleared.SourceSlots);
-        Assert.Equal(16_384, cleared.SourceCapacity);
+        Assert.Equal(64, cleared.SourceCapacity);
         Assert.Equal(0, cleared.LiveTiles);
         Assert.Equal(1, cleared.Directories);
         Assert.Equal(16, cleared.DirectoryBytes);
         Assert.Equal(16 * unitBytes + 4 * 64, cleared.SlabBytes);
-        Assert.Equal(empty.WorldBytes + 1_048_576 + 32 + 16 * sizeof(int) + 16 * sizeof(TileRect) +
-                     16 * sizeof(int) + 16 * sizeof(JournalEntry) + 16_384L * sizeof(DepositRecord) +
+        Assert.Equal(empty.WorldBytes + expectedSources + 32 + 16 * sizeof(int) + 16 * sizeof(TileRect) +
+                     16 * sizeof(int) + 16 * sizeof(JournalEntry) + 64L * sizeof(DepositRecord) +
                      16 + 16 * unitBytes + 4 * 64 + processed.KernelBytes + cleared.EpochTreeBytes, cleared.WorldBytes);
     }
 

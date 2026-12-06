@@ -1307,7 +1307,7 @@ every changed cell in its tile, including when other emitters also write into it
   `Record`), is consumed by `Rewind` and cleared by `Record`, `StopRecording`, and `Clear` — the
   schedule journal, written on the first schedule change of a slot after `Record`, and
   the timed-slot list and its due scratch (reset by `Clear`, capacity retained), and `SourceColumns` — hot columns in
-  16,384-slot chunks (positions, stamp, layer, gain, angle, scale, liveness, and the 32-bit
+  chunks of up to 16,384 slots (positions, stamp, layer, gain, angle, scale, liveness, and the 32-bit
   generation and mark), the two record-epoch stamp columns (hot state and schedule state), the
   schedule columns (timed, fade bookkeeping, expiry, timed-list index) kept
   separately as plain buffers, and the free-slot ring. Per grid there is one `DepositRecord`
@@ -1419,19 +1419,25 @@ every changed cell in its tile, including when other emitters also write into it
   branch: every `NativeHeap` call goes through the hook, which `Runtime.Ensure` proves installed
   before the first block exists, so a null pointer is never called.
 - **Source columns**: the hot columns (x, y, stamp, layer, gain, angle, scale, liveness,
-  generation, mark) live in 16,384-slot chunks. *Lifetime*: each column owns an array of up to 1,024
-  chunk pointers, allocated zeroed when the first chunk is added and freed exactly once by
-  `World.Free` after every chunk; growth appends one zeroed chunk per column and never copies,
-  so a chunk pointer taken during a call stays valid for the world's lifetime. *Aliasing*: chunk
-  arrays and chunks are owned solely by the world's `SourceColumns`; borrowed caller columns
-  (`Sync`, `SyncTransforms`) are read-only inputs never overlapping them, and the batch planner
-  copies column state into its own entries before writing. *Alignment*: every chunk is a single
-  `AllocZeroed` block of one element type, so each element sits at its natural alignment
-  (float/int/uint 4 B, ushort 2 B, byte 1 B) and no chunk spans a boundary. *Bounds*: a slot is
-  addressed as `chunks[slot >> 14][slot & 16,383]`; the `slot < Count` test precedes every
-  access, `Count` never exceeds the 2^24-slot ceiling, and the chunk index is therefore always
-  below the allocated chunk count. *Concurrency*: growth, reads, and writes happen only on the
-  owning thread under the same exclusive-mutation rule as the rest of the world.
+  generation, mark) use 16,384-slot chunk addressing. *Lifetime*: the first chunk starts at
+  64 slots (or the requested bulk size up to 16,384) and grows geometrically until full.
+  Later chunks are full size and never move. Each chunk is a single zeroed allocation containing
+  disjoint typed column spans; first-chunk growth copies each old span into its replacement
+  before freeing the old block. Ten chunk-pointer tables share a single owned allocation that
+  grows geometrically; only initialized entries are copied or read. World teardown frees each
+  chunk through the first column's base, then frees the table through its first row's base.
+  No chunk element or table entry is borrowed across growth. *Aliasing*: the world exclusively owns
+  both allocations; caller columns (`Sync`, `SyncTransforms`) never overlap them, and the
+  batch planner copies column state into its own entries before writing. *Alignment*: the 64-byte
+  aligned chunk starts with two float spans, whose combined length is a multiple of eight,
+  followed by the long, uint, two ushort, and four byte spans; every boundary meets the next
+  type's natural alignment. The pointer table is naturally aligned throughout.
+  *Bounds*: a slot is addressed as `chunks[slot >> 14][slot & 16,383]`. Issuing a new slot
+  reserves capacity before indexing; liveness and reads address slots below the reserved capacity.
+  The first chunk is full before later chunks exist, and capacity is bounded by the 2^24-slot
+  ceiling, so neither a chunk pointer nor a column offset can overrun its allocation.
+  *Concurrency*: growth, reads, and writes happen only on the owning thread under the same
+  exclusive-mutation rule as the rest of the world.
   The free ring is one native `int` buffer plus a head and a count, held by value in the world's
   `SourceColumns`: allocated when source columns first grow, released once by `World.Free`, and
   regrown only on the owning thread by allocating the larger buffer, copying the live entries to
@@ -1762,7 +1768,8 @@ every changed cell in its tile, including when other emitters also write into it
   Creation references name earlier `Place` indexes, so results are initialized before those
   references are read. Generation and liveness validation precede source-column access. Source capacity is
   capped at 2^24 slots. Layer and stamp validation precede slot allocation, and column growth
-  only appends chunks, so no earlier slot pointer moves. Result writes stop at the command count.
+  starts before a new slot is accessed, with no earlier column pointers retained across growth.
+  Result writes stop at the command count.
   Derived recombination reads exactly the 1,024 cells of each input page — the
   shared zero page holds 4,096 B, so an absent input reads zeros in bounds — and writes the
   1,024 cells of its own page; `int32` totals stay inside `±2^31` by the weight bound above.
