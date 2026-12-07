@@ -36,7 +36,7 @@ public sealed class SweepTrackPairEmitTests : IDisposable
             {
                 var id = World.Place(twin, twinLayer, source.X, source.Y, stamp, source.Gain);
                 Assert.NotEqual(default, id);
-                if (source.Scale != 1f) World.Scale(twin, id, source.Scale);
+                if (source.Scale is not 1f) World.Scale(twin, id, source.Scale);
             }
             World.Process(twin);
 
@@ -70,7 +70,7 @@ public sealed class SweepTrackPairEmitTests : IDisposable
 
         Assert.NotEqual(0, data->SummaryOf(0)->CarryI);
         Assert.Equal(36, data->SetOf(0)->BoundI);
-        AssertFieldMatchesRebuild(_world, _grid, _layer, [(9.5f, 10.25f, (sbyte)-3, 1f)]);
+        AssertFieldMatchesRebuild(_world, _grid, _layer, [(9.5f, 10.25f, -3, 1f)]);
     }
 
     [Fact]

@@ -134,8 +134,9 @@ internal static unsafe class StudioPointTiming
         result = (checksum, edges);
     }
 
-    private static float AuraX(int aura, int frame) => (aura * 7 + frame / 4) % 60 + 2f;
-    private static float AuraY(int aura, int frame) => (aura * 13 + frame / 6) % 60 + 2f;
+    private static float AuraX(int aura, int frame) => Lane(aura * 7 + frame / 4);
+    private static float AuraY(int aura, int frame) => Lane(aura * 13 + frame / 6);
+    private static float Lane(int step) => step % 60 + 2f;
 
     [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
     private static void* Allocate(nuint bytes, nuint _)

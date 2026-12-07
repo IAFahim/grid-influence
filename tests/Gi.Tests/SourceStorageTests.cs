@@ -15,7 +15,10 @@ public sealed unsafe class SourceStorageTests
             Grid.New(original, 6, 0, 0, 64);
             var layer = Layer.New(original);
             for (var i = 0; i < 65; i++)
-                World.Place(original, layer, i % 32 + 0.5f, i / 32 + 0.5f, stamp, 1);
+            {
+                var (row, column) = Math.DivRem(i, 32);
+                World.Place(original, layer, column + 0.5f, row + 0.5f, stamp, 1);
+            }
 
             World.Process(original);
             var snapshot = new byte[World.SnapshotSize(original)];
