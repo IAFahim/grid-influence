@@ -1179,6 +1179,12 @@ public static unsafe partial class World
         if (w == null || grid >= w->GridCount || layer >= w->LayerCount) return 0;
         var g = w->Grids + grid;
         if ((uint)x >= (uint)g->Size || (uint)y >= (uint)g->Size) return 0;
+        return ReadCell(g, layer, x, y);
+    }
+
+    [MethodImpl(Jit.Inline)]
+    private static short ReadCell(GridCtx* g, byte layer, int x, int y)
+    {
         var page = g->Layers[layer].PageOf((y >> TileBake.TileBits) * g->TilesPerSide + (x >> TileBake.TileBits));
         if (page == null) return 0;
         return page[(y & (TileBake.TileSize - 1)) * TileBake.TileSize + (x & (TileBake.TileSize - 1))];
@@ -1420,9 +1426,15 @@ public static unsafe partial class World
         if (w == null || grid >= w->GridCount || layer >= w->LayerCount) return 0;
 
         var g = w->Grids + grid;
-        var cx = (int)(CellQ8(x, g->OriginX, g->ScaleQ8) >> 8);
-        var cy = (int)(CellQ8(y, g->OriginY, g->ScaleQ8) >> 8);
-        return Query(world, grid, layer, cx, cy);
+        var qx = (x - g->OriginX) * g->ScaleQ8;
+        var qy = (y - g->OriginY) * g->ScaleQ8;
+        var limit = (float)(g->Size << 8);
+        if (!(qx >= 0f && qx < limit && qy >= 0f && qy < limit)) return 0;
+#if NET && !GI_HOSTED
+        return ReadCell(g, layer, float.ConvertToIntegerNative<int>(qx) >> 8, float.ConvertToIntegerNative<int>(qy) >> 8);
+#else
+        return ReadCell(g, layer, (int)qx >> 8, (int)qy >> 8);
+#endif
     }
 
     [MethodImpl(Jit.Hot)]
