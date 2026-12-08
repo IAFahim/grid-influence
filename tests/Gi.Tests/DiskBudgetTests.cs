@@ -163,6 +163,39 @@ public sealed class DiskBudgetTests
     }
 
     [Fact]
+    public void NearestContainingCellHonorsClippedDisksAndDefersOnCoordinateTies()
+    {
+        var world = World.New();
+        try
+        {
+            Grid.New(world, 7, 0, 0, 128);
+            var layer = Layer.New(world);
+            var stamp = Stamp.Box(world, 1, 1, 1);
+            World.Place(world, layer, 31.5f, 31.5f, stamp, 5);
+            World.Place(world, layer, 32.5f, 31.5f, stamp, 6);
+            World.Place(world, layer, 31.5f, 32.5f, stamp, 7);
+            World.Place(world, layer, 32.5f, 32.5f, stamp, 8);
+            World.Place(world, layer, 0.5f, 0.5f, stamp, 9);
+            World.Process(world);
+
+            Assert.True(World.TrySenseNearest(world, layer, 32.125f, 32.125f, 0, 1, out var value, out var x, out var y));
+            Assert.Equal(((short)8, 32.5f, 32.5f), (value, x, y));
+            Assert.True(World.TrySenseNearest(world, layer, 32, 32, 1, 1, out value, out x, out y));
+            Assert.Equal(((short)5, 31.5f, 31.5f), (value, x, y));
+            Assert.True(World.TrySenseNearest(world, layer, 32, 32.125f, 1, 1, out value, out x, out y));
+            Assert.Equal(((short)7, 31.5f, 32.5f), (value, x, y));
+            Assert.True(World.TrySenseNearest(world, layer, 32, 32, 0, 1, out value, out x, out y));
+            Assert.Equal(((short)8, 32.5f, 32.5f), (value, x, y));
+            Assert.False(World.TrySenseNearest(world, layer, 0.125f, 0.125f, 4, 1, out value, out x, out y));
+            Assert.Equal(((short)9, 0.5f, 0.5f), (value, x, y));
+        }
+        finally
+        {
+            World.Free(world);
+        }
+    }
+
+    [Fact]
     public void Changed_RequiresACellCenterOrTheContainingCellInTheTouchedTile()
     {
         var world = World.New();

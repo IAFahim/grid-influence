@@ -278,13 +278,31 @@ public static unsafe partial class World
         var tps = g->TilesPerSide;
         var originX = disk.Cx >> TileBake.TileBits;
         var originY = disk.Cy >> TileBake.TileBits;
-        var reachTiles = Math.Max(
-            Math.Max(originX - (disk.X0 >> TileBake.TileBits), (disk.X1 >> TileBake.TileBits) - originX),
-            Math.Max(originY - (disk.Y0 >> TileBake.TileBits), (disk.Y1 >> TileBake.TileBits) - originY));
         var best = long.MaxValue;
         var bx = 0;
         var by = 0;
-        for (var ring = 0; ring <= reachTiles; ring++)
+        var originCells = ld->CellsOf(originY * tps + originX);
+        if ((originCells.Page != null ? originCells.Summary->Max : 0) >= threshold)
+        {
+            if ((disk.Px & 255) != 0 && (disk.Py & 255) != 0)
+            {
+                const int local = TileBake.TileSize - 1;
+                var nearest = originCells.Page == null ? (short)0 :
+                    originCells.Page[(disk.Cy & local) * TileBake.TileSize + (disk.Cx & local)];
+                if (nearest >= threshold)
+                {
+                    value = nearest;
+                    nearestX = g->OriginX + ((disk.Cx << 8) + 128) / (float)g->ScaleQ8;
+                    nearestY = g->OriginY + ((disk.Cy << 8) + 128) / (float)g->ScaleQ8;
+                    return complete;
+                }
+            }
+            NearestInTile(disk, originCells.Page, originX, originY, threshold, ref best, ref bx, ref by);
+        }
+        var reachTiles = Math.Max(
+            Math.Max(originX - (disk.X0 >> TileBake.TileBits), (disk.X1 >> TileBake.TileBits) - originX),
+            Math.Max(originY - (disk.Y0 >> TileBake.TileBits), (disk.Y1 >> TileBake.TileBits) - originY));
+        for (var ring = 1; ring <= reachTiles; ring++)
         {
             var gap = (long)Math.Max(ring - 1, 0) << (TileBake.TileBits + 8);
             if (gap * gap > best) break;
