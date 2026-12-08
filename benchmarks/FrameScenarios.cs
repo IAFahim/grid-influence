@@ -88,6 +88,18 @@ internal abstract unsafe class FrameScenario : IDisposable
         return FrameHash.Mix(hash, (uint)Gi.World.Tick(WorldId));
     }
 
+    public int LiveSources()
+    {
+        var context = Gi.World.GetContext(WorldId);
+        if (context == null) return -1;
+        var sources = &context->Sources;
+        var live = 0;
+        for (var slot = 0; slot < sources->Count; slot++)
+            if (sources->Alive[slot] != 0)
+                live++;
+        return live;
+    }
+
     protected byte NewLayer()
     {
         return Layer.New(WorldId, LayerPrecision);
@@ -170,10 +182,12 @@ internal abstract unsafe class FrameCanonical : FrameScenario
     }
 }
 
-internal sealed unsafe class FrameLegacy(int entities, int power, ulong seed, bool cell = false)
+internal sealed unsafe class FrameLegacy(int entities, int power, ulong seed, bool cell = false, bool area64 = false)
     : FrameCanonical(entities, power, seed, cell)
 {
     private static readonly string[] StageNames = ["sync", "process", "point", "gradient", "changed"];
+    private static readonly string[] AreaStages = [.. StageNames, "area_exclude_self"];
+    private long* _areas;
     private ulong* _changed;
     private ulong* _gradientWhole;
     private float* _gradientX;
@@ -183,14 +197,15 @@ internal sealed unsafe class FrameLegacy(int entities, int power, ulong seed, bo
     private short* _values;
     private ulong* _whole;
 
-    public override string Name => "B1";
+    public override string Name => area64 ? "B1-area64" : "B1";
 
     public override int Movers => Entities;
 
-    public override string[] Stages => StageNames;
+    public override string[] Stages => area64 ? AreaStages : StageNames;
 
     public override string Layout
-        => $"{Entities} boxes {Width}x{Width} on a {Size}x{Size} grid, every source moves 0.5 x 0.25 cells per frame";
+        => $"{Entities} boxes {Width}x{Width} on a {Size}x{Size} grid, every source moves 0.5 x 0.25 cells per frame" +
+           (area64 ? ", plus one radius-64 Area read per source excluding itself" : "");
 
     public override void Setup()
     {
@@ -201,6 +216,7 @@ internal sealed unsafe class FrameLegacy(int entities, int power, ulong seed, bo
         _whole = Arena.Alloc<ulong>((Entities + 63) >> 6);
         _gradientWhole = Arena.Alloc<ulong>((Entities + 63) >> 6);
         _changed = Arena.Alloc<ulong>((Entities + 63) >> 6);
+        if (area64) _areas = Arena.Alloc<long>(Entities);
     }
 
     [MethodImpl(MethodImplOptions.AggressiveOptimization)]
@@ -223,6 +239,13 @@ internal sealed unsafe class FrameLegacy(int entities, int power, ulong seed, bo
         marks[4] = Stopwatch.GetTimestamp();
         _hits = Gi.World.ChangedMask(WorldId, BaseLayer, px, py, 0f, since, Entities, _changed);
         marks[5] = Stopwatch.GetTimestamp();
+        if (area64)
+        {
+            for (var i = 0; i < Entities; i++)
+                ok &= Gi.World.TrySenseArea(WorldId, BaseLayer, px[i], py[i], 64f, Ids[i], out _areas[i]);
+            marks[6] = Stopwatch.GetTimestamp();
+        }
+
         return ok;
     }
 
@@ -233,7 +256,9 @@ internal sealed unsafe class FrameLegacy(int entities, int power, ulong seed, bo
         hash = FrameHash.Elements(hash, _gradientX, Entities);
         hash = FrameHash.Elements(hash, _gradientY, Entities);
         hash = FrameHash.Elements(hash, _whole, (Entities + 63) >> 6);
-        return FrameHash.Elements(hash, _changed, (Entities + 63) >> 6);
+        if (area64) hash = FrameHash.Elements(hash, _gradientWhole, (Entities + 63) >> 6);
+        hash = FrameHash.Elements(hash, _changed, (Entities + 63) >> 6);
+        return area64 ? FrameHash.Elements(hash, _areas, Entities) : hash;
     }
 
     public override bool VerifyState()
@@ -856,18 +881,6 @@ internal sealed unsafe class FrameWorld(int entities, int power, ulong seed, boo
             if (!SourceAt(_agentIds[i], _agentX[i], _agentY[i]))
                 return false;
         return LiveSources() == Entities;
-    }
-
-    private int LiveSources()
-    {
-        var context = Gi.World.GetContext(WorldId);
-        if (context == null) return -1;
-        var sources = &context->Sources;
-        var live = 0;
-        for (var slot = 0; slot < sources->Count; slot++)
-            if (sources->Alive[slot] != 0)
-                live++;
-        return live;
     }
 
     public override void Dispose()
