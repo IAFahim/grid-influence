@@ -2,6 +2,8 @@ using System.Diagnostics;
 using System.Globalization;
 using System.Runtime.CompilerServices;
 
+internal readonly record struct FrameStateReceipt(bool Valid, int LiveSources, int NativeHeapCalls);
+
 internal sealed class FrameResult
 {
     public required string Name { get; init; }
@@ -36,7 +38,9 @@ internal sealed class FrameResult
     public required ulong FinalState { get; init; }
     public required bool ReadsComplete { get; init; }
 
-    public bool Ok => ReadsComplete && AllocatedBytes == 0 && Checksum != 0;
+    public FrameStateReceipt? StateReceipt { get; init; }
+
+    public bool Ok => ReadsComplete && AllocatedBytes == 0 && Checksum != 0 && StateReceipt?.Valid != false;
 
     public string ToJson(string precision)
     {
@@ -88,6 +92,12 @@ internal sealed class FrameResult
                 .Number("p50_ns_per_entity_with_resort", (P50Ns + amortizedNs) / entities, 3)
                 .EndObject();
         else json.Null("resort");
+        if (StateReceipt is { } state)
+            json.BeginObject("state_receipt")
+                .Flag("verified", state.Valid)
+                .Integer("live_sources", state.LiveSources)
+                .Integer("native_heap_calls", state.NativeHeapCalls)
+                .EndObject();
         return json.Integer("allocated_bytes_total", AllocatedBytes)
             .Integer("bytes_per_frame", AllocatedBytes / Math.Max(Measure, 1))
             .Integer("gc_collections", Collections)
@@ -134,6 +144,7 @@ internal static unsafe class FrameDriver
         scenario.ResetCounters();
         var collections = GC.CollectionCount(0);
         var cpuStart = Thread.GetCurrentProcessorId();
+        var nativeBefore = options.CheckState ? Gi.NativeHeap.Calls : 0;
         var allocated = 0L;
         var complete = true;
         var checksum = FrameHash.Seed;
@@ -148,9 +159,16 @@ internal static unsafe class FrameDriver
 
         var cpuEnd = Thread.GetCurrentProcessorId();
         var collected = GC.CollectionCount(0) - collections;
+        FrameStateReceipt? state = options.CheckState ? CheckState(scenario, Gi.NativeHeap.Calls - nativeBefore) : null;
         var finalState = scenario.FinalState();
         return Summarize(scenario, options, samples, width, allocated, collected, complete, checksum, finalState,
-            cpuStart, cpuEnd, setupSeconds, rssSetup);
+            cpuStart, cpuEnd, setupSeconds, rssSetup, state);
+    }
+
+    private static FrameStateReceipt CheckState(FrameScenario scenario, int nativeCalls)
+    {
+        var live = scenario.LiveSources();
+        return new FrameStateReceipt(live >= 0 && scenario.VerifyState(), live, nativeCalls);
     }
 
     public static void WarmCode(Func<FrameScenario> create, int milliseconds)
@@ -177,7 +195,7 @@ internal static unsafe class FrameDriver
 
     private static FrameResult Summarize(FrameScenario scenario, FrameOptions options, long[] samples, int width,
         long allocated, int collections, bool complete, ulong checksum, ulong finalState, int cpuStart, int cpuEnd,
-        double setupSeconds, double rssSetup)
+        double setupSeconds, double rssSetup, FrameStateReceipt? state)
     {
         var stages = width - 1;
         var frames = options.Measure;
@@ -235,7 +253,8 @@ internal static unsafe class FrameDriver
             RssPeakMb = FrameHost.ResidentMegabytes("VmHWM"),
             Checksum = checksum,
             FinalState = finalState,
-            ReadsComplete = complete
+            ReadsComplete = complete,
+            StateReceipt = state
         };
     }
 }

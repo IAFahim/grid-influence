@@ -7,7 +7,7 @@ internal static unsafe class FrameReceipts
     private const int Power = 8;
     private const int WarmFrames = 8;
 
-    public static int Run(TextWriter log)
+    public static int Run(TextWriter log, bool area64 = false, bool cell = false)
     {
         var failures = 0;
 
@@ -38,6 +38,9 @@ internal static unsafe class FrameReceipts
             Scenario(() => new FrameCrowd(Entities, Power, 7, true), 140, log));
         Check("frames-w-cell-deterministic-and-matches-rebuild",
             Scenario(() => new FrameWorld(Entities, Power, 7, true), 130, log));
+        if (area64)
+            Check("frames-b1-area64-deterministic-and-matches-rebuild",
+                Scenario(() => new FrameLegacy(1_000, Power, 7, cell, area64: true), 12, log));
         return failures;
     }
 

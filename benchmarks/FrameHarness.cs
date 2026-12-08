@@ -13,6 +13,7 @@ internal static class ReadMode
 internal sealed class FrameOptions
 {
     public bool Cell;
+    public bool CheckState;
     public int Entities = 1_000_000;
     public bool Fused;
     public int JitMilliseconds = 1500;
@@ -50,6 +51,10 @@ internal static class FrameHarness
             cell => new FrameWorld(SmallEntities, SmallPower, 1, cell))
     ];
 
+    private static readonly FramePlan Area64 = new("B1-AREA64",
+        o => new FrameLegacy(o.Entities, 12, o.Seed, o.Cell, area64: true),
+        cell => new FrameLegacy(1_000, SmallPower, 1, cell, area64: true));
+
     public static int Run(string[] args)
     {
         if (!TryParse(args, out var options, out var error))
@@ -60,16 +65,18 @@ internal static class FrameHarness
 
         if (options.Selection == "VERIFY") return FrameReceipts.Run(Console.Out) == 0 ? 0 : 1;
 
-        var plans = Catalog.Where(p => options.Selection == "ALL" || options.Selection == p.Name).ToArray();
+        var area64 = options.Selection == Area64.Name;
+        FramePlan[] plans = area64 ? [Area64] : Catalog.Where(p => options.Selection == "ALL" || options.Selection == p.Name).ToArray();
+        options.CheckState |= area64;
         if (plans.Length == 0)
         {
             Console.Error.WriteLine("unknown frame '" + options.Selection +
-                                    "'; expected B1, B2, B4, C, W, all or verify.");
+                                    "'; expected B1, B1-area64, B2, B4, C, W, all or verify.");
             return 2;
         }
 
         var receipts = new StringWriter(CultureInfo.InvariantCulture);
-        var failures = FrameReceipts.Run(receipts);
+        var failures = FrameReceipts.Run(receipts, area64, options.Cell);
         if (failures != 0)
         {
             Console.Error.Write(receipts.ToString());
@@ -140,7 +147,7 @@ internal static class FrameHarness
         if (args.Length < 2)
         {
             error =
-                "usage: --frames <B1|B2|B4|C|W|all|verify> [--precision exact|cell] [--measure N] [--warmup N] [--entities N] [--seed N] [--jit-ms N]";
+                "usage: --frames <B1|B1-area64|B2|B4|C|W|all|verify> [--precision exact|cell] [--measure N] [--warmup N] [--entities N] [--seed N] [--jit-ms N] [--state checked]";
             return false;
         }
 
@@ -182,6 +189,9 @@ internal static class FrameHarness
                     break;
                 case "--seed" when ulong.TryParse(value, NumberStyles.None, CultureInfo.InvariantCulture, out var seed):
                     options.Seed = seed;
+                    break;
+                case "--state" when value == "checked":
+                    options.CheckState = true;
                     break;
                 case "--layer" when value is "persistent" or "transient":
                     options.Transient = value == "transient";

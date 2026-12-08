@@ -531,6 +531,13 @@ baseline needs its own `--gate --update`):
 | **C** crowd, persistent sources (`--layer persistent`) | ≈120 ms | 30 ms | sync 9.0 / process 14 / reads 7.6 ms |
 | **B1** legacy (4096², 1M 8×8 boxes moving 0.5×0.25 cell/frame, random order) | 350 ms | 180 ms | 62.5 % of the sources cross a cell every frame |
 
+For a separate exact stress baseline, use `--frames B1-area64 --precision exact --warmup 8 --measure 4`.
+It adds one radius-64 disk read per source excluding itself to B1 and is not part of `--frames all`.
+It reports a checked final state, live source count, and measured engine allocation/free calls. Other
+frames can opt into the same receipt with `--state checked`. For a full-population W receipt, use
+`--warmup 110`; before the 100-frame timed-source startup settles, W can end a frame below its
+nominal live count. This is a benchmark receipt, not a bound on arbitrary call patterns.
+
 The 1 ms frame is **not** reached on this host. The floors of C's stages (`--floor`: histogram of 1M
 0.37 ms, box convolution 0.14 ms, publish of 1,024 tiles 0.37 ms, 1M value + gradient reads 1.4–2.9 ms,
 1,000 disks 0.08 ms) add up to 2.4–4 ms, so C's target is about 2.8–4.6 ms and the transient frame sits
