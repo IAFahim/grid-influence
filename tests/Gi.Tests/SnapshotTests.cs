@@ -911,6 +911,40 @@ public unsafe class SnapshotTests
     }
 
     [Fact]
+    public void SparseSnapshotsKeepFoldedPlanesAcrossMoves()
+    {
+        var w = World.New();
+        var r = World.New();
+        try
+        {
+            World.ConfigureFoldLimits(w, 4096, 1L << 52);
+            var g = Grid.New(w, 10, 0, 0, 1024);
+            var l = Layer.New(w);
+            var d = Layer.Sum(w, l, 1, l, 1);
+            byte[] stamps = [Stamp.Box(w, 1, 1, -128), Stamp.Tent(w, 1, 1, -128), Stamp.Bell(w, 1, 1, -128)];
+            var ids = new World.SourceId[96];
+            for (var i = 0; i < ids.Length; i++) ids[i] = World.Place(w, l, 128.5f, 64.5f, stamps[i % 3], -16);
+            World.Process(w);
+            for (var i = 0; i < ids.Length / 2; i++) World.Move(w, ids[i], 704.5f, 800.5f);
+            World.Process(w);
+            var data = World.GetContext(w)->Grids[g].Layers + l;
+            Assert.True(data->Store.Int64Planes.LiveCount > 2 * data->LivePages);
+            var bytes = Snapshot(w);
+            Assert.Equal(World.SnapshotSize(w), bytes.Length);
+            Assert.False(World.TrySnapshot(w, bytes.AsSpan(0, bytes.Length - 1), out _));
+            Assert.True(World.TryRestore(r, bytes));
+            Assert.Equal(World.LayerHash(w, g, l), World.LayerHash(r, g, l));
+            Assert.Equal(World.LayerHash(w, g, d), World.LayerHash(r, g, d));
+            Assert.Equal(bytes, Snapshot(r));
+        }
+        finally
+        {
+            World.Free(r);
+            World.Free(w);
+        }
+    }
+
+    [Fact]
     public void SnapshotReadsAndWritesAllocateNothingOnWarmPaths()
     {
         var a = World.New();
