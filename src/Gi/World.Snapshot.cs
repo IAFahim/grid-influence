@@ -422,32 +422,32 @@ public static unsafe partial class World
     private static long SnapshotLayerBytes(GridCtx* g, int layer)
     {
         var ld = g->Layers + layer;
-        var derived = ld->Derived != 0;
-        var size = 5L;
-        if (ld->Directory != null)
-            for (var tile = 0; tile < g->TileCount; tile++)
-            {
-                var index = ld->Directory[tile];
-                if (index < 0) continue;
-
-                var set = (TilePlanes*)ld->Sets.Unit(index);
-                var summary = (TileSummary*)ld->Store.Summaries.Unit(set->Summary);
-                size += SnapshotTileBytes + TileSummary.Bytes + PlaneStore.PageUnit;
-                if (!derived) size += PlaneStore.Int32Unit;
-                if (set->T >= 0) size += PlaneStore.Int64Unit;
-                if (set->B >= 0) size += PlaneStore.Int64Unit;
-                size += SnapshotWideCount(summary) * PlaneStore.Int64Unit;
-            }
+        var size = 5L + (long)ld->LivePages * (SnapshotTileBytes + TileSummary.Bytes + PlaneStore.PageUnit)
+                      + (long)ld->Store.Int32Planes.LiveCount * PlaneStore.Int32Unit
+                      + (long)ld->Store.Int64Planes.LiveCount * PlaneStore.Int64Unit;
 
         size += 4 + 4L * ld->Changed.Length;
         size += 4 + 4L * ld->Stale.Length;
         size += 4;
-        if (ld->Epochs != null && ld->Directory != null)
-            for (var tile = 0; tile < g->TileCount; tile++)
-                if (ld->Directory[tile] < 0 && ld->Epochs[tile] != 0)
+        if (ld->LivePages < g->TileCount && ld->Epochs != null && ld->Directory != null)
+            for (var tile = 0; (tile = NextSnapshotEntry(ld->Epochs, g->TileCount, tile, 0)) < g->TileCount; tile++)
+                if (ld->Directory[tile] < 0)
                     size += 8;
 
         return size;
+    }
+
+    [MethodImpl(Jit.Inline)]
+    private static int NextSnapshotEntry(int* values, int length, int start, int empty)
+    {
+        if (start >= length || values[start] != empty) return start;
+#if NET
+        var offset = new ReadOnlySpan<int>(values + start, length - start).IndexOfAnyExcept(empty);
+        return offset < 0 ? length : start + offset;
+#else
+        do start++; while (start < length && values[start] == empty);
+        return start;
+#endif
     }
 
     [MethodImpl(Jit.Hot)]
@@ -572,20 +572,12 @@ public static unsafe partial class World
     {
         var ld = g->Layers + layer;
         var derived = ld->Derived != 0;
-        var live = 0;
-        if (ld->Directory != null)
-            for (var tile = 0; tile < g->TileCount; tile++)
-                if (ld->Directory[tile] >= 0)
-                    live++;
-
         writer.Byte((byte)(ld->Epochs != null ? SnapshotEpochsAllocated : 0));
-        writer.I32(live);
-        if (ld->Directory != null)
-            for (var tile = 0; tile < g->TileCount; tile++)
+        writer.I32(ld->LivePages);
+        if (ld->LivePages != 0)
+            for (var tile = 0; (tile = NextSnapshotEntry(ld->Directory, g->TileCount, tile, -1)) < g->TileCount; tile++)
             {
                 var index = ld->Directory[tile];
-                if (index < 0) continue;
-
                 var set = (TilePlanes*)ld->Sets.Unit(index);
                 var summary = (TileSummary*)ld->Store.Summaries.Unit(set->Summary);
                 byte flags;
@@ -624,20 +616,19 @@ public static unsafe partial class World
         writer.I32(ld->Stale.Length);
         for (var i = 0; i < ld->Stale.Length; i++) writer.U32((uint)ld->Stale.Pointer[i]);
 
+        var pairHeader = writer;
+        writer.I32(0);
         var pairs = 0;
-        if (ld->Epochs != null && ld->Directory != null)
-            for (var tile = 0; tile < g->TileCount; tile++)
-                if (ld->Directory[tile] < 0 && ld->Epochs[tile] != 0)
-                    pairs++;
-
-        writer.I32(pairs);
-        if (ld->Epochs != null && ld->Directory != null)
-            for (var tile = 0; tile < g->TileCount; tile++)
+        if (ld->LivePages < g->TileCount && ld->Epochs != null && ld->Directory != null)
+            for (var tile = 0; (tile = NextSnapshotEntry(ld->Epochs, g->TileCount, tile, 0)) < g->TileCount; tile++)
             {
-                if (ld->Directory[tile] >= 0 || ld->Epochs[tile] == 0) continue;
+                if (ld->Directory[tile] >= 0) continue;
                 writer.U32((uint)tile);
                 writer.I32(ld->Epochs[tile]);
+                pairs++;
             }
+
+        if (pairs != 0) pairHeader.I32(pairs);
     }
 
     private const byte DeadSlot = 1;
