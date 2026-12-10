@@ -697,7 +697,7 @@ public static unsafe partial class World
         if (!reader.U16(out var version) || version != SnapshotVersion) return false;
         if (!reader.Byte(out var layerCount) || layerCount > WorldCtx.MaxLayers) return false;
         if (!reader.Byte(out var gridCount) || gridCount > MaxGrids) return false;
-        if (!reader.I32(out _) || !reader.I32(out var markEpoch) || markEpoch < 1) return false;
+        if (!reader.I32(out _) || !reader.I32(out var markEpoch) || markEpoch == 0) return false;
         if (!reader.I64(out var foldI) || !reader.I64(out var foldQ40)) return false;
         if (foldI < 0 || foldI > int.MaxValue || foldQ40 < 0 || foldQ40 > 1L << 62) return false;
 
