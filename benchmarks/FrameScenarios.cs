@@ -71,7 +71,7 @@ internal abstract unsafe class FrameScenario : IDisposable
 
     public abstract ulong Consume();
 
-    public abstract bool VerifyState();
+    public abstract bool VerifyState(int lastFrame);
 
     public virtual void ResetCounters()
     {
@@ -261,7 +261,7 @@ internal sealed unsafe class FrameLegacy(int entities, int power, ulong seed, bo
         return area64 ? FrameHash.Elements(hash, _areas, Entities) : hash;
     }
 
-    public override bool VerifyState()
+    public override bool VerifyState(int lastFrame)
     {
         if (_last < 0) return false;
         var px = (_last & 1) == 1 ? NextX : X;
@@ -341,7 +341,7 @@ internal sealed unsafe class FrameSparse(int entities, int power, ulong seed, in
         return FrameHash.Mix(hash, (uint)Gi.World.Tick(WorldId));
     }
 
-    public override bool VerifyState()
+    public override bool VerifyState(int lastFrame)
     {
         for (var i = 0; i < Entities; i++)
         {
@@ -390,7 +390,7 @@ internal sealed unsafe class FrameIdle(int entities, int power, ulong seed, bool
         return FrameHash.Mix(FrameHash.Seed, (uint)Gi.World.Tick(WorldId));
     }
 
-    public override bool VerifyState()
+    public override bool VerifyState(int lastFrame)
     {
         for (var i = 0; i < Entities; i++)
             if (!SourceAt(Ids[i], X[i], Y[i]))
@@ -606,7 +606,7 @@ internal sealed unsafe class FrameCrowd(int entities, int power, ulong seed, boo
         return FrameHash.Elements(hash, _whole, (Entities + 63) >> 6);
     }
 
-    public override bool VerifyState()
+    public override bool VerifyState(int lastFrame)
     {
         if (ReadMode.Transient) return true;
         for (var i = 0; i < Entities; i++)
@@ -679,6 +679,7 @@ internal sealed unsafe class FrameCrowd(int entities, int power, ulong seed, boo
 internal sealed unsafe class FrameWorld(int entities, int power, ulong seed, bool cell = false)
     : FrameScenario(entities, power, seed, cell)
 {
+    private const ulong ChurnSeed = 0x2545F4914F6CDD1DUL;
     private const int Lifetime = 100;
     private const float Speed = 0.1f;
     private const int FadeGain = 8;
@@ -703,7 +704,9 @@ internal sealed unsafe class FrameWorld(int entities, int power, ulong seed, boo
     private World.SourceId* _plainIds;
     private byte* _plainKind;
     private int _plainPerFrame;
-    private FrameRandom _rng = new(seed ^ 0x2545F4914F6CDD1DUL);
+    private FrameRandom _rng = new(seed ^ ChurnSeed);
+    private float* _initialX;
+    private float* _initialY;
     private byte _tentStamp;
     private byte _tents;
     private World.SourceId* _timedIds;
@@ -762,8 +765,8 @@ internal sealed unsafe class FrameWorld(int entities, int power, ulong seed, boo
 
         var x = Arena.Alloc<float>(Entities);
         var y = Arena.Alloc<float>(Entities);
-        var sortedX = Arena.Alloc<float>(Entities);
-        var sortedY = Arena.Alloc<float>(Entities);
+        var sortedX = _initialX = Arena.Alloc<float>(Entities);
+        var sortedY = _initialY = Arena.Alloc<float>(Entities);
         var pairs = Arena.Alloc<ulong>(Entities);
         var scratch = Arena.Alloc<ulong>(Entities);
         var counts = Arena.Alloc<uint>(2048);
@@ -875,12 +878,101 @@ internal sealed unsafe class FrameWorld(int entities, int power, ulong seed, boo
         return FrameHash.Elements(hash, _whole, (Movers + 63) >> 6);
     }
 
-    public override bool VerifyState()
+    public override bool VerifyState(int lastFrame)
     {
+        var tick = (long)lastFrame + 2;
+        var context = Gi.World.GetContext(WorldId);
+        if (context == null || Gi.World.Tick(WorldId) != tick) return false;
+
+        var seen = new uint[(int)((context->Sources.Count + 31L) >> 5)];
+        var expectedLive = Movers + _plain;
         for (var i = 0; i < Movers; i++)
-            if (!SourceAt(_agentIds[i], _agentX[i], _agentY[i]))
+            if (!Matches(_agentIds[i], _agentX[i], _agentY[i], false, 1, seen) || Scheduled(_agentIds[i]))
                 return false;
-        return LiveSources() == Entities;
+
+        var stride = TimedStride(_timed);
+        var lastPlain = ((long)lastFrame + 1) * _plainPerFrame - 1;
+        var agents = 0;
+        var plain = 0;
+        var timed = 0;
+        for (var j = 0; j < Entities; j++)
+        {
+            if (j % 4 == 1 && agents < Movers)
+            {
+                agents++;
+                continue;
+            }
+
+            var x = _initialX[j];
+            var y = _initialY[j];
+            if (j % 100 == 0 && timed < _timed)
+            {
+                var slot = (int)((long)timed * stride % _timed);
+                var group = slot / _timedPerFrame;
+                var born = lastFrame >= group ? lastFrame - (lastFrame - group) % Lifetime : -1;
+                var age = tick - (born + 1L);
+                var life = born < 0 ? group + 1 : Lifetime + 1;
+                var id = _timedIds[slot];
+                var tent = born < 0 ? (timed & 1) != 0 : (slot & 1) != 0;
+                timed++;
+                if (age >= life)
+                {
+                    if (Gi.World.TryGetSourceSpec(WorldId, id, out _)) return false;
+                    continue;
+                }
+
+                expectedLive++;
+                if (born >= 0)
+                    (x, y) = ChurnPosition(born, _plainPerFrame + slot % _timedPerFrame);
+                var gain = (sbyte)(FadeGain - (FadeGain * age + life / 2) / life);
+                if (!Matches(id, x, y, tent, gain, seen) ||
+                    !Gi.World.TryGetSchedule(WorldId, id, out var scheduledGain, out var from, out var to,
+                        out var duration, out var fadeLeft, out var expireLeft) ||
+                    scheduledGain != gain || expireLeft != life - age || to != 0 ||
+                    from != (gain == 0 ? 0 : FadeGain) || duration != (gain == 0 ? 0 : life) ||
+                    fadeLeft != (gain == 0 ? 0 : expireLeft))
+                    return false;
+            }
+            else if (plain < _plain)
+            {
+                if (lastPlain >= plain)
+                {
+                    var visit = lastPlain - (lastPlain - plain) % _plain;
+                    (x, y) = ChurnPosition(visit / _plainPerFrame, (int)(visit % _plainPerFrame));
+                }
+
+                var plainId = _plainIds[plain++];
+                if (!Matches(plainId, x, y, ((j >> 2) & 1) != 0, 1, seen) || Scheduled(plainId)) return false;
+            }
+        }
+
+        return plain == _plain && timed == _timed && LiveSources() == expectedLive;
+    }
+
+    private bool Scheduled(World.SourceId id) =>
+        Gi.World.TryGetSchedule(WorldId, id, out _, out _, out _, out _, out _, out _);
+
+    private (float X, float Y) ChurnPosition(long frame, int index)
+    {
+        var rng = new FrameRandom(Seed ^ ChurnSeed);
+        rng.Skip(2UL * (ulong)(frame * _churn + index));
+        var span = Size - 2f * Margin;
+        return (Margin + rng.Unit() * span, Margin + rng.Unit() * span);
+    }
+
+    private bool Matches(World.SourceId id, float x, float y, bool tent, sbyte gain, uint[] seen)
+    {
+        var index = (int)(id.Slot >> 5);
+        var bit = 1u << (int)(id.Slot & 31);
+        if (index >= seen.Length || (seen[index] & bit) != 0 ||
+            !Gi.World.TryGetSourceSpec(WorldId, id, out var spec) ||
+            BitConverter.SingleToInt32Bits(spec.X) != BitConverter.SingleToInt32Bits(x) ||
+            BitConverter.SingleToInt32Bits(spec.Y) != BitConverter.SingleToInt32Bits(y) ||
+            !spec.HeadingRadians.Equals(0f) || !spec.Scale.Equals(1f) || spec.Gain != gain ||
+            spec.Layer != (tent ? _tents : _boxes) || spec.Stamp != (tent ? _tentStamp : _boxStamp))
+            return false;
+        seen[index] |= bit;
+        return true;
     }
 
     public override void Dispose()

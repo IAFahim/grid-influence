@@ -32,11 +32,14 @@ internal sealed unsafe class FrameArena : IDisposable
 
 internal struct FrameRandom(ulong seed)
 {
+    private const ulong Increment = 0x9E3779B97F4A7C15UL;
     private ulong _state = seed;
+
+    public void Skip(ulong count) => _state += Increment * count;
 
     public ulong Next()
     {
-        var z = _state += 0x9E3779B97F4A7C15UL;
+        var z = _state += Increment;
         z = (z ^ (z >> 30)) * 0xBF58476D1CE4E5B9UL;
         z = (z ^ (z >> 27)) * 0x94D049BB133111EBUL;
         return z ^ (z >> 31);

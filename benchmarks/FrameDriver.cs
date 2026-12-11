@@ -159,16 +159,16 @@ internal static unsafe class FrameDriver
 
         var cpuEnd = Thread.GetCurrentProcessorId();
         var collected = GC.CollectionCount(0) - collections;
-        FrameStateReceipt? state = options.CheckState ? CheckState(scenario, Gi.NativeHeap.Calls - nativeBefore) : null;
+        FrameStateReceipt? state = options.CheckState ? CheckState(scenario, Gi.NativeHeap.Calls - nativeBefore, options.Warmup + options.Measure - 1) : null;
         var finalState = scenario.FinalState();
         return Summarize(scenario, options, samples, width, allocated, collected, complete, checksum, finalState,
             cpuStart, cpuEnd, setupSeconds, rssSetup, state);
     }
 
-    private static FrameStateReceipt CheckState(FrameScenario scenario, int nativeCalls)
+    private static FrameStateReceipt CheckState(FrameScenario scenario, int nativeCalls, int lastFrame)
     {
         var live = scenario.LiveSources();
-        return new FrameStateReceipt(live >= 0 && scenario.VerifyState(), live, nativeCalls);
+        return new FrameStateReceipt(live >= 0 && scenario.VerifyState(lastFrame), live, nativeCalls);
     }
 
     public static void WarmCode(Func<FrameScenario> create, int milliseconds)
