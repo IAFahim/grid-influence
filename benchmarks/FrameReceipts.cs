@@ -153,7 +153,7 @@ internal static unsafe class FrameReceipts
 
         fault = !complete ? "a read was incomplete"
             : allocated != 0 ? "warm frames allocated " + allocated.ToString(CultureInfo.InvariantCulture) + " B"
-            : !scenario.VerifyState() ? "driver state disagrees with the world"
+            : !scenario.VerifyState(frames - 1) ? "driver state disagrees with the world"
             : !FieldMatchesRebuild(scenario) ? "field differs from a fresh rebuild"
             : "";
         return FrameHash.Mix(checksum, scenario.FinalState());
