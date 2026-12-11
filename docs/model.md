@@ -1066,6 +1066,11 @@ Frames, as built on `main` (one engine, no transient layers):
   (0.1 cell per frame), `Process`, value and gradient for every agent, 1,000 `TrySenseArea` at r = 16.
   The arrays are re-sorted by Morton key every 128 frames; the re-sort is timed apart and amortized
   (`resort.p50_ms_with_resort`).
+  These legacy `resort.*_with_resort` values are amortized estimates, not observed frame percentiles.
+  For C (or C within `all`), add `--tail measured` to report `step_run`: nearest-rank p50/p99 and
+  max measured around position advance, any actual re-sort, and engine work together. It excludes
+  checksum work and warmup, and reports measured sort-frame counts and percentiles separately.
+  `sort_frames` is null when no measured frame sorted. The legacy engine timings and gate are unchanged.
 - `W` — 1M persistent sources on a 2048² grid placed in Morton slot order: 250k agents (4×4 boxes, 0.1 cell
   per frame), 740k static (4×4 boxes on layer 0, 6×6 tents on layer 1) and 10k timed (fade and expire over
   100 frames, 100 replaced per frame); layers boxes, tents and their `Sum`. Per frame: `Sync` of the agents,

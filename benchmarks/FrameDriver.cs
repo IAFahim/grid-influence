@@ -40,6 +40,8 @@ internal sealed class FrameResult
 
     public FrameStateReceipt? StateReceipt { get; init; }
 
+    public FrameTail? Tail { get; init; }
+
     public bool Ok => ReadsComplete && AllocatedBytes == 0 && Checksum != 0 && StateReceipt?.Valid != false;
 
     public string ToJson(string precision)
@@ -92,6 +94,14 @@ internal sealed class FrameResult
                 .Number("p50_ns_per_entity_with_resort", (P50Ns + amortizedNs) / entities, 3)
                 .EndObject();
         else json.Null("resort");
+        if (Tail is { } tail)
+        {
+            var sorts = tail.Sorts();
+            json.BeginObject("step_run").Integer("sort_events", sorts.Frames);
+            tail.All().Write(json, "all_frames");
+            sorts.Write(json, "sort_frames");
+            json.EndObject();
+        }
         if (StateReceipt is { } state)
             json.BeginObject("state_receipt")
                 .Flag("verified", state.Valid)
@@ -136,6 +146,7 @@ internal static unsafe class FrameDriver
 
         var marks = stackalloc long[width];
         var samples = new long[options.Measure * width];
+        var tail = options.MeasureTail && scenario is FrameCrowd ? new FrameTail(options.Measure) : null;
         for (var frame = 0; frame < options.Warmup; frame++) Execute(scenario, frame, marks, out _);
 
         GC.Collect();
@@ -151,7 +162,11 @@ internal static unsafe class FrameDriver
         for (var k = 0; k < options.Measure; k++)
         {
             var before = GC.GetAllocatedBytesForCurrentThread();
-            complete &= Execute(scenario, options.Warmup + k, marks, out var frameHash);
+            var frame = options.Warmup + k;
+            ulong frameHash;
+            complete &= tail is null
+                ? Execute(scenario, frame, marks, out frameHash)
+                : ExecuteWithTail((FrameCrowd)scenario, frame, marks, tail, out frameHash);
             checksum = FrameHash.Mix(checksum, frameHash);
             allocated += GC.GetAllocatedBytesForCurrentThread() - before;
             for (var m = 0; m < width; m++) samples[k * width + m] = marks[m];
@@ -162,7 +177,7 @@ internal static unsafe class FrameDriver
         FrameStateReceipt? state = options.CheckState ? CheckState(scenario, Gi.NativeHeap.Calls - nativeBefore) : null;
         var finalState = scenario.FinalState();
         return Summarize(scenario, options, samples, width, allocated, collected, complete, checksum, finalState,
-            cpuStart, cpuEnd, setupSeconds, rssSetup, state);
+            cpuStart, cpuEnd, setupSeconds, rssSetup, state, tail);
     }
 
     private static FrameStateReceipt CheckState(FrameScenario scenario, int nativeCalls)
@@ -193,9 +208,21 @@ internal static unsafe class FrameDriver
         return complete;
     }
 
+    private static bool ExecuteWithTail(FrameCrowd scenario, int frame, long* marks, FrameTail tail,
+        out ulong frameHash)
+    {
+        var started = Stopwatch.GetTimestamp();
+        scenario.Step(frame);
+        var complete = scenario.Run(frame, marks);
+        var elapsed = Stopwatch.GetTimestamp() - started;
+        tail.Add(elapsed, scenario.LastResortFrame == frame);
+        frameHash = scenario.Consume();
+        return complete;
+    }
+
     private static FrameResult Summarize(FrameScenario scenario, FrameOptions options, long[] samples, int width,
         long allocated, int collections, bool complete, ulong checksum, ulong finalState, int cpuStart, int cpuEnd,
-        double setupSeconds, double rssSetup, FrameStateReceipt? state)
+        double setupSeconds, double rssSetup, FrameStateReceipt? state, FrameTail? tail)
     {
         var stages = width - 1;
         var frames = options.Measure;
@@ -254,7 +281,54 @@ internal static unsafe class FrameDriver
             Checksum = checksum,
             FinalState = finalState,
             ReadsComplete = complete,
-            StateReceipt = state
+            StateReceipt = state,
+            Tail = tail
         };
+    }
+}
+
+internal readonly record struct TailStats(int Frames, long P50, long P99, long Max)
+{
+    internal void Write(FrameJson json, string name)
+    {
+        if (Frames == 0)
+        {
+            json.Null(name);
+            return;
+        }
+
+        var toMs = 1e3 / Stopwatch.Frequency;
+        json.BeginObject(name)
+            .Integer("frames", Frames)
+            .Number("p50_ms", P50 * toMs, 6)
+            .Number("p99_ms", P99 * toMs, 6)
+            .Number("max_ms", Max * toMs, 6)
+            .EndObject();
+    }
+}
+
+internal sealed class FrameTail(int capacity)
+{
+    private readonly long[] _all = new long[capacity];
+    private readonly long[] _sortedFrames = new long[capacity];
+    private int _count;
+    private int _sorts;
+
+    internal void Add(long ticks, bool resorted)
+    {
+        _all[_count++] = ticks;
+        if (resorted) _sortedFrames[_sorts++] = ticks;
+    }
+
+    internal TailStats All() => Summarize(_all, _count);
+
+    internal TailStats Sorts() => Summarize(_sortedFrames, _sorts);
+
+    private static TailStats Summarize(long[] ticks, int count)
+    {
+        if (count == 0) return default;
+        Array.Sort(ticks, 0, count);
+        return new TailStats(count, ticks[(int)((count * 50L + 99) / 100 - 1)],
+            ticks[(int)((count * 99L + 99) / 100 - 1)], ticks[count - 1]);
     }
 }

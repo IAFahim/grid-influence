@@ -444,6 +444,8 @@ internal sealed unsafe class FrameCrowd(int entities, int power, ulong seed, boo
 
     public override int ResortInterval => Interval;
 
+    public int LastResortFrame { get; private set; } = -1;
+
     public override long[] ResortTicks => _resorts.AsSpan(0, _resortCount).ToArray();
 
     public override string Layout
@@ -513,6 +515,7 @@ internal sealed unsafe class FrameCrowd(int entities, int power, ulong seed, boo
             var started = Stopwatch.GetTimestamp();
             Reorder();
             var elapsed = Stopwatch.GetTimestamp() - started;
+            LastResortFrame = frame;
             if (_resortCount < _resorts.Length) _resorts[_resortCount++] = elapsed;
         }
 

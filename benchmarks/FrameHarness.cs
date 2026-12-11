@@ -18,6 +18,7 @@ internal sealed class FrameOptions
     public bool Fused;
     public int JitMilliseconds = 1500;
     public int Measure = 300;
+    public bool MeasureTail;
     public ulong Seed = 402026;
     public string Selection = "ALL";
     public bool Transient;
@@ -147,7 +148,7 @@ internal static class FrameHarness
         if (args.Length < 2)
         {
             error =
-                "usage: --frames <B1|B1-area64|B2|B4|C|W|all|verify> [--precision exact|cell] [--measure N] [--warmup N] [--entities N] [--seed N] [--jit-ms N] [--state checked]";
+                "usage: --frames <B1|B1-area64|B2|B4|C|W|all|verify> [--precision exact|cell] [--measure N] [--warmup N] [--entities N] [--seed N] [--jit-ms N] [--state checked] [--tail measured for C or all]";
             return false;
         }
 
@@ -190,6 +191,9 @@ internal static class FrameHarness
                 case "--seed" when ulong.TryParse(value, NumberStyles.None, CultureInfo.InvariantCulture, out var seed):
                     options.Seed = seed;
                     break;
+                case "--tail" when value == "measured":
+                    options.MeasureTail = true;
+                    break;
                 case "--state" when value == "checked":
                     options.CheckState = true;
                     break;
@@ -204,6 +208,12 @@ internal static class FrameHarness
                     error = "bad option " + args[i] + " " + value;
                     return false;
             }
+        }
+
+        if (options.MeasureTail && options.Selection is not ("C" or "ALL"))
+        {
+            error = "--tail measured requires frame C or all";
+            return false;
         }
 
         return true;
