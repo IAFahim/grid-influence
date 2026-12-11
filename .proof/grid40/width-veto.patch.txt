@@ -1,0 +1,17 @@
+--- a/src/Gi/World.Sweep.cs
++++ b/src/Gi/World.Sweep.cs
+@@ -197,10 +197,12 @@
+ 
+         TileBake.SpanAnchored(rec->Ax, v->OriginQ8X, v->Width, sampling, g->Size, true, TileBake.MaxExtent,
+             out var pox, out var fox, out var eox, out var ox0, out var ox1);
++        if (fox + eox > (TileBake.LaneCount << 8)) return false;
++        TileBake.SpanAnchored(key.Ax, v->OriginQ8X, v->Width, sampling, g->Size, true, TileBake.MaxExtent,
++            out var pnx, out var fnx, out var enx, out var nx0, out var nx1);
++        if (fnx + enx > (TileBake.LaneCount << 8)) return false;
+         TileBake.SpanAnchored(rec->Ay, v->OriginQ8Y, v->Height, sampling, g->Size, true, TileBake.MaxExtent,
+             out var poy, out var foy, out var eoy, out var oy0, out var oy1);
+-        TileBake.SpanAnchored(key.Ax, v->OriginQ8X, v->Width, sampling, g->Size, true, TileBake.MaxExtent,
+-            out var pnx, out var fnx, out var enx, out var nx0, out var nx1);
+         TileBake.SpanAnchored(key.Ay, v->OriginQ8Y, v->Height, sampling, g->Size, true, TileBake.MaxExtent,
+             out var pny, out var fny, out var eny, out var ny0, out var ny1);
+         if (ox0 < 0 || oy0 < 0 || ox1 > g->Size || oy1 > g->Size) return false;
