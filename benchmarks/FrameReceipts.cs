@@ -1,7 +1,7 @@
 using System.Globalization;
 using Gi;
 
-internal static unsafe class FrameReceipts
+internal static unsafe partial class FrameReceipts
 {
     private const int Entities = 20_000;
     private const int Power = 8;
@@ -32,6 +32,7 @@ internal static unsafe class FrameReceipts
         }
 
         Check("frames-percentile-is-nearest-rank", PercentileIsNearestRank());
+        CheckTail(Check);
         Check("frames-json-is-culture-invariant", JsonIsCultureInvariant());
         Check("frames-morton-sort-is-an-ordered-permutation", MortonSortIsAnOrderedPermutation());
         Check("frames-b1-legacy-deterministic-and-matches-rebuild",
@@ -263,4 +264,6 @@ internal static unsafe class FrameReceipts
             World.Free(fresh);
         }
     }
+
+    static partial void CheckTail(Action<string, bool> check);
 }

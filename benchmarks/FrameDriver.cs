@@ -1,10 +1,15 @@
+#if NET10_0
+using MeasuredDriver = DesktopFrameDriver;
+#else
+using MeasuredDriver = FrameDriver;
+#endif
 using System.Diagnostics;
 using System.Globalization;
 using System.Runtime.CompilerServices;
 
 internal readonly record struct FrameStateReceipt(bool Valid, int LiveSources, int NativeHeapCalls);
 
-internal sealed class FrameResult
+internal sealed partial class FrameResult
 {
     public required string Name { get; init; }
     public required string Variant { get; init; }
@@ -39,6 +44,7 @@ internal sealed class FrameResult
     public required bool ReadsComplete { get; init; }
 
     public FrameStateReceipt? StateReceipt { get; init; }
+
 
     public bool Ok => ReadsComplete && AllocatedBytes == 0 && Checksum != 0 && StateReceipt?.Valid != false;
 
@@ -92,6 +98,7 @@ internal sealed class FrameResult
                 .Number("p50_ns_per_entity_with_resort", (P50Ns + amortizedNs) / entities, 3)
                 .EndObject();
         else json.Null("resort");
+        WriteTail(json);
         if (StateReceipt is { } state)
             json.BeginObject("state_receipt")
                 .Flag("verified", state.Valid)
@@ -122,9 +129,11 @@ internal sealed class FrameResult
         Array.Sort(sorted);
         return sorted[sorted.Length / 2];
     }
+
+    partial void WriteTail(FrameJson json);
 }
 
-internal static unsafe class FrameDriver
+internal static unsafe partial class FrameDriver
 {
     public static FrameResult Measure(FrameScenario scenario, FrameOptions options)
     {
@@ -134,6 +143,7 @@ internal static unsafe class FrameDriver
         var setupSeconds = Stopwatch.GetElapsedTime(started).TotalSeconds;
         var rssSetup = FrameHost.ResidentMegabytes("VmRSS");
 
+        PrepareTail(scenario, options);
         var marks = stackalloc long[width];
         var samples = new long[options.Measure * width];
         for (var frame = 0; frame < options.Warmup; frame++) Execute(scenario, frame, marks, out _);
@@ -151,7 +161,7 @@ internal static unsafe class FrameDriver
         for (var k = 0; k < options.Measure; k++)
         {
             var before = GC.GetAllocatedBytesForCurrentThread();
-            complete &= Execute(scenario, options.Warmup + k, marks, out var frameHash);
+            complete &= MeasuredDriver.Execute(scenario, options.Warmup + k, marks, out var frameHash);
             checksum = FrameHash.Mix(checksum, frameHash);
             allocated += GC.GetAllocatedBytesForCurrentThread() - before;
             for (var m = 0; m < width; m++) samples[k * width + m] = marks[m];
@@ -254,7 +264,12 @@ internal static unsafe class FrameDriver
             Checksum = checksum,
             FinalState = finalState,
             ReadsComplete = complete,
+#if NET10_0
+            Tail = (scenario as FrameCrowd)?.Tail,
+#endif
             StateReceipt = state
         };
     }
+
+    static partial void PrepareTail(FrameScenario scenario, FrameOptions options);
 }
