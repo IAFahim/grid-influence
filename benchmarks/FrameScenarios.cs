@@ -399,7 +399,7 @@ internal sealed unsafe class FrameIdle(int entities, int power, ulong seed, bool
     }
 }
 
-internal sealed unsafe class FrameCrowd(int entities, int power, ulong seed, bool cell = false)
+internal sealed unsafe partial class FrameCrowd(int entities, int power, ulong seed, bool cell = false)
     : FrameScenario(entities, power, seed, cell)
 {
     private const int Width = 4;
@@ -443,8 +443,6 @@ internal sealed unsafe class FrameCrowd(int entities, int power, ulong seed, boo
     public override double? TargetMs => 1.0;
 
     public override int ResortInterval => Interval;
-
-    public int LastResortFrame { get; private set; } = -1;
 
     public override long[] ResortTicks => _resorts.AsSpan(0, _resortCount).ToArray();
 
@@ -515,7 +513,7 @@ internal sealed unsafe class FrameCrowd(int entities, int power, ulong seed, boo
             var started = Stopwatch.GetTimestamp();
             Reorder();
             var elapsed = Stopwatch.GetTimestamp() - started;
-            LastResortFrame = frame;
+            Sorted(frame);
             if (_resortCount < _resorts.Length) _resorts[_resortCount++] = elapsed;
         }
 
@@ -677,6 +675,8 @@ internal sealed unsafe class FrameCrowd(int entities, int power, ulong seed, boo
         CrossQ8 += q8;
         MoverSamples += Entities;
     }
+
+    partial void Sorted(int frame);
 }
 
 internal sealed unsafe class FrameWorld(int entities, int power, ulong seed, bool cell = false)

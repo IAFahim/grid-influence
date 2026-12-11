@@ -1,7 +1,7 @@
 using System.Globalization;
 using Gi;
 
-internal static unsafe class FrameReceipts
+internal static unsafe partial class FrameReceipts
 {
     private const int Entities = 20_000;
     private const int Power = 8;
@@ -18,7 +18,7 @@ internal static unsafe class FrameReceipts
         }
 
         Check("frames-percentile-is-nearest-rank", PercentileIsNearestRank());
-        Check("frames-measured-tail-keeps-sort-and-frame-ticks-separate", MeasuredTail());
+        CheckTail(Check);
         Check("frames-json-is-culture-invariant", JsonIsCultureInvariant());
         Check("frames-morton-sort-is-an-ordered-permutation", MortonSortIsAnOrderedPermutation());
         Check("frames-b1-legacy-deterministic-and-matches-rebuild",
@@ -53,26 +53,6 @@ internal static unsafe class FrameReceipts
         return FrameStats.Rank(ascending, 50) == 150 && FrameStats.Rank(ascending, 99) == 297 &&
                FrameStats.Rank(seven, 50) == 4 && FrameStats.Rank(seven, 99) == 7 &&
                FrameStats.Rank(new long[] { 9 }, 99) == 9;
-    }
-
-    private static bool MeasuredTail()
-    {
-        var tail = new FrameTail(100);
-        tail.Add(0, true);
-        for (var i = 1; i < 97; i++) tail.Add(5, false);
-        tail.Add(6, true);
-        tail.Add(8, true);
-        tail.Add(25, false);
-        var empty = new FrameTail(1);
-        empty.Add(3, false);
-        var many = new FrameTail(65);
-        for (var i = 0; i < 65; i++) many.Add(i, true);
-        var json = new FrameJson().BeginObject();
-        empty.Sorts().Write(json, "sort_frames");
-        return tail.All() == new TailStats(100, 5, 8, 25) &&
-               tail.Sorts() == new TailStats(3, 6, 8, 8) &&
-               many.Sorts() == new TailStats(65, 32, 64, 64) &&
-               json.EndObject().ToString() == "{\"sort_frames\":null}";
     }
 
     private static bool JsonIsCultureInvariant()
@@ -243,4 +223,6 @@ internal static unsafe class FrameReceipts
             World.Free(fresh);
         }
     }
+
+    static partial void CheckTail(Action<string, bool> check);
 }

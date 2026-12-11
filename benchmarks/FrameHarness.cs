@@ -10,7 +10,7 @@ internal static class ReadMode
     public static bool Transient;
 }
 
-internal sealed class FrameOptions
+internal sealed partial class FrameOptions
 {
     public bool Cell;
     public bool CheckState;
@@ -18,7 +18,6 @@ internal sealed class FrameOptions
     public bool Fused;
     public int JitMilliseconds = 1500;
     public int Measure = 300;
-    public bool MeasureTail;
     public ulong Seed = 402026;
     public string Selection = "ALL";
     public bool Transient;
@@ -148,7 +147,11 @@ internal static class FrameHarness
         if (args.Length < 2)
         {
             error =
-                "usage: --frames <B1|B1-area64|B2|B4|C|W|all|verify> [--precision exact|cell] [--measure N] [--warmup N] [--entities N] [--seed N] [--jit-ms N] [--state checked] [--tail measured for C or all]";
+                "usage: --frames <B1|B1-area64|B2|B4|C|W|all|verify> [--precision exact|cell] [--measure N] [--warmup N] [--entities N] [--seed N] [--jit-ms N] [--state checked]"
+#if NET10_0
+                + " [--tail measured for C or all]"
+#endif
+                ;
             return false;
         }
 
@@ -191,9 +194,11 @@ internal static class FrameHarness
                 case "--seed" when ulong.TryParse(value, NumberStyles.None, CultureInfo.InvariantCulture, out var seed):
                     options.Seed = seed;
                     break;
+#if NET10_0
                 case "--tail" when value == "measured":
                     options.MeasureTail = true;
                     break;
+#endif
                 case "--state" when value == "checked":
                     options.CheckState = true;
                     break;
@@ -210,11 +215,13 @@ internal static class FrameHarness
             }
         }
 
+#if NET10_0
         if (options.MeasureTail && options.Selection is not ("C" or "ALL"))
         {
             error = "--tail measured requires frame C or all";
             return false;
         }
+#endif
 
         return true;
     }
