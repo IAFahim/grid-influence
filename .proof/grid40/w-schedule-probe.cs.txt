@@ -1,0 +1,46 @@
+using Gi;
+using System.Reflection;
+internal static unsafe class Probe
+{
+ static World.SourceId Id(FrameWorld a,string name,int slot) => ((World.SourceId*)Pointer.Unbox(typeof(FrameWorld).GetField(name,BindingFlags.NonPublic | BindingFlags.Instance)!.GetValue(a)!))[slot];
+ static bool Check(FrameWorld a,int frame) =>
+#if V2
+ a.VerifyState(frame);
+#else
+ a.VerifyState();
+#endif
+ static int Main(string[] args) {
+ if (args.Length>0) return FrameHarness.Run(args);
+ using var a = new FrameWorld(10000,7,402026);
+ a.Setup(); var marks=stackalloc long[7];
+ for(int f=0;f<101;f++){
+  if(!FrameDriver.Execute(a,f,marks,out _))return 31;
+  if(f!=0 && f!=93 && f!=94 && f!=99 && f!=100)continue;
+  var id=Id(a,"_timedIds",f%100);
+  void Plant(string name,Action go,Action back) {
+   if(!Check(a,f))throw new Exception("clean failed "+name);
+   go();var ok=Check(a,f);
+   back();var restored=Check(a,f);Console.WriteLine($"{f} {name} accepted:{ok} restored:{restored}");
+   if(!restored)throw new Exception("restore failed "+name);
+  }
+  if(f==0){
+   void Reset() => World.Fade(a.World,id,8,0,101,1);
+   Plant("absent-fade",()=>World.Fade(a.World,id,8,0),Reset);
+   Plant("target-one",()=>World.Fade(a.World,id,8,1,101,1),Reset);
+   Plant("duration-102",()=>World.Fade(a.World,id,8,0,102,1),Reset);
+   Plant("age-two",()=>World.Fade(a.World,id,8,0,101,2),Reset);
+   Plant("start-nine",()=>World.Fade(a.World,id,9,0,101,11),Reset);
+   foreach(var role in new[]{"_agentIds","_plainIds"}){
+    var p=Id(a,role,0);
+    Plant(role+"-expiry",()=>World.Expire(a.World,p,20),()=>World.Expire(a.World,p,0));
+    Plant(role+"-fade",()=>World.Fade(a.World,p,0,20),()=>World.Fade(a.World,p,1,0));
+   }
+  }
+  var witness=Id(a,"_timedIds",0);
+  if(!World.TryGetSchedule(a.World,witness,out var g,out var s,out var t,out var d,out var l,out var e)) throw new Exception("witness absent");
+  Console.WriteLine($"{f} control gain:{g} from:{s} to:{t} duration:{d} fadeLeft:{l} expireLeft:{e} valid:{Check(a,f)}");
+  if(!Check(a,f)) return 32;
+ }
+ return 0;
+ }
+}

@@ -1,0 +1,14 @@
+0 absent-fade accepted:False restored:True
+0 target-one accepted:False restored:True
+0 duration-102 accepted:False restored:True
+0 age-two accepted:False restored:True
+0 start-nine accepted:False restored:True
+0 _agentIds-expiry accepted:False restored:True
+0 _agentIds-fade accepted:False restored:True
+0 _plainIds-expiry accepted:False restored:True
+0 _plainIds-fade accepted:False restored:True
+0 control gain:8 from:8 to:0 duration:101 fadeLeft:100 expireLeft:100 valid:True
+93 control gain:1 from:8 to:0 duration:101 fadeLeft:7 expireLeft:7 valid:True
+94 control gain:0 from:0 to:0 duration:0 fadeLeft:0 expireLeft:6 valid:True
+99 control gain:0 from:0 to:0 duration:0 fadeLeft:0 expireLeft:1 valid:True
+100 control gain:8 from:8 to:0 duration:101 fadeLeft:100 expireLeft:100 valid:True
