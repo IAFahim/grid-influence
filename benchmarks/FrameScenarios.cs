@@ -419,6 +419,7 @@ internal sealed unsafe class FrameCrowd(int entities, int power, ulong seed, boo
     private byte _layer;
     private ulong* _pairs;
     private int _resortCount;
+    private bool _splatsComplete;
     private ulong* _scratch;
     private byte _stamp;
     private short* _values;
@@ -523,8 +524,9 @@ internal sealed unsafe class FrameCrowd(int entities, int power, ulong seed, boo
     public override bool Run(int frame, long* marks)
     {
         marks[0] = Stopwatch.GetTimestamp();
+        var applied = Entities;
         if (ReadMode.Transient)
-            Gi.World.Splat(WorldId, _layer, new ReadOnlySpan<float>(_x, Entities),
+            applied = Gi.World.Splat(WorldId, _layer, new ReadOnlySpan<float>(_x, Entities),
                 new ReadOnlySpan<float>(_y, Entities), _stamp, 1);
         else
             Gi.World.Sync(WorldId, _ids, _x, _y, Entities);
@@ -565,6 +567,7 @@ internal sealed unsafe class FrameCrowd(int entities, int power, ulong seed, boo
 
         _area = area;
         marks[5] = Stopwatch.GetTimestamp();
+        _splatsComplete &= applied == Entities;
         return ok;
     }
 
@@ -608,11 +611,17 @@ internal sealed unsafe class FrameCrowd(int entities, int power, ulong seed, boo
 
     public override bool VerifyState(int lastFrame)
     {
-        if (ReadMode.Transient) return true;
+        if (ReadMode.Transient) return _splatsComplete && LiveSources() == 0;
         for (var i = 0; i < Entities; i++)
             if (!SourceAt(_ids[i], _x[i], _y[i]))
                 return false;
         return true;
+    }
+
+    public override void ResetCounters()
+    {
+        base.ResetCounters();
+        _splatsComplete = true;
     }
 
     public override void Dispose()
