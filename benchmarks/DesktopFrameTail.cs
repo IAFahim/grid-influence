@@ -21,14 +21,14 @@ internal sealed partial class FrameResult
     }
 }
 
-internal sealed unsafe partial class FrameCrowd
+internal sealed partial class FrameCrowd
 {
     public FrameTail? Tail;
     public int LastResortFrame { get; private set; } = -1;
     partial void Sorted(int frame) => LastResortFrame = frame;
 }
 
-internal static unsafe partial class FrameDriver
+internal static partial class FrameDriver
 {
     static partial void PrepareTail(FrameScenario scenario, FrameOptions options)
     {
@@ -53,7 +53,7 @@ internal static unsafe class DesktopFrameDriver
 
 }
 
-internal static unsafe partial class FrameReceipts
+internal static partial class FrameReceipts
 {
     static partial void CheckTail(Action<string, bool> check) =>
         check("frames-measured-tail-keeps-sort-and-frame-ticks-separate", MeasuredTail());
