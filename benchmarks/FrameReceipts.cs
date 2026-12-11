@@ -9,6 +9,20 @@ internal static unsafe class FrameReceipts
 
     public static int Run(TextWriter log, bool area64 = false, bool cell = false)
     {
+        var saved = (ReadMode.Fused, ReadMode.View, ReadMode.Transient);
+        try
+        {
+            (ReadMode.Fused, ReadMode.View, ReadMode.Transient) = (false, false, false);
+            return RunCore(log, area64, cell);
+        }
+        finally
+        {
+            (ReadMode.Fused, ReadMode.View, ReadMode.Transient) = saved;
+        }
+    }
+
+    private static int RunCore(TextWriter log, bool area64, bool cell)
+    {
         var failures = 0;
 
         void Check(string name, bool ok)
@@ -41,6 +55,8 @@ internal static unsafe class FrameReceipts
         if (area64)
             Check("frames-b1-area64-deterministic-and-matches-rebuild",
                 Scenario(() => new FrameLegacy(1_000, Power, 7, cell, area64: true), 12, log));
+        Check("frames-c-transient-exact-matches-placed-field", TransientCrowd(false, log));
+        Check("frames-c-transient-cell-matches-placed-field", TransientCrowd(true, log));
         return failures;
     }
 
@@ -159,7 +175,32 @@ internal static unsafe class FrameReceipts
         return FrameHash.Mix(checksum, scenario.FinalState());
     }
 
-    private static bool FieldMatchesRebuild(FrameScenario scenario)
+    private static bool TransientCrowd(bool cell, TextWriter log)
+    {
+        const int count = 9;
+        ReadMode.Transient = false;
+        using var shadow = new FrameCrowd(count, 7, 7, cell);
+        shadow.Setup();
+        ReadMode.Transient = true;
+        using var actual = new FrameCrowd(count, 7, 7, cell);
+        actual.Setup();
+        var marks = stackalloc long[actual.Stages.Length + 1];
+        for (var frame = 0; frame <= 130; frame++)
+        {
+            ReadMode.Transient = false;
+            var ok = FrameDriver.Execute(shadow, frame, marks, out _);
+            if (frame >= 126) ok &= shadow.LiveSources() == count && shadow.VerifyState(frame);
+            ReadMode.Transient = true;
+            ok &= FrameDriver.Execute(actual, frame, marks, out _);
+            if (ok && (frame < 126 ||
+                (actual.LiveSources() == 0 && FieldMatchesRebuild(shadow, actual)))) continue;
+            log.WriteLine("  transient crowd disagrees at frame " + frame);
+            return false;
+        }
+        return true;
+    }
+
+    private static bool FieldMatchesRebuild(FrameScenario scenario, FrameScenario? subject = null)
     {
         var source = World.GetContext(scenario.World);
         if (source == null) return false;
@@ -209,9 +250,9 @@ internal static unsafe class FrameReceipts
             {
                 foreach (var layer in scenario.LayerIds)
                 {
-                    World.QueryRegion(scenario.World, scenario.Grid, layer, 0, 0, scenario.Size, scenario.Size, l);
+                    World.QueryRegion((subject ?? scenario).World, (subject ?? scenario).Grid, layer, 0, 0, scenario.Size, scenario.Size, l);
                     World.QueryRegion(fresh, 0, layer, 0, 0, scenario.Size, scenario.Size, r);
-                    if (!left.AsSpan().SequenceEqual(right)) return false;
+                    if (!left.AsSpan().SequenceEqual(right) || (subject != null && !Array.Exists(right, v => v != 0))) return false;
                 }
             }
 
