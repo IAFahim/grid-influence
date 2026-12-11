@@ -968,7 +968,7 @@ internal sealed unsafe class FrameWorld(int entities, int power, ulong seed, boo
             !Gi.World.TryGetSourceSpec(WorldId, id, out var spec) ||
             BitConverter.SingleToInt32Bits(spec.X) != BitConverter.SingleToInt32Bits(x) ||
             BitConverter.SingleToInt32Bits(spec.Y) != BitConverter.SingleToInt32Bits(y) ||
-            spec.HeadingRadians != 0f || spec.Scale != 1f || spec.Gain != gain ||
+            !spec.HeadingRadians.Equals(0f) || !spec.Scale.Equals(1f) || spec.Gain != gain ||
             spec.Layer != (tent ? _tents : _boxes) || spec.Stamp != (tent ? _tentStamp : _boxStamp))
             return false;
         seen[index] |= bit;
