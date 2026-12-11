@@ -1,0 +1,154 @@
+--- a/benchmarks/FrameScenarios.cs
++++ b/benchmarks/FrameScenarios.cs
+@@ -679,6 +679,7 @@
+ internal sealed unsafe class FrameWorld(int entities, int power, ulong seed, bool cell = false)
+     : FrameScenario(entities, power, seed, cell)
+ {
++    private const ulong ChurnSeed = 0x2545F4914F6CDD1DUL;
+     private const int Lifetime = 100;
+     private const float Speed = 0.1f;
+     private const int FadeGain = 8;
+@@ -703,7 +704,10 @@
+     private World.SourceId* _plainIds;
+     private byte* _plainKind;
+     private int _plainPerFrame;
+-    private FrameRandom _rng = new(seed ^ 0x2545F4914F6CDD1DUL);
++    private FrameRandom _rng = new(seed ^ ChurnSeed);
++    private float* _initialX;
++    private float* _initialY;
++    private int _lastFrame = -1;
+     private byte _tentStamp;
+     private byte _tents;
+     private World.SourceId* _timedIds;
+@@ -762,8 +766,8 @@
+ 
+         var x = Arena.Alloc<float>(Entities);
+         var y = Arena.Alloc<float>(Entities);
+-        var sortedX = Arena.Alloc<float>(Entities);
+-        var sortedY = Arena.Alloc<float>(Entities);
++        var sortedX = _initialX = Arena.Alloc<float>(Entities);
++        var sortedY = _initialY = Arena.Alloc<float>(Entities);
+         var pairs = Arena.Alloc<ulong>(Entities);
+         var scratch = Arena.Alloc<ulong>(Entities);
+         var counts = Arena.Alloc<uint>(2048);
+@@ -834,6 +838,7 @@
+     public override void Step(int frame)
+     {
+         Advance();
++        _lastFrame = frame;
+     }
+ 
+     [MethodImpl(MethodImplOptions.AggressiveOptimization)]
+@@ -877,10 +882,92 @@
+ 
+     public override bool VerifyState()
+     {
++        var tick = (long)_lastFrame + 2;
++        var context = Gi.World.GetContext(WorldId);
++        if (context == null || Gi.World.Tick(WorldId) != tick) return false;
++
++        var seen = new uint[(int)((context->Sources.Count + 31L) >> 5)];
++        var expectedLive = Movers + _plain;
+         for (var i = 0; i < Movers; i++)
+-            if (!SourceAt(_agentIds[i], _agentX[i], _agentY[i]))
++            if (!Matches(_agentIds[i], _agentX[i], _agentY[i], false, 1, seen))
+                 return false;
+-        return LiveSources() == Entities;
++
++        var stride = TimedStride(_timed);
++        var lastPlain = ((long)_lastFrame + 1) * _plainPerFrame - 1;
++        var agents = 0;
++        var plain = 0;
++        var timed = 0;
++        for (var j = 0; j < Entities; j++)
++        {
++            if (j % 4 == 1 && agents < Movers)
++            {
++                agents++;
++                continue;
++            }
++
++            var x = _initialX[j];
++            var y = _initialY[j];
++            if (j % 100 == 0 && timed < _timed)
++            {
++                var slot = (int)((long)timed * stride % _timed);
++                var group = slot / _timedPerFrame;
++                var born = _lastFrame >= group ? _lastFrame - (_lastFrame - group) % Lifetime : -1;
++                var age = tick - (born + 1L);
++                var life = born < 0 ? group + 1 : Lifetime + 1;
++                var id = _timedIds[slot];
++                var tent = born < 0 ? (timed & 1) != 0 : (slot & 1) != 0;
++                timed++;
++                if (age >= life)
++                {
++                    if (Gi.World.TryGetSourceSpec(WorldId, id, out _)) return false;
++                    continue;
++                }
++
++                expectedLive++;
++                if (born >= 0)
++                    (x, y) = ChurnPosition(born, _plainPerFrame + slot % _timedPerFrame);
++                var gain = (sbyte)(FadeGain - (FadeGain * age + life / 2) / life);
++                if (!Matches(id, x, y, tent, gain, seen) ||
++                    !Gi.World.TryGetSchedule(WorldId, id, out _, out _, out _, out _, out _, out var left) ||
++                    left != life - age)
++                    return false;
++            }
++            else if (plain < _plain)
++            {
++                if (lastPlain >= plain)
++                {
++                    var visit = lastPlain - (lastPlain - plain) % _plain;
++                    (x, y) = ChurnPosition(visit / _plainPerFrame, (int)(visit % _plainPerFrame));
++                }
++
++                if (!Matches(_plainIds[plain++], x, y, ((j >> 2) & 1) != 0, 1, seen)) return false;
++            }
++        }
++
++        return plain == _plain && timed == _timed && LiveSources() == expectedLive;
++    }
++
++    private (float X, float Y) ChurnPosition(long frame, int index)
++    {
++        var rng = new FrameRandom(Seed ^ ChurnSeed);
++        rng.Skip(2UL * (ulong)(frame * _churn + index));
++        var span = Size - 2f * Margin;
++        return (Margin + rng.Unit() * span, Margin + rng.Unit() * span);
++    }
++
++    private bool Matches(World.SourceId id, float x, float y, bool tent, sbyte gain, uint[] seen)
++    {
++        var index = (int)(id.Slot >> 5);
++        var bit = 1u << (int)(id.Slot & 31);
++        if (index >= seen.Length || (seen[index] & bit) != 0 ||
++            !Gi.World.TryGetSourceSpec(WorldId, id, out var spec) ||
++            BitConverter.SingleToInt32Bits(spec.X) != BitConverter.SingleToInt32Bits(x) ||
++            BitConverter.SingleToInt32Bits(spec.Y) != BitConverter.SingleToInt32Bits(y) ||
++            spec.HeadingRadians != 0f || spec.Scale != 1f || spec.Gain != gain ||
++            spec.Layer != (tent ? _tents : _boxes) || spec.Stamp != (tent ? _tentStamp : _boxStamp))
++            return false;
++        seen[index] |= bit;
++        return true;
+     }
+ 
+     public override void Dispose()
+--- a/benchmarks/FrameSupport.cs
++++ b/benchmarks/FrameSupport.cs
+@@ -32,11 +32,14 @@
+ 
+ internal struct FrameRandom(ulong seed)
+ {
++    private const ulong Increment = 0x9E3779B97F4A7C15UL;
+     private ulong _state = seed;
+ 
++    public void Skip(ulong count) => _state += Increment * count;
++
+     public ulong Next()
+     {
+-        var z = _state += 0x9E3779B97F4A7C15UL;
++        var z = _state += Increment;
+         z = (z ^ (z >> 30)) * 0xBF58476D1CE4E5B9UL;
+         z = (z ^ (z >> 27)) * 0x94D049BB133111EBUL;
+         return z ^ (z >> 31);
