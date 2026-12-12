@@ -197,6 +197,31 @@ internal sealed unsafe class FrameLegacy(int entities, int power, ulong seed, bo
     private short* _values;
     private ulong* _whole;
 
+    internal static bool AreasMatchRemoval(bool cell)
+    {
+        using var probe = new FrameLegacy(65, 9, 7, cell, area64: true);
+        probe.Setup();
+        var marks = stackalloc long[probe.Stages.Length + 1];
+        var world = probe.World;
+        for (var frame = 1; frame <= 2; frame++)
+        {
+            if (!FrameDriver.Execute(probe, frame, marks, out _) || !probe.VerifyState(frame)) return false;
+            for (var i = 0; i < probe.Entities; i++)
+            {
+                var id = probe.Ids[i];
+                if (!Gi.World.TryGetSourceSpec(world, id, out var spec) ||
+                    Gi.World.Remove(world, id) != Gi.World.WriteStatus.Applied) return false;
+                Gi.World.Process(world);
+                if (!Gi.World.TrySenseArea(world, spec.Layer, spec.X, spec.Y, 64f, out var area) ||
+                    area != probe._areas[i]) return false;
+                probe.Ids[i] = probe.Place(spec.Layer, spec.X, spec.Y, spec.Stamp, spec.Gain);
+                Gi.World.Process(world);
+            }
+        }
+
+        return true;
+    }
+
     public override string Name => area64 ? "B1-area64" : "B1";
 
     public override int Movers => Entities;
