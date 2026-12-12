@@ -3,41 +3,49 @@ namespace Gi;
 
 public static unsafe partial class World
 {
-    internal const int EpochWindow = 1 << 30;
+    internal const int EpochSweepPeriod = 1 << 16;
+    internal const int EpochHistory = int.MaxValue - EpochSweepPeriod;
 
     [MethodImpl(Jit.Hot)]
-    internal static int EpochFloorAt(int tick)
+    internal static int EpochClampAt(int tick)
     {
-        var start = tick & ~(EpochWindow - 1);
-        return start == 0 ? 0 : start - (EpochWindow - 1);
+        return (tick & ~(EpochSweepPeriod - 1)) - EpochHistory;
     }
 
     [MethodImpl(Jit.Hot)]
-    private static void SlideEpochWindow(WorldCtx* w, int anchor)
+    internal static int EpochFillAt(int tick)
     {
-        var floor = EpochFloorAt(w->Tick);
+        var start = tick & ~(EpochSweepPeriod - 1);
+        return (uint)start <= EpochHistory ? 0 : start - EpochHistory;
+    }
+
+    [MethodImpl(Jit.Hot)]
+    private static void SlideEpochWindow(WorldCtx* w, int anchor, bool rebuild)
+    {
+        var clamp = EpochClampAt(w->Tick);
+        var fill = EpochFillAt(w->Tick);
         for (var gi = 0; gi < w->GridCount; gi++)
         {
             var g = w->Grids + gi;
-            g->EpochFloor = floor;
+            g->EpochFill = fill;
             if (g->Layers == null) continue;
-            for (var l = 0; l < WorldCtx.MaxLayers; l++) ClampEpochs(g, g->Layers + l, floor, anchor);
+            for (var l = 0; l < WorldCtx.MaxLayers; l++) ClampEpochs(g, g->Layers + l, clamp, anchor, rebuild);
         }
     }
 
     [MethodImpl(Jit.Hot)]
-    private static void ClampEpochs(GridCtx* g, LayerData* ld, int floor, int anchor)
+    private static void ClampEpochs(GridCtx* g, LayerData* ld, int clamp, int anchor, bool rebuild)
     {
         var epochs = ld->Epochs;
         if (epochs == null) return;
 
-        var limit = (uint)(anchor - floor);
-        var clamped = false;
+        var limit = (uint)(anchor - clamp);
+        var clamped = rebuild;
         for (var tile = 0; tile < g->TileCount; tile++)
         {
             if ((uint)(anchor - epochs[tile]) <= limit) continue;
 
-            epochs[tile] = floor;
+            epochs[tile] = clamp;
             clamped = true;
         }
 
@@ -45,12 +53,12 @@ public static unsafe partial class World
     }
 
     [MethodImpl(Jit.Hot)]
-    private static void FillEpochFloor(GridCtx* g, LayerData* ld)
+    private static void FillEpochs(GridCtx* g, LayerData* ld)
     {
-        var floor = g->EpochFloor;
-        if (floor == 0) return;
+        var fill = g->EpochFill;
+        if (fill == 0) return;
 
-        for (var tile = 0; tile < g->TileCount; tile++) ld->Epochs[tile] = floor;
+        for (var tile = 0; tile < g->TileCount; tile++) ld->Epochs[tile] = fill;
         RebuildEpochTree(g, ld);
     }
 

@@ -469,12 +469,12 @@ before reading command payloads, writing
   layers, whose dirty lists only recombination drains.
 - **Time**: `World.Tick(world)` counts the world's `Process` calls (it advances at the start of
   each one and wraps at 2^32; every tick comparison is wrap-safe within 2^31 ticks). Change
-  epochs use a sliding window so they never span that far: each time the tick reaches a multiple
-  of 2^30, `Process` raises every epoch older than `tick - (2^30 - 1)` to that floor and rebuilds
-  the epoch pyramid. A layer whose epochs are allocated later starts at the floor, and
-  `TryRestore` applies the floor for the restored tick, so live and restored worlds agree. Before
-  the first multiple the floor is 0, matching unallocated epochs. A `since` older than the floor
-  can report a clamped tile as changed but never misses one.
+  epochs stay inside a sliding window so they never span that far: each time the tick reaches a
+  multiple of 2^16, `Process` raises every epoch older than `H = 2^31 - 1 - 2^16` ticks to
+  `tick - H` and rebuilds the epoch pyramid. A layer allocated once 0 is more than `H` ticks old
+  starts at that floor, and `TryRestore` applies the same rule and rebuilds the pyramid, so live
+  and restored worlds agree. Queries are exact for any `since` within `H` ticks, across the wrap
+  to 0 too; an older `since` can report a clamped tile as changed but never misses one.
   `World.Fade(world, id, gain, ticks)` ramps a source's gain linearly from its current gain to
   `gain` over the next `ticks` `Process` calls: the call at elapsed tick `k` applies
   `from + sign(Δ)·⌊(|Δ|·k + ⌊ticks/2⌋) / ticks⌋`, so a fade changes the field at exactly the
@@ -565,9 +565,8 @@ before reading command payloads, writing
   sweep a pure delta, and for every live tile its bounds, published page, `I`/`T`/`B` planes, wide
   carry planes, summary, epoch, and the transient deferred-clear byte and list. Each layer section
   also carries one flag bit: whether its change-epoch array is allocated, so a layer that only ever
-  allocated it — epochs all at the window floor (0 until tick 2^30), `ChangedTiles(since < 0)`
-  and `Changed(..., since < 0)` still answer like the capture world — restores identically. Epochs
-  of tiles without a page are stored only where they differ from the floor. Every live stamp of the world's catalog
+  allocated it — epochs all zero, `ChangedTiles(since < 0)` and `Changed(..., since < 0)` still
+  answer like the capture world — restores identically. Every live stamp of the world's catalog
   is stored as its definition — id, kind, width, height, value, arc, and the raw samples for a
   raster — plus its fingerprint, an FNV-1a over the variant's kind, extents, origins, constant,
   arc and bordered raster. Validation recomputes the fingerprint from the definition and refuses a

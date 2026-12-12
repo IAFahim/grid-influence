@@ -4,7 +4,9 @@ namespace Gi.Tests;
 
 public unsafe class EpochWindowTests
 {
-    private const int Window = World.EpochWindow;
+    private const int Window = 1 << 30;
+    private const int Period = World.EpochSweepPeriod;
+    private const int History = World.EpochHistory;
 
     [Theory]
     [InlineData(5)]
@@ -202,9 +204,9 @@ public unsafe class EpochWindowTests
             fixed (int* p = epochs)
             {
                 ld.Epochs = p;
-                foreach (var anchor in new[] { 7, Window, int.MinValue, int.MinValue + 3, -Window + 9 })
+                foreach (var anchor in new[] { 7, Window, int.MinValue, int.MinValue + 3, -Window + 9, 0, Period - 1 })
                 {
-                    var floor = World.EpochFloorAt(anchor);
+                    var floor = World.EpochClampAt(anchor);
                     var span = anchor - floor;
                     for (var i = 0; i < epochs.Length; i++) epochs[i] = floor + (int)(rng.NextInt64(span + 1L));
                     World.RebuildEpochTree(&g, &ld);
@@ -228,14 +230,90 @@ public unsafe class EpochWindowTests
     }
 
     [Fact]
-    public void FloorStaysZeroUntilTheFirstWindowStart()
+    public void ClampKeepsTheDocumentedHistoryAndFillStaysZeroWhileZeroIsInside()
     {
-        Assert.Equal(0, World.EpochFloorAt(0));
-        Assert.Equal(0, World.EpochFloorAt(Window - 1));
-        Assert.Equal(1, World.EpochFloorAt(Window));
-        Assert.Equal(Window + 1, World.EpochFloorAt(int.MinValue));
-        Assert.Equal(int.MinValue + 1, World.EpochFloorAt(-Window));
-        Assert.Equal(int.MinValue + 1, World.EpochFloorAt(-1));
+        Assert.Equal(-History, World.EpochClampAt(0));
+        Assert.Equal(-History, World.EpochClampAt(Period - 1));
+        Assert.Equal(Period - History, World.EpochClampAt(Period));
+        Assert.Equal(0, World.EpochFillAt(0));
+        Assert.Equal(0, World.EpochFillAt(History));
+        Assert.Equal(1, World.EpochFillAt(History + 1));
+        Assert.Equal(unchecked(int.MinValue - History), World.EpochFillAt(int.MinValue));
+        Assert.Equal(World.EpochClampAt(-1), World.EpochFillAt(-1));
+        for (var tick = -2; tick <= Period + 2; tick++)
+        {
+            var oldest = World.EpochClampAt(tick);
+            Assert.True((uint)(tick + 1 - oldest) <= int.MaxValue);
+            Assert.True((uint)(tick - oldest) >= History);
+        }
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void IdleWrapToZeroKeepsAnOldChangeOld(bool changeOnWrapTick)
+    {
+        var a = World.New();
+        var b = World.New();
+        var stamp = Stamp.Box(a, 1, 1, 40);
+        try
+        {
+            World.GetContext(a)->Tick = -4;
+            Grid.New(a, 9, 0f, 0f, 512f);
+            var layer = Layer.New(a);
+            var near = World.Place(a, layer, 16f, 16f, stamp, 4);
+            World.Process(a);
+            World.SetGain(a, near, 6);
+            World.Process(a);
+            Assert.Equal(-2, World.Tick(a));
+            World.Process(a);
+            if (changeOnWrapTick) World.Place(a, layer, 500f, 500f, stamp, 4);
+            World.Process(a);
+            Assert.Equal(0, World.Tick(a));
+
+            Assert.True(World.TryRestore(b, Snapshot(a)));
+            foreach (var world in new[] { a, b })
+            {
+                Assert.Equal(changeOnWrapTick ? 1 : 0, ChangedTileCount(world, layer, -1));
+                Assert.Equal(changeOnWrapTick ? 2 : 1, ChangedTileCount(world, layer, -3));
+                AssertChanged(world, layer, -1, false);
+                AssertChanged(world, layer, -3, true);
+                AssertChanged(world, layer, -1, changeOnWrapTick, 500f);
+            }
+        }
+        finally
+        {
+            World.Free(a);
+            World.Free(b);
+        }
+    }
+
+    [Fact]
+    public void HistoryInsideTheDocumentedRangeStaysExact()
+    {
+        var a = World.New();
+        var stamp = Stamp.Box(a, 1, 1, 40);
+        try
+        {
+            Grid.New(a, 9, 0f, 0f, 512f);
+            var layer = Layer.New(a);
+            World.Place(a, layer, 16f, 16f, stamp, 4);
+            World.Process(a);
+            World.GetContext(a)->Tick = Window - 2;
+            World.Place(a, layer, 500f, 500f, stamp, 4);
+            World.Process(a);
+            World.Process(a);
+            World.Process(a);
+            Assert.Equal(Window + 1, World.Tick(a));
+
+            Assert.Equal(1, ChangedTileCount(a, layer, 1));
+            Assert.Equal(2, ChangedTileCount(a, layer, 0));
+            AssertChanged(a, layer, 1, false);
+        }
+        finally
+        {
+            World.Free(a);
+        }
     }
 
     private static List<int> Collect(in Pyramid<int, EpochMaxOp> tree, int side, int since, int[] buffer)

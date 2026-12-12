@@ -50,15 +50,16 @@
 
 * **Changed history for never-changed tiles after 2^31 ticks.** Tile epochs start at 0, and
   once the tick passed 2^31 every never-stamped tile read as changed for a `since` in the
-  negative half (`ChangedTiles(t - 1)` returned the whole grid). Change epochs now live in a
-  sliding window: every 2^30 ticks `Process` raises any epoch older than `tick - (2^30 - 1)` to
-  that floor, rebuilds the epoch pyramid, and a layer whose epochs are allocated later starts at
-  the floor. `TryRestore` applies the same floor for the restored tick. Every live epoch then
-  stays within 2^31 - 1 ticks of the tick, so the serial comparison is a total order and
-  `Changed`, `ChangedMask` and `ChangedTiles` answer exactly for any `since` inside the window.
-  A `since` older than the floor can report clamped tiles as changed; it never misses a change.
-  This also covers the restore and first-stamp cases of #189. Worlds that never reach tick 2^30
-  are byte-identical.
+  negative half (`ChangedTiles(t - 1)` returned the whole grid). Every 2^16 ticks `Process` now
+  raises any epoch older than `2^31 - 1 - 2^16` ticks to that age and rebuilds the epoch
+  pyramid, and a layer allocated once 0 has aged past that point starts at it. `TryRestore`
+  applies the same rule and always rebuilds the pyramid from the restored epochs. Every live
+  epoch then stays within 2^31 - 1 ticks of the tick, so the serial comparison is a total order
+  and `Changed`, `ChangedMask` and `ChangedTiles` are exact for any `since` up to
+  `2^31 - 1 - 2^16` ticks back, including across the wrap to 0. An older `since` can report a
+  clamped tile as changed and never misses one. This also covers the restore and first-stamp
+  cases of #189. Snapshot bytes are unchanged (page-free epochs are still stored where they
+  differ from 0), and worlds younger than that history are byte-identical.
 
 * **Change detection under Unity Burst.** Burst compiles vector `~` (`OnesComplement`) on
   `System.Runtime.Intrinsics` vectors to all bits set (IAFahim/sv#131; `int16` lanes too), so

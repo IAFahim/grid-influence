@@ -430,7 +430,7 @@ public static unsafe partial class World
         size += 4 + 4L * ld->Stale.Length;
         size += 4;
         if (ld->LivePages < g->TileCount && ld->Epochs != null && ld->Directory != null)
-            for (var tile = 0; (tile = NextSnapshotEntry(ld->Epochs, g->TileCount, tile, g->EpochFloor)) < g->TileCount; tile++)
+            for (var tile = 0; (tile = NextSnapshotEntry(ld->Epochs, g->TileCount, tile, 0)) < g->TileCount; tile++)
                 if (ld->Directory[tile] < 0)
                     size += 8;
 
@@ -620,7 +620,7 @@ public static unsafe partial class World
         writer.I32(0);
         var pairs = 0;
         if (ld->LivePages < g->TileCount && ld->Epochs != null && ld->Directory != null)
-            for (var tile = 0; (tile = NextSnapshotEntry(ld->Epochs, g->TileCount, tile, g->EpochFloor)) < g->TileCount; tile++)
+            for (var tile = 0; (tile = NextSnapshotEntry(ld->Epochs, g->TileCount, tile, 0)) < g->TileCount; tile++)
             {
                 if (ld->Directory[tile] >= 0) continue;
                 writer.U32((uint)tile);
@@ -1057,10 +1057,11 @@ public static unsafe partial class World
         for (var gi = 0; gi < gridCount; gi++)
         {
             var g = w->Grids + gi;
+            g->EpochFill = 0;
             for (var l = 0; l < layerCount; l++) RestoreLayer(g, l, summary, ref reader);
         }
 
-        SlideEpochWindow(w, w->Tick + 1);
+        SlideEpochWindow(w, w->Tick + 1, true);
         RebuildTimed(w);
     }
 

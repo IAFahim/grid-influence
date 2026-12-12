@@ -243,7 +243,7 @@ internal unsafe struct GridCtx
     public int TileCount;
     public LayerData* Layers;
     public NativeBuffer<DepositRecord> Records;
-    public int EpochFloor;
+    public int EpochFill;
 }
 
 internal struct TileRect
@@ -576,7 +576,7 @@ public static unsafe partial class World
         g->ScaleQ8 = scaleQ8;
         g->TilesPerSide = g->Size >> TileBake.TileBits;
         g->TileCount = g->TilesPerSide * g->TilesPerSide;
-        g->EpochFloor = EpochFloorAt(w->Tick);
+        g->EpochFill = EpochFillAt(w->Tick);
         g->Layers = (LayerData*)NativeHeap.AllocZeroed((nuint)(MaxLayers * sizeof(LayerData)));
         for (var l = 0; l < WorldCtx.MaxLayers; l++)
         {
@@ -962,7 +962,7 @@ public static unsafe partial class World
 
         ld->Epochs = (int*)NativeHeap.AllocZeroed(root, (nuint)g->TileCount * sizeof(int));
         ld->EpochTree.Ensure(root, g->TilesPerSide);
-        FillEpochFloor(g, ld);
+        FillEpochs(g, ld);
     }
 
     [MethodImpl(Jit.Hot)]
@@ -1040,7 +1040,7 @@ public static unsafe partial class World
 
         ld->Epochs = (int*)NativeHeap.AllocZeroed((nuint)g->TileCount * sizeof(int));
         ld->EpochTree.Ensure(g->TilesPerSide);
-        FillEpochFloor(g, ld);
+        FillEpochs(g, ld);
     }
 
     [MethodImpl(Jit.Hot)]
@@ -1115,7 +1115,7 @@ public static unsafe partial class World
         var w = GetContext(root, world);
         if (w == null) return;
         w->Tick++;
-        if ((w->Tick & (EpochWindow - 1)) == 0) SlideEpochWindow(w, w->Tick);
+        if ((w->Tick & (EpochSweepPeriod - 1)) == 0) SlideEpochWindow(w, w->Tick, false);
         w->Kernels.BeginFrame();
         if (w->TimedList.Length != 0) SweepTimed(root, w);
         var stamp = ProcessStages.Mark(root);
