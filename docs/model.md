@@ -573,9 +573,9 @@ before reading command payloads, writing
   from the snapshot baseline. Captures with a zero baseline use version 4, which implies zero
   for omitted epochs. For a nonzero baseline, version 5 adds one flags byte after the fold limits.
   Its bit 0 records whether the tick wrapped through 0, even in a world without layers. Omitted
-  epochs use the baseline derived from the saved tick and wrap flag. A version 4 reader can read
-  new version 4 captures. The current reader also accepts older version 4 captures and recovers
-  their wrap flag from bit 0 of the first layer's reserved recipe byte when present.
+  epochs use the baseline derived from the saved tick and wrap flag. The current reader accepts
+  older version 4 captures and recovers their wrap flag from bit 0 of the first layer's reserved
+  recipe byte when present.
   Every live stamp of the world's catalog
   is stored as its definition — id, kind, width, height, value, arc, and the raw samples for a
   raster — plus its fingerprint, an FNV-1a over the variant's kind, extents, origins, constant,
