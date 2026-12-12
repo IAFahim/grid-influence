@@ -794,7 +794,7 @@ public static unsafe partial class World
 
                         var published = TileBake.PageAny(ld->PageOf(tile));
                         DropPage(ld, tile);
-                        if (published && ld->Epochs != null) StampEpoch(g, ld, tile, w->Tick + 1);
+                        if (published && ld->Epochs != null) StampEpoch(g, ld, tile, w->Tick + 1, w->Tick + 1);
                     }
 
                 ld->Max.Reset();

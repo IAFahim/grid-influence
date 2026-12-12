@@ -48,6 +48,14 @@
 
 ### Fixed
 
+* **Changed history at the signed tick rollover (#189).** A tile first stamped at a tick
+  exactly 2^31 after its previous epoch (an unstamped tile changing at `int.MinValue`) never
+  reached the epoch pyramid, and `TryRestore` dropped a one-tick-old change stamped at
+  `int.MinValue`: `Changed`, `ChangedMask` and `ChangedTiles(since)` answered false or 0 while
+  the live world answered true. The pyramid now writes a leaf whenever its bits change and breaks
+  an exact half-range tie toward the tick nearer the current one. Snapshot bytes, the half-range
+  contract and every other answer are unchanged.
+
 * **Change detection under Unity Burst.** Burst compiles vector `~` (`OnesComplement`) on
   `System.Runtime.Intrinsics` vectors to all bits set (IAFahim/sv#131; `int16` lanes too), so
   in a Burst job `Publish256`/`Publish128` and `Combine256`/`Combine128` marked every
