@@ -468,7 +468,16 @@ before reading command payloads, writing
   marks every live input tile, so the next `Process` fills it completely; publish skips derived
   layers, whose dirty lists only recombination drains.
 - **Time**: `World.Tick(world)` counts the world's `Process` calls (it advances at the start of
-  each one and wraps at 2^32; every tick comparison is wrap-safe within 2^31 ticks).
+  each one and wraps at 2^32; every tick comparison is wrap-safe within 2^31 ticks). Change
+  epochs stay inside a sliding window so they never span that far: each time the tick reaches a
+  multiple of 2^16, `Process` raises every epoch older than `H = 2^31 - 1 - 2^16` ticks to
+  `tick - H` and rebuilds the epoch pyramid. A layer allocated once 0 is more than `H` ticks old,
+  or after the tick has wrapped through 0, starts at that floor; until a world first reaches 0
+  from below, untouched tiles keep epoch 0 as before. A snapshot keeps that wrap
+  state in bit 0 of layer 0's reserved recipe byte (older v4 readers ignore it); a world with no
+  layers, or v4 data written before it existed, restores as not wrapped. `TryRestore` applies
+  the same rule and rebuilds the pyramid, so live and restored worlds agree. Queries are exact for any `since` within `H` ticks, across the wrap
+  to 0 too; an older `since` can report a clamped tile as changed but never misses one.
   `World.Fade(world, id, gain, ticks)` ramps a source's gain linearly from its current gain to
   `gain` over the next `ticks` `Process` calls: the call at elapsed tick `k` applies
   `from + sign(Δ)·⌊(|Δ|·k + ⌊ticks/2⌋) / ticks⌋`, so a fade changes the field at exactly the
