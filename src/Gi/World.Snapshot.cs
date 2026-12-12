@@ -1057,14 +1057,14 @@ public static unsafe partial class World
         for (var gi = 0; gi < gridCount; gi++)
         {
             var g = w->Grids + gi;
-            for (var l = 0; l < layerCount; l++) RestoreLayer(g, l, summary, ref reader);
+            for (var l = 0; l < layerCount; l++) RestoreLayer(g, l, summary, w->Tick + 1, ref reader);
         }
 
         RebuildTimed(w);
     }
 
     [MethodImpl(Jit.Hot)]
-    private static void RestoreLayer(GridCtx* g, int layer, byte* summaryBytes, ref SnapshotReader reader)
+    private static void RestoreLayer(GridCtx* g, int layer, byte* summaryBytes, int anchor, ref SnapshotReader reader)
     {
         var ld = g->Layers + layer;
         var derived = ld->Derived != 0;
@@ -1133,7 +1133,7 @@ public static unsafe partial class World
             var target = (TileSummary*)ld->Store.Summaries.Unit(set->Summary);
             *target = *summary;
             if (!derived) TileBake.UpdateSummaries(ld->Store.Cells(*set), 0, 0, TileBake.TileSize, TileBake.TileSize);
-            StampEpoch(g, ld, tile, epoch);
+            StampEpoch(g, ld, tile, epoch, anchor);
             var page = (short*)ld->Store.Pages.Unit(set->Page);
             var current = TileBake.PageAny(page) ? PageHash.Of(tile, page) : 0;
             ld->TileHashes[tile] = current;
@@ -1165,7 +1165,7 @@ public static unsafe partial class World
         {
             reader.U32(out var tile);
             reader.I32(out var epoch);
-            StampEpoch(g, ld, (int)tile, epoch);
+            StampEpoch(g, ld, (int)tile, epoch, anchor);
         }
     }
 }

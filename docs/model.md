@@ -1324,7 +1324,11 @@ every changed cell in its tile, including when other emitters also write into it
   targets netstandard): the max pyramid (`int16`, allocated zeroed by the layer's first
   published tile and freed by `World.Clear` and `World.Free`) and the epoch pyramid (`int32`,
   allocated with the tile epochs and freed by `World.Free`). Epoch stamps update the pyramid
-  along their path and stop at the first ancestor that already holds the tick; `Changed` and
+  along their path and stop at the first ancestor that already holds the tick. The epoch pyramid
+  orders ticks by the wrap-safe difference; two ticks exactly 2^31 apart compare equal under that
+  difference, so the pyramid breaks that tie toward the tick nearer to an anchor (the stamped tick
+  while running, the restored tick plus one in `TryRestore`), writes a leaf whenever its bits
+  change, and gives the same answers after a restore as before it; `Changed` and
   `ChangedTiles(since)` visit only nodes whose maximum is after `since`, every node access
   clamped to the valid children of its parent. The directory is one dense `int` per tile of the
   grid, −1 meaning absent, allocated zeroed-to-−1 with the layer's first set on that grid and
