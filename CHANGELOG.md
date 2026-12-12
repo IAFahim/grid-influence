@@ -53,15 +53,16 @@
   negative half (`ChangedTiles(t - 1)` returned the whole grid). Every 2^16 ticks `Process` now
   raises any epoch older than `2^31 - 1 - 2^16` ticks to that age and rebuilds the epoch
   pyramid, and a layer allocated once 0 has aged past that point, or after the tick has wrapped
-  through 0, starts at it, so its untouched tiles never read as changed at tick 0. `TryRestore`
-  applies the same rule (a restored world with a negative epoch counts as wrapped) and always
-  rebuilds the pyramid from the restored epochs. Every live
+  through 0, starts at it, so its untouched tiles never read as changed at tick 0. Snapshots
+  keep that wrap state in layer 0's reserved recipe byte, which older v4 readers ignore, and
+  `TryRestore` applies the same rule and always rebuilds the pyramid from the restored epochs.
+  A world with no layers, or v4 data from an older writer, restores as not wrapped. Every live
   epoch then stays within 2^31 - 1 ticks of the tick, so the serial comparison is a total order
   and `Changed`, `ChangedMask` and `ChangedTiles` are exact for any `since` up to
   `2^31 - 1 - 2^16` ticks back, including across the wrap to 0. An older `since` can report a
   clamped tile as changed and never misses one. This also covers the restore and first-stamp
-  cases of #189. Snapshot bytes are unchanged (page-free epochs are still stored where they
-  differ from 0), and worlds younger than that history are byte-identical.
+  cases of #189. The snapshot format stays v4 (page-free epochs are still stored where they
+  differ from 0), and snapshots of worlds that have not wrapped through 0 are byte-identical.
 
 * **Change detection under Unity Burst.** Burst compiles vector `~` (`OnesComplement`) on
   `System.Runtime.Intrinsics` vectors to all bits set (IAFahim/sv#131; `int16` lanes too), so

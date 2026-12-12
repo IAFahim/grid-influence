@@ -251,6 +251,7 @@ public static unsafe partial class World
     private const byte SnapshotHasLowB = 1 << 7;
 
     private const byte SnapshotEpochsAllocated = 1;
+    private const byte SnapshotEpochZeroUsed = 1;
 
     [MethodImpl(Jit.Hot)]
     public static int SnapshotSize(byte world)
@@ -487,7 +488,7 @@ public static unsafe partial class World
             writer.Byte(r->PhaseBits);
             writer.Byte(r->TurnBits);
             writer.Byte(r->Transient);
-            writer.Byte(0);
+            writer.Byte((byte)(l == 0 && w->EpochZeroUsed ? SnapshotEpochZeroUsed : 0));
             writer.U16(r->TurnMask);
             writer.I16(r->Low);
             writer.I16(r->High);
@@ -903,6 +904,7 @@ public static unsafe partial class World
         reader.I64(out var foldQ40);
 
         var recipes = stackalloc LayerRecipe[WorldCtx.MaxLayers];
+        var epochZeroUsed = false;
         for (var l = 0; l < layerCount; l++)
         {
             reader.Byte(out var op);
@@ -912,7 +914,8 @@ public static unsafe partial class World
             reader.Byte(out var phaseBits);
             reader.Byte(out var turnBits);
             reader.Byte(out var residency);
-            reader.Byte(out _);
+            reader.Byte(out var recipeFlags);
+            if (l == 0) epochZeroUsed = (recipeFlags & SnapshotEpochZeroUsed) != 0;
             reader.U16(out var turnMask);
             reader.I16(out var low);
             reader.I16(out var high);
@@ -1061,7 +1064,7 @@ public static unsafe partial class World
             for (var l = 0; l < layerCount; l++) RestoreLayer(g, l, summary, ref reader);
         }
 
-        w->EpochZeroUsed = HasNegativeEpoch(w);
+        w->EpochZeroUsed = epochZeroUsed;
         SlideEpochWindow(w, w->Tick + 1, true);
         RebuildTimed(w);
     }

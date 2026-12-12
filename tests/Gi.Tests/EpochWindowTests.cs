@@ -362,6 +362,79 @@ public unsafe class EpochWindowTests
         }
     }
 
+    [Theory]
+    [InlineData(0)]
+    [InlineData(1)]
+    public void RestoreOfAnUntouchedWrappedWorldKeepsTheWrap(int captureAt)
+    {
+        var a = World.New();
+        var b = World.New();
+        var stamp = Stamp.Box(a, 1, 1, 40);
+        try
+        {
+            World.GetContext(a)->Tick = -4;
+            Grid.New(a, 9, 0f, 0f, 512f);
+            var layer = Layer.New(a);
+            while (World.Tick(a) != captureAt) World.Process(a);
+
+            var buffer = Snapshot(a);
+            Assert.True(World.TryRestore(b, buffer));
+            Assert.True(World.GetContext(b)->EpochZeroUsed);
+            foreach (var world in new[] { a, b })
+            {
+                World.Place(world, layer, 16f, 16f, stamp, 4);
+                World.Process(world);
+                Assert.Equal(1, ChangedTileCount(world, layer, -1));
+                AssertChanged(world, layer, -1, false, 500f);
+            }
+
+            var c = World.New();
+            try
+            {
+                Assert.True(World.TryRestore(c, Snapshot(b)));
+                Assert.True(World.GetContext(c)->EpochZeroUsed);
+                Assert.Equal(Snapshot(b), Snapshot(c));
+            }
+            finally
+            {
+                World.Free(c);
+            }
+        }
+        finally
+        {
+            World.Free(a);
+            World.Free(b);
+        }
+    }
+
+    [Fact]
+    public void RestoreKeepsTheWrapWhenNoNegativeEpochSurvives()
+    {
+        var a = World.New();
+        var b = World.New();
+        var stamp = Stamp.Box(a, 1, 1, 40);
+        try
+        {
+            World.GetContext(a)->Tick = -4;
+            Grid.New(a, 5, 0f, 0f, 32f);
+            var layer = Layer.New(a);
+            var id = World.Place(a, layer, 16f, 16f, stamp, 4);
+            while (World.Tick(a) != -1) World.Process(a);
+            World.SetGain(a, id, 6);
+            World.Process(a);
+            Assert.Equal(0, World.Tick(a));
+
+            Assert.True(World.TryRestore(b, Snapshot(a)));
+            Assert.True(World.GetContext(b)->EpochZeroUsed);
+            Assert.Equal(1, ChangedTileCount(b, layer, -1));
+        }
+        finally
+        {
+            World.Free(a);
+            World.Free(b);
+        }
+    }
+
     [Fact]
     public void FreshWorldStillCountsUnchangedTilesAsChangedAtTickZero()
     {
@@ -378,6 +451,7 @@ public unsafe class EpochWindowTests
             Assert.True(expected > 1);
 
             Assert.True(World.TryRestore(b, Snapshot(a)));
+            Assert.False(World.GetContext(b)->EpochZeroUsed);
             Assert.Equal(expected, ChangedTileCount(b, layer, -1));
             Assert.Equal(1, ChangedTileCount(b, layer, 0));
             AssertChanged(b, layer, -1, true, 500f);
