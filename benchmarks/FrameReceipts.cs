@@ -52,6 +52,8 @@ internal static unsafe class FrameReceipts
             Scenario(() => new FrameCrowd(Entities, Power, 7, true), 140, log));
         Check("frames-w-cell-deterministic-and-matches-rebuild",
             Scenario(() => new FrameWorld(Entities, Power, 7, true), 130, log));
+        Check("frames-b1-area64-exact-exclusion-matches-removal", FrameLegacy.AreasMatchRemoval(false));
+        Check("frames-b1-area64-cell-exclusion-matches-removal", FrameLegacy.AreasMatchRemoval(true));
         if (area64)
             Check("frames-b1-area64-deterministic-and-matches-rebuild",
                 Scenario(() => new FrameLegacy(1_000, Power, 7, cell, area64: true), 12, log));
