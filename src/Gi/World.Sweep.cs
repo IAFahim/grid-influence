@@ -7,6 +7,16 @@ public static unsafe partial class World
     private const int FallbackCharge = 128;
 
     [MethodImpl(Jit.Inline)]
+    private static void AdvanceMarkEpoch(WorldCtx* w)
+    {
+        if (++w->MarkEpoch != 0) return;
+
+        var s = &w->Sources;
+        for (var slot = 0; slot < s->Issued; slot++) s->Mark[slot] = 0;
+        w->MarkEpoch = 1;
+    }
+
+    [MethodImpl(Jit.Inline)]
     private static DepositRecord* RecordOf(GridCtx* g, int slot)
     {
         return g->Records.Pointer + slot;

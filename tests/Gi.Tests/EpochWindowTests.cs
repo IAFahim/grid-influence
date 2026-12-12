@@ -491,6 +491,239 @@ public unsafe class EpochWindowTests
         }
     }
 
+    [Theory]
+    [InlineData(-1)]
+    [InlineData(11)]
+    public void PageFreeChangesSurviveRecapture(int tick)
+    {
+        var a = World.New();
+        var b = World.New();
+        var c = World.New();
+        try
+        {
+            World.GetContext(a)->Tick = tick - 1;
+            var grid = Grid.New(a, 9, 0f, 0f, 512f);
+            var layer = Layer.New(a);
+            var stamp = Stamp.Box(a, 1, 1, 40);
+            World.Place(a, layer, 16f, 16f, stamp, 4);
+            World.Process(a);
+            World.Clear(a);
+
+            var captured = Snapshot(a);
+            Assert.True(World.TryRestore(b, captured));
+            var recaptured = Snapshot(b);
+            Assert.True(World.TryRestore(c, recaptured));
+            foreach (var world in new[] { a, b, c })
+            {
+                Assert.Equal(1, World.ChangedTiles(world, grid, layer, tick, null));
+                AssertChanged(world, layer, tick, true);
+                AssertChanged(world, layer, tick, false, 500f);
+            }
+            Assert.Equal(captured, recaptured);
+            Assert.Equal(recaptured, Snapshot(c));
+        }
+        finally
+        {
+            World.Free(a);
+            World.Free(b);
+            World.Free(c);
+        }
+    }
+
+    [Fact]
+    public void ZeroLayerSnapshotKeepsTheWrapForFirstUse()
+    {
+        var a = World.New();
+        var b = World.New();
+        try
+        {
+            World.GetContext(a)->Tick = -1;
+            var grid = Grid.New(a, 9, 0f, 0f, 512f);
+            World.Process(a);
+            Assert.Equal(0, World.Tick(a));
+
+            var captured = Snapshot(a);
+            Assert.True(World.TryRestore(b, captured));
+            Assert.Equal(captured, Snapshot(b));
+            foreach (var world in new[] { a, b })
+            {
+                var layer = Layer.New(world);
+                var stamp = Stamp.Box(world, 1, 1, 40);
+                World.Place(world, layer, 16f, 16f, stamp, 4);
+                World.Process(world);
+
+                Assert.Equal(1, World.ChangedTiles(world, grid, layer, -1, null));
+                AssertChanged(world, layer, -1, true);
+                AssertChanged(world, layer, -1, false, 500f);
+            }
+        }
+        finally
+        {
+            World.Free(a);
+            World.Free(b);
+        }
+    }
+
+    [Fact]
+    public void LegacyV4RecipeFlagStillRestoresTheWrap()
+    {
+        var a = World.New();
+        var b = World.New();
+        try
+        {
+            var grid = Grid.New(a, 9, 0f, 0f, 512f);
+            var layer = Layer.New(a);
+            var stamp = Stamp.Box(a, 1, 1, 40);
+            var captured = Snapshot(a);
+            Assert.Equal(4, captured[4]);
+            captured[39] = 1;
+
+            Assert.True(World.TryRestore(b, captured));
+            World.Place(b, layer, 16f, 16f, stamp, 4);
+            World.Process(b);
+            Assert.Equal(1, World.ChangedTiles(b, grid, layer, -1, null));
+            AssertChanged(b, layer, -1, false, 500f);
+        }
+        finally
+        {
+            World.Free(a);
+            World.Free(b);
+        }
+    }
+
+    [Fact]
+    public void SignedMarkRolloverSnapshotsRestoreAndResume()
+    {
+        var a = World.New();
+        var b = World.New();
+        try
+        {
+            var context = World.GetContext(a);
+            context->Tick = int.MaxValue - 1;
+            context->MarkEpoch = int.MaxValue;
+            var grid = Grid.New(a, 9, 0f, 0f, 512f);
+            var layer = Layer.New(a);
+            var stamp = Stamp.Box(a, 1, 1, 40);
+            var source = World.Place(a, layer, 16f, 16f, stamp, 4);
+            World.Process(a);
+            Assert.Equal(int.MaxValue, World.Tick(a));
+            Assert.Equal(int.MinValue, context->MarkEpoch);
+
+            var captured = Snapshot(a);
+            Assert.True(World.TryRestore(b, captured));
+            Assert.Equal(captured, Snapshot(b));
+            foreach (var world in new[] { a, b })
+            {
+                World.SetGain(world, source, 6);
+                World.Process(world);
+                Assert.Equal(int.MinValue, World.Tick(world));
+                Assert.Equal(60, World.Query(world, grid, layer, 16, 16));
+                Assert.Equal(1, World.ChangedTiles(world, grid, layer, int.MaxValue, null));
+            }
+            Assert.Equal(Snapshot(a), Snapshot(b));
+        }
+        finally
+        {
+            World.Free(a);
+            World.Free(b);
+        }
+    }
+
+    [Fact]
+    public void MarkCounterSkipsZeroAndDiscardsStaleMarks()
+    {
+        var world = World.New();
+        try
+        {
+            var grid = Grid.New(world, 5, 0f, 0f, 32f);
+            var layer = Layer.New(world);
+            var stamp = Stamp.Box(world, 1, 1, 40);
+            var source = World.Place(world, layer, 16f, 16f, stamp, 4);
+            World.Process(world);
+            var context = World.GetContext(world);
+            context->MarkEpoch = -1;
+            World.Process(world);
+            Assert.Equal(1, context->MarkEpoch);
+
+            World.SetGain(world, source, 6);
+            World.Process(world);
+            Assert.Equal(60, World.Query(world, grid, layer, 16, 16));
+
+            context->MarkEpoch = -1;
+            World.Clear(world);
+            Assert.Equal(1, context->MarkEpoch);
+            World.Place(world, layer, 16f, 16f, stamp, 3);
+            World.Process(world);
+            Assert.Equal(30, World.Query(world, grid, layer, 16, 16));
+        }
+        finally
+        {
+            World.Free(world);
+        }
+    }
+
+    [Fact]
+    public void FirstClampKeepsAMaximumGridSnapshotSparse()
+    {
+        var a = World.New();
+        var b = World.New();
+        try
+        {
+            const int firstSweep = int.MaxValue & -Period;
+            const int size = 1 << ValidationRules.MaxPower;
+            var grid = Grid.New(a, ValidationRules.MaxPower, 0f, 0f, size);
+            var layer = Layer.New(a);
+            var stamp = Stamp.Box(a, 1, 1, 40);
+            World.GetContext(a)->Tick = firstSweep - 2;
+            World.Place(a, layer, 16f, 16f, stamp, 4);
+            World.Process(a);
+            var originalSize = World.SnapshotSize(a);
+
+            World.Process(a);
+            var captured = Snapshot(a);
+            Assert.InRange(captured.Length, 1, originalSize + 8);
+            Assert.True(World.TryRestore(b, captured));
+            Assert.Equal(captured, Snapshot(b));
+            foreach (var world in new[] { a, b })
+            {
+                Assert.Equal(1, World.ChangedTiles(world, grid, layer, firstSweep - 2, null));
+                AssertChanged(world, layer, firstSweep - 2, true);
+                AssertChanged(world, layer, firstSweep - 2, false, size - 12f);
+            }
+        }
+        finally
+        {
+            World.Free(a);
+            World.Free(b);
+        }
+    }
+
+    [Fact]
+    public void ClearIsVisibleAtTheOldestSupportedSince()
+    {
+        var world = World.New();
+        try
+        {
+            var grid = Grid.New(world, 9, 0f, 0f, 512f);
+            var layer = Layer.New(world);
+            var stamp = Stamp.Box(world, 1, 1, 40);
+            World.Place(world, layer, 16f, 16f, stamp, 4);
+            World.Process(world);
+            var tick = World.Tick(world);
+            World.Clear(world);
+
+            AssertChanged(world, layer, tick - int.MaxValue, true);
+            Assert.Equal(256, World.ChangedTiles(world, grid, layer, tick - int.MaxValue, null));
+            Assert.Equal(1, World.ChangedTiles(world, grid, layer, tick, null));
+            Assert.Equal(0, World.ChangedTiles(world, grid, layer, tick + 1, null));
+            AssertChanged(world, layer, tick, false, 500f);
+        }
+        finally
+        {
+            World.Free(world);
+        }
+    }
+
     private static List<int> Collect(in Pyramid<int, EpochMaxOp> tree, int side, int since, int[] buffer)
     {
         var count = 0;

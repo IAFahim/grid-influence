@@ -773,7 +773,7 @@ public static unsafe partial class World
         w->ScheduleJournal.Resize(0);
         w->TimedList.Resize(0);
         w->Recording = 0;
-        w->MarkEpoch++;
+        AdvanceMarkEpoch(w);
 
         for (var gi = 0; gi < w->GridCount; gi++)
         {
@@ -1125,7 +1125,7 @@ public static unsafe partial class World
         if (w->TimedList.Length != 0) SweepTimed(root, w);
         var stamp = ProcessStages.Mark(root);
         SweepChanged(root, w);
-        w->MarkEpoch++;
+        AdvanceMarkEpoch(w);
         w->Pending.Resize(root, 0);
         ProcessStages.Measure(root, ref w->Stages.Prepare, stamp);
         stamp = ProcessStages.Mark(root);

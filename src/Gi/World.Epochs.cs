@@ -5,6 +5,12 @@ public static unsafe partial class World
 {
     private const int EpochFan = Pyramid<int, EpochMaxOp>.FanOut;
 
+    [MethodImpl(Jit.Inline)]
+    internal static bool EpochAfter(int epoch, int since)
+    {
+        return unchecked(epoch - since - 1) >= 0;
+    }
+
     [MethodImpl(Jit.Hot)]
     private static void StampEpoch(GridCtx* g, LayerData* ld, int tile, int epoch)
     {
@@ -42,7 +48,7 @@ public static unsafe partial class World
         for (var cy = 0; cy < vy; cy++)
         for (var cx = 0; cx < vx; cx++)
         {
-            if (node[cy * EpochFan + cx] - since <= 0) continue;
+            if (!EpochAfter(node[cy * EpochFan + cx], since)) continue;
 
             var childX = (nodeX << 3) + cx;
             var childY = (nodeY << 3) + cy;

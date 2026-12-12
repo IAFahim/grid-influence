@@ -232,7 +232,8 @@ internal unsafe ref struct SnapshotReader
 public static unsafe partial class World
 {
     private const uint SnapshotMagic = 0x4E534947u;
-    private const ushort SnapshotVersion = 4;
+    private const ushort SnapshotLegacyVersion = 4;
+    private const ushort SnapshotVersion = 5;
     private const int SnapshotHeaderBytes = 32;
     private const int SnapshotRecipeBytes = 32;
     private const int SnapshotGridBytes = 13;
@@ -259,7 +260,8 @@ public static unsafe partial class World
         var w = GetContext(world);
         if (!SnapshotQuiescent(w)) return 0;
 
-        var size = (long)SnapshotHeaderBytes;
+        var epochBaseline = EpochFillAt(w->Tick, w->EpochZeroUsed);
+        var size = (long)SnapshotHeaderBytes + (epochBaseline != 0 ? 1 : 0);
         size += (long)SnapshotRecipeBytes * w->LayerCount;
         size += (long)SnapshotGridBytes * w->GridCount;
         size += 1 + SnapshotCatalogBytes(w);
@@ -270,7 +272,7 @@ public static unsafe partial class World
         {
             var g = w->Grids + gi;
             size += 4 + (long)SnapshotRecordBytes * s->Count;
-            for (var l = 0; l < w->LayerCount; l++) size += SnapshotLayerBytes(g, l);
+            for (var l = 0; l < w->LayerCount; l++) size += SnapshotLayerBytes(g, l, epochBaseline);
         }
 
         return size > int.MaxValue ? 0 : (int)size;
@@ -420,7 +422,7 @@ public static unsafe partial class World
     }
 
     [MethodImpl(Jit.Hot)]
-    private static long SnapshotLayerBytes(GridCtx* g, int layer)
+    private static long SnapshotLayerBytes(GridCtx* g, int layer, int epochBaseline)
     {
         var ld = g->Layers + layer;
         var size = 5L + (long)ld->LivePages * (SnapshotTileBytes + TileSummary.Bytes + PlaneStore.PageUnit)
@@ -430,12 +432,21 @@ public static unsafe partial class World
         size += 4 + 4L * ld->Changed.Length;
         size += 4 + 4L * ld->Stale.Length;
         size += 4;
-        if (ld->LivePages < g->TileCount && ld->Epochs != null && ld->Directory != null)
-            for (var tile = 0; (tile = NextSnapshotEntry(ld->Epochs, g->TileCount, tile, 0)) < g->TileCount; tile++)
-                if (ld->Directory[tile] < 0)
-                    size += 8;
+        for (var tile = 0; (tile = NextPageFreeEpoch(g, ld, tile, epochBaseline)) < g->TileCount; tile++)
+            size += 8;
 
         return size;
+    }
+
+    [MethodImpl(Jit.Inline)]
+    private static int NextPageFreeEpoch(GridCtx* g, LayerData* ld, int start, int epochBaseline)
+    {
+        if (ld->Epochs == null || ld->LivePages == g->TileCount) return g->TileCount;
+
+        var tile = NextSnapshotEntry(ld->Epochs, g->TileCount, start, epochBaseline);
+        while (tile < g->TileCount && ld->Directory != null && ld->Directory[tile] >= 0)
+            tile = NextSnapshotEntry(ld->Epochs, g->TileCount, tile + 1, epochBaseline);
+        return tile;
     }
 
     [MethodImpl(Jit.Inline)]
@@ -468,15 +479,17 @@ public static unsafe partial class World
     {
         var writer = new SnapshotWriter(destination);
         var s = &w->Sources;
+        var epochBaseline = EpochFillAt(w->Tick, w->EpochZeroUsed);
 
         writer.U32(SnapshotMagic);
-        writer.U16(SnapshotVersion);
+        writer.U16(epochBaseline != 0 ? SnapshotVersion : SnapshotLegacyVersion);
         writer.Byte((byte)w->LayerCount);
         writer.Byte((byte)w->GridCount);
         writer.I32(w->Tick);
         writer.I32(w->MarkEpoch);
         writer.I64(w->FoldLimitI);
         writer.I64(w->FoldLimitQ40);
+        if (epochBaseline != 0) writer.Byte(w->EpochZeroUsed ? SnapshotEpochZeroUsed : (byte)0);
 
         for (var l = 0; l < w->LayerCount; l++)
         {
@@ -488,7 +501,7 @@ public static unsafe partial class World
             writer.Byte(r->PhaseBits);
             writer.Byte(r->TurnBits);
             writer.Byte(r->Transient);
-            writer.Byte((byte)(l == 0 && w->EpochZeroUsed ? SnapshotEpochZeroUsed : 0));
+            writer.Byte(0);
             writer.U16(r->TurnMask);
             writer.I16(r->Low);
             writer.I16(r->High);
@@ -564,12 +577,12 @@ public static unsafe partial class World
         for (var gi = 0; gi < w->GridCount; gi++)
         {
             var g = w->Grids + gi;
-            for (var l = 0; l < w->LayerCount; l++) WriteLayerSnapshot(g, l, ref writer);
+            for (var l = 0; l < w->LayerCount; l++) WriteLayerSnapshot(g, l, epochBaseline, ref writer);
         }
     }
 
     [MethodImpl(Jit.Hot)]
-    private static void WriteLayerSnapshot(GridCtx* g, int layer, ref SnapshotWriter writer)
+    private static void WriteLayerSnapshot(GridCtx* g, int layer, int epochBaseline, ref SnapshotWriter writer)
     {
         var ld = g->Layers + layer;
         var derived = ld->Derived != 0;
@@ -620,14 +633,12 @@ public static unsafe partial class World
         var pairHeader = writer;
         writer.I32(0);
         var pairs = 0;
-        if (ld->LivePages < g->TileCount && ld->Epochs != null && ld->Directory != null)
-            for (var tile = 0; (tile = NextSnapshotEntry(ld->Epochs, g->TileCount, tile, 0)) < g->TileCount; tile++)
-            {
-                if (ld->Directory[tile] >= 0) continue;
-                writer.U32((uint)tile);
-                writer.I32(ld->Epochs[tile]);
-                pairs++;
-            }
+        for (var tile = 0; (tile = NextPageFreeEpoch(g, ld, tile, epochBaseline)) < g->TileCount; tile++)
+        {
+            writer.U32((uint)tile);
+            writer.I32(ld->Epochs[tile]);
+            pairs++;
+        }
 
         if (pairs != 0) pairHeader.I32(pairs);
     }
@@ -695,12 +706,14 @@ public static unsafe partial class World
     {
         var reader = new SnapshotReader(data);
         if (!reader.U32(out var magic) || magic != SnapshotMagic) return false;
-        if (!reader.U16(out var version) || version != SnapshotVersion) return false;
+        if (!reader.U16(out var version) || (version != SnapshotLegacyVersion && version != SnapshotVersion)) return false;
         if (!reader.Byte(out var layerCount) || layerCount > WorldCtx.MaxLayers) return false;
         if (!reader.Byte(out var gridCount) || gridCount > MaxGrids) return false;
-        if (!reader.I32(out _) || !reader.I32(out var markEpoch) || markEpoch < 1) return false;
+        if (!reader.I32(out _) || !reader.I32(out var markEpoch) || markEpoch == 0) return false;
         if (!reader.I64(out var foldI) || !reader.I64(out var foldQ40)) return false;
         if (foldI < 0 || foldI > int.MaxValue || foldQ40 < 0 || foldQ40 > 1L << 62) return false;
+        if (version == SnapshotVersion && (!reader.Byte(out var worldFlags) || worldFlags > SnapshotEpochZeroUsed))
+            return false;
 
         var transient = stackalloc byte[WorldCtx.MaxLayers];
         var derivedLayers = stackalloc byte[WorldCtx.MaxLayers];
@@ -895,7 +908,7 @@ public static unsafe partial class World
     {
         var reader = new SnapshotReader(data);
         reader.U32(out _);
-        reader.U16(out _);
+        reader.U16(out var version);
         reader.Byte(out var layerCount);
         reader.Byte(out var gridCount);
         reader.I32(out var tick);
@@ -905,6 +918,12 @@ public static unsafe partial class World
 
         var recipes = stackalloc LayerRecipe[WorldCtx.MaxLayers];
         var epochZeroUsed = false;
+        if (version == SnapshotVersion)
+        {
+            reader.Byte(out var worldFlags);
+            epochZeroUsed = (worldFlags & SnapshotEpochZeroUsed) != 0;
+        }
+
         for (var l = 0; l < layerCount; l++)
         {
             reader.Byte(out var op);
@@ -915,7 +934,7 @@ public static unsafe partial class World
             reader.Byte(out var turnBits);
             reader.Byte(out var residency);
             reader.Byte(out var recipeFlags);
-            if (l == 0) epochZeroUsed = (recipeFlags & SnapshotEpochZeroUsed) != 0;
+            if (version == SnapshotLegacyVersion && l == 0) epochZeroUsed = (recipeFlags & SnapshotEpochZeroUsed) != 0;
             reader.U16(out var turnMask);
             reader.I16(out var low);
             reader.I16(out var high);
@@ -945,6 +964,7 @@ public static unsafe partial class World
 
         w->Tick = tick;
         w->MarkEpoch = markEpoch;
+        w->EpochZeroUsed = epochZeroUsed;
         ConfigureFoldLimits(world, foldI, foldQ40);
 
         for (var gi = 0; gi < gridCount; gi++)
@@ -1060,11 +1080,10 @@ public static unsafe partial class World
         for (var gi = 0; gi < gridCount; gi++)
         {
             var g = w->Grids + gi;
-            g->EpochFill = 0;
+            if (version == SnapshotLegacyVersion) g->EpochFill = 0;
             for (var l = 0; l < layerCount; l++) RestoreLayer(g, l, summary, ref reader);
         }
 
-        w->EpochZeroUsed = epochZeroUsed;
         SlideEpochWindow(w, w->Tick + 1, true);
         RebuildTimed(w);
     }
@@ -1139,7 +1158,7 @@ public static unsafe partial class World
             var target = (TileSummary*)ld->Store.Summaries.Unit(set->Summary);
             *target = *summary;
             if (!derived) TileBake.UpdateSummaries(ld->Store.Cells(*set), 0, 0, TileBake.TileSize, TileBake.TileSize);
-            StampEpoch(g, ld, tile, epoch);
+            ld->Epochs[tile] = epoch;
             var page = (short*)ld->Store.Pages.Unit(set->Page);
             var current = TileBake.PageAny(page) ? PageHash.Of(tile, page) : 0;
             ld->TileHashes[tile] = current;
@@ -1171,7 +1190,7 @@ public static unsafe partial class World
         {
             reader.U32(out var tile);
             reader.I32(out var epoch);
-            StampEpoch(g, ld, (int)tile, epoch);
+            ld->Epochs[tile] = epoch;
         }
     }
 }

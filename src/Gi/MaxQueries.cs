@@ -206,7 +206,7 @@ internal static unsafe class MaxQueries
         for (var cy = loY; cy <= hiY; cy++)
         for (var cx = loX; cx <= hiX; cx++)
         {
-            if (node[cy * Pyramid<int, EpochMaxOp>.FanOut + cx] - since <= 0) continue;
+            if (!World.EpochAfter(node[cy * Pyramid<int, EpochMaxOp>.FanOut + cx], since)) continue;
 
             var childX = (nodeX << 3) + cx;
             var childY = (nodeY << 3) + cy;
