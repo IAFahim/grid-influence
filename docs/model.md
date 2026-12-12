@@ -468,7 +468,17 @@ before reading command payloads, writing
   marks every live input tile, so the next `Process` fills it completely; publish skips derived
   layers, whose dirty lists only recombination drains.
 - **Time**: `World.Tick(world)` counts the world's `Process` calls (it advances at the start of
-  each one and wraps at 2^32; every tick comparison is wrap-safe within 2^31 ticks).
+  each one and wraps at 2^32; every tick comparison is wrap-safe within 2^31 ticks). Change
+  epochs stay inside a sliding window so they never span that far: each time the tick reaches a
+  multiple of 2^16, `Process` raises every epoch older than `H = 2^31 - 1 - 2^16` ticks to
+  `tick - H` and rebuilds the epoch pyramid. A newly allocated layer starts at epoch 0 until
+  the sweep floor advances past it. Once the tick has wrapped through 0, new layers always
+  start at the sweep floor. `TryRestore` preserves that wrap state, applies the same clamp,
+  and rebuilds the pyramid. Queries are exact for any `since` within `H` ticks, including across
+  the wrap to 0. An older `since` up to `int.MaxValue` ticks back can report clamped tiles as
+  changed and includes every actual change since that tick. This includes a `Clear` stamped at
+  `tick + 1`, whose epoch is exactly half a cycle ahead of the oldest supported `since`.
+  Cutoffs farther back are ambiguous after wrapping.
   `World.Fade(world, id, gain, ticks)` ramps a source's gain linearly from its current gain to
   `gain` over the next `ticks` `Process` calls: the call at elapsed tick `k` applies
   `from + sign(Δ)·⌊(|Δ|·k + ⌊ticks/2⌋) / ticks⌋`, so a fade changes the field at exactly the
@@ -548,7 +558,7 @@ before reading command payloads, writing
   quiescent world: no mutation since the last `Process` (the pending list is empty, and no transient
   splat frame is waiting — neither as histogram charge nor as unpublished dirty tiles) and not
   recording, so derived layers are folded and there is no journal to carry; anything else returns 0
-  or `false`. The format (`GISN`, version 4, little-endian) stores the semantic state verbatim:
+  or `false`. The little-endian `GISN` format stores the semantic state verbatim:
   the tick and mark epoch, the fold limits, the grid specs (power, origin, world size) and the
   recipe table, every source column up to `Count` including dead slots, then the generation floor
   of every slot ever issued (`Issued`, which `Clear` keeps although it resets `Count`) and the free
@@ -558,9 +568,15 @@ before reading command payloads, writing
   expire schedules with their absolute anchors, the per-grid deposit records that make the next
   sweep a pure delta, and for every live tile its bounds, published page, `I`/`T`/`B` planes, wide
   carry planes, summary, epoch, and the transient deferred-clear byte and list. Each layer section
-  also carries one flag bit: whether its change-epoch array is allocated, so a layer that only ever
-  allocated it — epochs all zero, `ChangedTiles(since < 0)` and `Changed(..., since < 0)` still
-  answer like the capture world — restores identically. Every live stamp of the world's catalog
+  also carries a flag for whether its change-epoch array is allocated, so an allocated array
+  with no explicit epoch pairs still restores. Sparse pairs retain page-free epochs that differ
+  from the snapshot baseline. Captures with a zero baseline use version 4, which implies zero
+  for omitted epochs. For a nonzero baseline, version 5 adds one flags byte after the fold limits.
+  Its bit 0 records whether the tick wrapped through 0, even in a world without layers. Omitted
+  epochs use the baseline derived from the saved tick and wrap flag. The current reader accepts
+  older version 4 captures and recovers their wrap flag from bit 0 of the first layer's reserved
+  recipe byte when present.
+  Every live stamp of the world's catalog
   is stored as its definition — id, kind, width, height, value, arc, and the raw samples for a
   raster — plus its fingerprint, an FNV-1a over the variant's kind, extents, origins, constant,
   arc and bordered raster. Validation recomputes the fingerprint from the definition and refuses a
@@ -569,7 +585,7 @@ before reading command payloads, writing
   and refuses on drift instead of silently mis-emitting. Version 3 buffers, which carried only
   `(id, fingerprint)` pairs against a process-wide catalog, are refused. Validation
 also refuses every state no API sequence can produce: alive source columns and alive deposit
-records naming transient or derived layers, a mark epoch below 1, fold limits outside the
+records naming transient or derived layers, a zero mark epoch, fold limits outside the
 engine's range, a `Reads` mask that differs from the recomputed union of the recipe's inputs,
 a sparse epoch pair naming a live tile, and a derived summary whose maximum disagrees with
 its serialized page. Caches are
@@ -1436,6 +1452,10 @@ every changed cell in its tile, including when other emitters also write into it
   reserves capacity before indexing; liveness and reads address slots below the reserved capacity.
   The first chunk is full before later chunks exist, and capacity is bounded by the 2^24-slot
   ceiling, so neither a chunk pointer nor a column offset can overrun its allocation.
+  `Process` and `Clear` advance the mark counter after draining or discarding the current
+  marks. Before reusing mark 1, they zero the mark column through `Issued`, including slots
+  retained after `Clear`. These writes stay in the world's allocated mark chunks and no
+  column pointer escapes the call.
   *Concurrency*: growth, reads, and writes happen only on the owning thread under the same
   exclusive-mutation rule as the rest of the world.
   The free ring is one native `int` buffer plus a head and a count, held by value in the world's

@@ -243,6 +243,7 @@ internal unsafe struct GridCtx
     public int TileCount;
     public LayerData* Layers;
     public NativeBuffer<DepositRecord> Records;
+    public int EpochFill;
 }
 
 internal struct TileRect
@@ -298,6 +299,7 @@ internal unsafe struct WorldCtx
     public NativeBuffer<TimedEntry> TimedList;
     public NativeBuffer<int> TimedDue;
     public int Tick;
+    public bool EpochZeroUsed;
     public int MarkEpoch;
     public int RecordEpoch;
     public int RecordTick;
@@ -575,6 +577,7 @@ public static unsafe partial class World
         g->ScaleQ8 = scaleQ8;
         g->TilesPerSide = g->Size >> TileBake.TileBits;
         g->TileCount = g->TilesPerSide * g->TilesPerSide;
+        g->EpochFill = EpochFillAt(w->Tick, w->EpochZeroUsed);
         g->Layers = (LayerData*)NativeHeap.AllocZeroed((nuint)(MaxLayers * sizeof(LayerData)));
         for (var l = 0; l < WorldCtx.MaxLayers; l++)
         {
@@ -770,7 +773,7 @@ public static unsafe partial class World
         w->ScheduleJournal.Resize(0);
         w->TimedList.Resize(0);
         w->Recording = 0;
-        w->MarkEpoch++;
+        AdvanceMarkEpoch(w);
 
         for (var gi = 0; gi < w->GridCount; gi++)
         {
@@ -960,6 +963,7 @@ public static unsafe partial class World
 
         ld->Epochs = (int*)NativeHeap.AllocZeroed(root, (nuint)g->TileCount * sizeof(int));
         ld->EpochTree.Ensure(root, g->TilesPerSide);
+        FillEpochs(g, ld);
     }
 
     [MethodImpl(Jit.Hot)]
@@ -1037,6 +1041,7 @@ public static unsafe partial class World
 
         ld->Epochs = (int*)NativeHeap.AllocZeroed((nuint)g->TileCount * sizeof(int));
         ld->EpochTree.Ensure(g->TilesPerSide);
+        FillEpochs(g, ld);
     }
 
     [MethodImpl(Jit.Hot)]
@@ -1111,11 +1116,16 @@ public static unsafe partial class World
         var w = GetContext(root, world);
         if (w == null) return;
         w->Tick++;
+        if ((w->Tick & (EpochSweepPeriod - 1)) == 0)
+        {
+            if (w->Tick == 0) w->EpochZeroUsed = true;
+            SlideEpochWindow(w, w->Tick, false);
+        }
         w->Kernels.BeginFrame();
         if (w->TimedList.Length != 0) SweepTimed(root, w);
         var stamp = ProcessStages.Mark(root);
         SweepChanged(root, w);
-        w->MarkEpoch++;
+        AdvanceMarkEpoch(w);
         w->Pending.Resize(root, 0);
         ProcessStages.Measure(root, ref w->Stages.Prepare, stamp);
         stamp = ProcessStages.Mark(root);
