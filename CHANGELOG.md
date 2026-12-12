@@ -48,6 +48,18 @@
 
 ### Fixed
 
+* **Changed history for never-changed tiles after 2^31 ticks.** Tile epochs start at 0, and
+  once the tick passed 2^31 every never-stamped tile read as changed for a `since` in the
+  negative half (`ChangedTiles(t - 1)` returned the whole grid). Change epochs now live in a
+  sliding window: every 2^30 ticks `Process` raises any epoch older than `tick - (2^30 - 1)` to
+  that floor, rebuilds the epoch pyramid, and a layer whose epochs are allocated later starts at
+  the floor. `TryRestore` applies the same floor for the restored tick. Every live epoch then
+  stays within 2^31 - 1 ticks of the tick, so the serial comparison is a total order and
+  `Changed`, `ChangedMask` and `ChangedTiles` answer exactly for any `since` inside the window.
+  A `since` older than the floor can report clamped tiles as changed; it never misses a change.
+  This also covers the restore and first-stamp cases of #189. Worlds that never reach tick 2^30
+  are byte-identical.
+
 * **Change detection under Unity Burst.** Burst compiles vector `~` (`OnesComplement`) on
   `System.Runtime.Intrinsics` vectors to all bits set (IAFahim/sv#131; `int16` lanes too), so
   in a Burst job `Publish256`/`Publish128` and `Combine256`/`Combine128` marked every
