@@ -1061,6 +1061,7 @@ public static unsafe partial class World
             for (var l = 0; l < layerCount; l++) RestoreLayer(g, l, summary, ref reader);
         }
 
+        w->EpochZeroUsed = HasNegativeEpoch(w);
         SlideEpochWindow(w, w->Tick + 1, true);
         RebuildTimed(w);
     }

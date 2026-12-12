@@ -230,16 +230,19 @@ public unsafe class EpochWindowTests
     }
 
     [Fact]
-    public void ClampKeepsTheDocumentedHistoryAndFillStaysZeroWhileZeroIsInside()
+    public void ClampKeepsTheDocumentedHistoryAndFillFollowsTheWrap()
     {
         Assert.Equal(-History, World.EpochClampAt(0));
         Assert.Equal(-History, World.EpochClampAt(Period - 1));
         Assert.Equal(Period - History, World.EpochClampAt(Period));
-        Assert.Equal(0, World.EpochFillAt(0));
-        Assert.Equal(0, World.EpochFillAt(History));
-        Assert.Equal(1, World.EpochFillAt(History + 1));
-        Assert.Equal(unchecked(int.MinValue - History), World.EpochFillAt(int.MinValue));
-        Assert.Equal(World.EpochClampAt(-1), World.EpochFillAt(-1));
+        Assert.Equal(0, World.EpochFillAt(0, false));
+        Assert.Equal(0, World.EpochFillAt(History, false));
+        Assert.Equal(-History, World.EpochFillAt(0, true));
+        Assert.Equal(World.EpochClampAt(History), World.EpochFillAt(History, true));
+        Assert.NotEqual(0, World.EpochClampAt(History));
+        Assert.Equal(1, World.EpochFillAt(History + 1, false));
+        Assert.Equal(unchecked(int.MinValue - History), World.EpochFillAt(int.MinValue, false));
+        Assert.Equal(World.EpochClampAt(-1), World.EpochFillAt(-1, false));
         for (var tick = -2; tick <= Period + 2; tick++)
         {
             var oldest = World.EpochClampAt(tick);
@@ -280,6 +283,104 @@ public unsafe class EpochWindowTests
                 AssertChanged(world, layer, -3, true);
                 AssertChanged(world, layer, -1, changeOnWrapTick, 500f);
             }
+        }
+        finally
+        {
+            World.Free(a);
+            World.Free(b);
+        }
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(1)]
+    public void LayerFirstUsedJustAfterTheWrapReportsOnlyItsFirstStamp(int firstUse)
+    {
+        var a = World.New();
+        var b = World.New();
+        var stamp = Stamp.Box(a, 1, 1, 40);
+        try
+        {
+            World.GetContext(a)->Tick = -4;
+            Grid.New(a, 9, 0f, 0f, 512f);
+            var busy = Layer.New(a);
+            var late = Layer.New(a);
+            World.Place(a, busy, 16f, 16f, stamp, 4);
+            World.Process(a);
+            while (World.Tick(a) + 1 != firstUse) World.Process(a);
+            World.Place(a, late, 16f, 16f, stamp, 4);
+            World.Process(a);
+            Assert.Equal(firstUse, World.Tick(a));
+
+            Assert.True(World.TryRestore(b, Snapshot(a)));
+            foreach (var world in new[] { a, b })
+            {
+                Assert.Equal(1, ChangedTileCount(world, late, -1));
+                Assert.Equal(1, ChangedTileCount(world, late, firstUse - 1));
+                Assert.Equal(0, ChangedTileCount(world, late, firstUse));
+                AssertChanged(world, late, -1, true);
+                AssertChanged(world, late, -1, false, 500f);
+                AssertChanged(world, late, firstUse, false);
+            }
+        }
+        finally
+        {
+            World.Free(a);
+            World.Free(b);
+        }
+    }
+
+    [Fact]
+    public void RestoreBetweenTheWrapAndFirstUseKeepsTheLateLayerExact()
+    {
+        var a = World.New();
+        var b = World.New();
+        var stamp = Stamp.Box(a, 1, 1, 40);
+        try
+        {
+            World.GetContext(a)->Tick = -4;
+            Grid.New(a, 9, 0f, 0f, 512f);
+            var busy = Layer.New(a);
+            var late = Layer.New(a);
+            World.Place(a, busy, 16f, 16f, stamp, 4);
+            while (World.Tick(a) != 0) World.Process(a);
+
+            Assert.True(World.TryRestore(b, Snapshot(a)));
+            foreach (var world in new[] { a, b })
+            {
+                World.Place(world, late, 16f, 16f, stamp, 4);
+                World.Process(world);
+                Assert.Equal(1, World.Tick(world));
+                Assert.Equal(1, ChangedTileCount(world, late, -1));
+                AssertChanged(world, late, -1, false, 500f);
+            }
+        }
+        finally
+        {
+            World.Free(a);
+            World.Free(b);
+        }
+    }
+
+    [Fact]
+    public void FreshWorldStillCountsUnchangedTilesAsChangedAtTickZero()
+    {
+        var a = World.New();
+        var b = World.New();
+        var stamp = Stamp.Box(a, 1, 1, 40);
+        try
+        {
+            Grid.New(a, 9, 0f, 0f, 512f);
+            var layer = Layer.New(a);
+            World.Place(a, layer, 16f, 16f, stamp, 4);
+            World.Process(a);
+            var expected = ChangedTileCount(a, layer, -1);
+            Assert.True(expected > 1);
+
+            Assert.True(World.TryRestore(b, Snapshot(a)));
+            Assert.Equal(expected, ChangedTileCount(b, layer, -1));
+            Assert.Equal(1, ChangedTileCount(b, layer, 0));
+            AssertChanged(b, layer, -1, true, 500f);
         }
         finally
         {

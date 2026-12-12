@@ -13,17 +13,36 @@ public static unsafe partial class World
     }
 
     [MethodImpl(Jit.Hot)]
-    internal static int EpochFillAt(int tick)
+    internal static int EpochFillAt(int tick, bool zeroUsed)
     {
         var start = tick & ~(EpochSweepPeriod - 1);
-        return (uint)start <= EpochHistory ? 0 : start - EpochHistory;
+        return !zeroUsed && (uint)start <= EpochHistory ? 0 : start - EpochHistory;
+    }
+
+    [MethodImpl(Jit.Hot)]
+    private static bool HasNegativeEpoch(WorldCtx* w)
+    {
+        for (var gi = 0; gi < w->GridCount; gi++)
+        {
+            var g = w->Grids + gi;
+            if (g->Layers == null) continue;
+            for (var l = 0; l < WorldCtx.MaxLayers; l++)
+            {
+                var epochs = g->Layers[l].Epochs;
+                if (epochs == null) continue;
+                for (var tile = 0; tile < g->TileCount; tile++)
+                    if (epochs[tile] < 0) return true;
+            }
+        }
+
+        return false;
     }
 
     [MethodImpl(Jit.Hot)]
     private static void SlideEpochWindow(WorldCtx* w, int anchor, bool rebuild)
     {
         var clamp = EpochClampAt(w->Tick);
-        var fill = EpochFillAt(w->Tick);
+        var fill = EpochFillAt(w->Tick, w->EpochZeroUsed);
         for (var gi = 0; gi < w->GridCount; gi++)
         {
             var g = w->Grids + gi;

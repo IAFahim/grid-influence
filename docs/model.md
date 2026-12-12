@@ -471,8 +471,10 @@ before reading command payloads, writing
   each one and wraps at 2^32; every tick comparison is wrap-safe within 2^31 ticks). Change
   epochs stay inside a sliding window so they never span that far: each time the tick reaches a
   multiple of 2^16, `Process` raises every epoch older than `H = 2^31 - 1 - 2^16` ticks to
-  `tick - H` and rebuilds the epoch pyramid. A layer allocated once 0 is more than `H` ticks old
-  starts at that floor, and `TryRestore` applies the same rule and rebuilds the pyramid, so live
+  `tick - H` and rebuilds the epoch pyramid. A layer allocated once 0 is more than `H` ticks old,
+  or after the tick has wrapped through 0, starts at that floor; until a world first reaches 0
+  from below, untouched tiles keep epoch 0 as before. `TryRestore` applies the same rule (a
+  restored world holding any negative epoch counts as wrapped) and rebuilds the pyramid, so live
   and restored worlds agree. Queries are exact for any `since` within `H` ticks, across the wrap
   to 0 too; an older `since` can report a clamped tile as changed but never misses one.
   `World.Fade(world, id, gain, ticks)` ramps a source's gain linearly from its current gain to

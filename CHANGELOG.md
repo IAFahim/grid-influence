@@ -52,8 +52,10 @@
   once the tick passed 2^31 every never-stamped tile read as changed for a `since` in the
   negative half (`ChangedTiles(t - 1)` returned the whole grid). Every 2^16 ticks `Process` now
   raises any epoch older than `2^31 - 1 - 2^16` ticks to that age and rebuilds the epoch
-  pyramid, and a layer allocated once 0 has aged past that point starts at it. `TryRestore`
-  applies the same rule and always rebuilds the pyramid from the restored epochs. Every live
+  pyramid, and a layer allocated once 0 has aged past that point, or after the tick has wrapped
+  through 0, starts at it, so its untouched tiles never read as changed at tick 0. `TryRestore`
+  applies the same rule (a restored world with a negative epoch counts as wrapped) and always
+  rebuilds the pyramid from the restored epochs. Every live
   epoch then stays within 2^31 - 1 ticks of the tick, so the serial comparison is a total order
   and `Changed`, `ChangedMask` and `ChangedTiles` are exact for any `since` up to
   `2^31 - 1 - 2^16` ticks back, including across the wrap to 0. An older `since` can report a
