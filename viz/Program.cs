@@ -23,7 +23,7 @@ CombinedLayers();
 FadingTrail();
 
 var json = Serialize(scenes);
-var html = Template.Html.Replace("/*__DATA__*/", json);
+var html = Template.Html.Replace("__GI_DATA__", json);
 var outDir = Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "out");
 Directory.CreateDirectory(outDir);
 File.WriteAllText(Path.Combine(outDir, "index.html"), html);

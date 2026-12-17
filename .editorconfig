@@ -9,37 +9,6 @@ trim_trailing_whitespace = true
 indent_style = space
 indent_size = 4
 
-# The inspection contract: warning severity and above must stay at zero
-# (ci.yml inspect job), and suggestion-level findings are either taken or
-# scoped off here with the reason. Deliberate rejections:
-# - World.cs: '??=' on the byte* field does not compile (CS0019), so the
-#   explicit null check stays. (050c199)
-# - World.cs: Move's early-out compares floats by == on purpose — it must
-#   skip only a bitwise-unchanged position, and Equals would flip NaN and
-#   -0.0. (075ce60)
-# - World.SourceBatch.cs: the batch fold's change checks compare floats by ==
-#   on purpose — the batch must match Move's bitwise-unchanged semantics
-#   exactly; Equals would flip NaN and -0.0. (#34)
-# - SenseVerification.cs: sensing receipts compare world positions and
-#   gradients by == on purpose — the oracle reproduces the engine's float ops
-#   exactly, so anything but bit equality is a failed receipt.
-# - Stamp.cs: Stamp.New(sbyte*) is public API for unmanaged callers even
-#   though nothing in-repo calls it. (050c199)
-# - ResolvePool.cs: WorkerLoop parks in a process-lifetime loop by design —
-#   pool workers are background threads that never terminate. (#20)
-# - SkipLocalsInitAttribute.cs: the netstandard2.1 polyfill must be declared in
-#   System.Runtime.CompilerServices — the compiler honors the attribute by its
-#   full name only.
-# - LayerVerification.cs, ShapeVerification.cs, TimeVerification.cs,
-#   CrowdVerification.cs, FloorReads.cs: receipts compare gradients and world
-#   positions by == on purpose, like SenseVerification.cs — the engine must
-#   match its oracle bit for bit.
-# - World.cs: SourceSpec.Scale is the public field name on the nested struct.
-# - SimdOps.cs: the explicit (short) cast on the first argument of
-#   Vector128.Create/Vector256.Create selects the short overload.
-# - Column.Gradient.cs: PrepareBlock's vertical flag is consumed only by
-#   the #if NET PrefetchBlock in Column.Vector.cs, so the netstandard2.1
-#   analysis reports it unused.
 [benchmarks/SenseVerification.cs]
 resharper_compare_of_floats_by_equality_operator_highlighting = none
 

@@ -9,7 +9,6 @@ namespace Gi;
 
 internal static unsafe class SimdOps
 {
-    // Saturating narrow, lane-concatenated (verified order + saturation on the probe).
     [MethodImpl(Jit.Inline)]
     internal static Vector256<short> PackSaturate(Vector256<int> first, Vector256<int> second)
     {

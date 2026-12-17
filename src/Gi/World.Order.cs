@@ -63,7 +63,6 @@ public static unsafe partial class World
             {
                 var x = Vector256.Load(px + i);
                 var y = Vector256.Load(py + i);
-                // Floor makes every lane integral, so native convert == VCVTTPS2DQ (INT_MIN wrap incl.).
                 var cx = Vector256.ShiftRightArithmetic(
                     Vector256.ConvertToInt32Native(Vector256.Floor((x - originX) * scale)), 8);
                 var cy = Vector256.ShiftRightArithmetic(

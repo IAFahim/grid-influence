@@ -48,9 +48,6 @@ internal static class StreamMinimizer
     public static string PrintAsCSharpTest(StreamSetup setup, List<StreamCommand> commands)
     {
         var text = new StringBuilder();
-        text.Append("// seed ").Append(setup.Seed.ToString(CultureInfo.InvariantCulture))
-            .Append(" — ").Append(commands.Count.ToString(CultureInfo.InvariantCulture))
-            .AppendLine(" commands");
         text.AppendLine("[Fact]");
         text.AppendLine("public void MinimizedDifferentialFailure()");
         text.AppendLine("{");

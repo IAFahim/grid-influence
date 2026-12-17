@@ -41,7 +41,7 @@ internal static class Template
   <div id='hint'>drag = orbit · wheel = zoom · ←/→ = scene</div>
 </div>
 <script>
-const DATA=/*__DATA__*/;
+const DATA=__GI_DATA__;
 const cv=document.getElementById('c'), wrap=document.getElementById('wrap');
 const gl=cv.getContext('webgl',{antialias:true});
 if(!gl) document.body.innerHTML='<p style=\'padding:2em\'>WebGL unavailable</p>';
