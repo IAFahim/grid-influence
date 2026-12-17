@@ -1,4 +1,7 @@
 using System.Runtime.CompilerServices;
+#if NET
+using System.Runtime.Intrinsics;
+#endif
 
 namespace Gi;
 
@@ -215,19 +218,42 @@ public static unsafe partial class World
             out var pny, out var fny, out var eny, out var ny0, out var ny1);
         if (ox0 < 0 || oy0 < 0 || ox1 > g->Size || oy1 > g->Size) return false;
         if (nx0 < 0 || ny0 < 0 || nx1 > g->Size || ny1 > g->Size) return false;
-        if (!NarrowPlaceOf(g, pox, poy, fox, foy, eox, eoy, out var oldPlace)) return false;
-        if (!NarrowPlaceOf(g, pnx, pny, fnx, fny, enx, eny, out var newPlace)) return false;
+        if (!WidePlaceOf(g, pox, poy, fox, foy, eox, eoy, TileBake.FuseLaneCount, out var oldPlace)) return false;
+        if (!WidePlaceOf(g, pnx, pny, fnx, fny, enx, eny, TileBake.FuseLaneCount, out var newPlace)) return false;
 
         if (oldPlace.Tile != newPlace.Tile) return false;
 
-        var ld = EnsureDirty(root, g, key.Layer);
-        if (ld->Epochs == null) EnsureEpochs(root, g, ld);
+#if NET
+        if (Vector128.IsHardwareAccelerated)
+        {
+            var unionX0 = Math.Min(oldPlace.LocalX, newPlace.LocalX);
+            var unionX1 = Math.Max(oldPlace.LocalX + oldPlace.CellsX, newPlace.LocalX + newPlace.CellsX);
+            if (unionX1 - unionX0 <= TileBake.FuseLaneCount)
+            {
+                var layer = g->Layers + key.Layer;
+                var existing = layer->SetOf(oldPlace.Tile);
+                var single = Math.Abs((long)v->Constant * key.Gain);
+                if ((existing == null || existing->Stale != 0 ? 0L : existing->BoundI) + single * 2L <=
+                    PlaneFold.LimitI(&layer->Store))
+                {
+                    var ld = EnsureDirty(root, g, key.Layer);
+                    if (ld->Epochs == null) EnsureEpochs(root, g, ld);
+                    EmitFusedBoxMove12(root, g, ld, in oldPlace, in newPlace, v->Constant, key.Gain, unionX0, unionX1);
+                    return true;
+                }
+            }
+        }
+#endif
+        if (oldPlace.CellsX > TileBake.LaneCount || newPlace.CellsX > TileBake.LaneCount) return false;
+
+        var layerData = EnsureDirty(root, g, key.Layer);
+        if (layerData->Epochs == null) EnsureEpochs(root, g, layerData);
         var weights = stackalloc int[TileBake.LaneCount];
         var lanes = stackalloc int[TileBake.LaneCount];
         var target = default(NarrowTarget);
         var gain = key.Gain;
-        EmitNarrowBands(root, g, ld, in oldPlace, v->Constant, -gain, weights, lanes, ref target);
-        EmitNarrowBands(root, g, ld, in newPlace, v->Constant, gain, weights, lanes, ref target);
+        EmitNarrowBands(root, g, layerData, in oldPlace, v->Constant, -gain, weights, lanes, ref target);
+        EmitNarrowBands(root, g, layerData, in newPlace, v->Constant, gain, weights, lanes, ref target);
         return true;
     }
 
@@ -342,8 +368,8 @@ public static unsafe partial class World
     }
 
     [MethodImpl(Jit.Hot)]
-    private static bool NarrowPlaceOf(
-        GridCtx* g, int px, int py, int fx, int fy, int extentX, int extentY, out NarrowPlace place)
+    private static bool WidePlaceOf(
+        GridCtx* g, int px, int py, int fx, int fy, int extentX, int extentY, int maxLanes, out NarrowPlace place)
     {
         place = default;
         var endX = fx + extentX;
@@ -354,7 +380,7 @@ public static unsafe partial class World
         var tailY = endY & 255;
         var cellsX = fullX + (tailX != 0 ? 1 : 0);
         var cellsY = fullY + (tailY != 0 ? 1 : 0);
-        if ((fx != 0 && fullX == 0) || (fy != 0 && fullY == 0) || cellsX > TileBake.LaneCount) return false;
+        if ((fx != 0 && fullX == 0) || (fy != 0 && fullY == 0) || cellsX > maxLanes) return false;
 
         var localX = px & (TileBake.TileSize - 1);
         var localY = py & (TileBake.TileSize - 1);
@@ -377,6 +403,165 @@ public static unsafe partial class World
         };
         return true;
     }
+
+#if NET
+    [MethodImpl(Jit.Hot)]
+    private static void EmitFusedBoxMove12(
+        GiRoot* root, GridCtx* g, LayerData* ld, in NarrowPlace oldPlace, in NarrowPlace newPlace,
+        int constant, int gain, int unionX0, int unionX1)
+    {
+        var column = Math.Min(unionX0, TileBake.TileSize - TileBake.FuseLaneCount);
+        var leadXo = oldPlace.Fx != 0 ? 1 : 0;
+        var leadXn = newPlace.Fx != 0 ? 1 : 0;
+        TileBake.LaneWeights3Wide(
+            column,
+            oldPlace.LocalX, oldPlace.LocalX + leadXo, 256 - oldPlace.Fx,
+            oldPlace.LocalX + leadXo, oldPlace.LocalX + oldPlace.FullX, 256,
+            oldPlace.LocalX + oldPlace.FullX, oldPlace.LocalX + oldPlace.CellsX, oldPlace.TailX,
+            out var ow0, out var ow1, out var ow2);
+        TileBake.LaneWeights3Wide(
+            column,
+            newPlace.LocalX, newPlace.LocalX + leadXn, 256 - newPlace.Fx,
+            newPlace.LocalX + leadXn, newPlace.LocalX + newPlace.FullX, 256,
+            newPlace.LocalX + newPlace.FullX, newPlace.LocalX + newPlace.CellsX, newPlace.TailX,
+            out var nw0, out var nw1, out var nw2);
+
+        var o0 = oldPlace.LocalY;
+        var o1 = o0 + (oldPlace.Fy != 0 ? 1 : 0);
+        var o2 = o0 + oldPlace.FullY;
+        var o3 = o0 + oldPlace.CellsY;
+        var n0 = newPlace.LocalY;
+        var n1 = n0 + (newPlace.Fy != 0 ? 1 : 0);
+        var n2 = n0 + newPlace.FullY;
+        var n3 = n0 + newPlace.CellsY;
+        var ys = stackalloc int[8];
+        ys[0] = o0;
+        ys[1] = o1;
+        ys[2] = o2;
+        ys[3] = o3;
+        ys[4] = n0;
+        ys[5] = n1;
+        ys[6] = n2;
+        ys[7] = n3;
+        for (var i = 1; i < 8; i++)
+        {
+            var v = ys[i];
+            var j = i - 1;
+            while (j >= 0 && ys[j] > v)
+            {
+                ys[j + 1] = ys[j];
+                j--;
+            }
+
+            ys[j + 1] = v;
+        }
+
+        var target = default(NarrowTarget);
+        var wrote = false;
+        var minY = TileBake.TileSize;
+        var maxY = 0;
+        for (var k = 0; k < 7; k++)
+        {
+            var ya = ys[k];
+            var yb = ys[k + 1];
+            if (yb <= ya) continue;
+
+            var wyO = ya < o0 || ya >= o3 ? 0 : ya < o1 ? 256 - oldPlace.Fy : ya < o2 ? 256 : oldPlace.TailY;
+            var wyN = ya < n0 || ya >= n3 ? 0 : ya < n1 ? 256 - newPlace.Fy : ya < n2 ? 256 : newPlace.TailY;
+            var d0 = Vector128<int>.Zero;
+            var d1 = Vector128<int>.Zero;
+            var d2 = Vector128<int>.Zero;
+            if (wyN != 0) TileBake.BandLanesWide(nw0, nw1, nw2, constant * wyN, gain, out d0, out d1, out d2);
+            if (wyO != 0)
+            {
+                TileBake.BandLanesWide(ow0, ow1, ow2, constant * wyO, -gain, out var od0, out var od1, out var od2);
+                d0 += od0;
+                d1 += od1;
+                d2 += od2;
+            }
+
+            if (Vector128.EqualsAll((d0 | d1) | d2, Vector128<int>.Zero)) continue;
+
+            if (!wrote)
+            {
+                target.Set = EnsureSet(root, g, ld, oldPlace.Tile);
+                PrepareTransientSet(root, ld, target.Set);
+                target.Plane = (int*)ld->Store.Int32Planes.Unit(target.Set->I);
+                target.Dirty = DirtyIndex(root, g, ld, oldPlace.Tile);
+                PlaneFold.ChargeI(root, &ld->Store, target.Set, Math.Abs((long)constant * gain) * 2L);
+                wrote = true;
+            }
+
+            if (ya < minY) minY = ya;
+            if (yb > maxY) maxY = yb;
+            TileBake.AddRowsWide(target.Plane, ya, yb, column, d0, d1, d2);
+        }
+
+        if (wrote) IncludeRect(ld->Rects.Pointer + target.Dirty, unionX0, minY, unionX1, maxY);
+    }
+
+    [MethodImpl(Jit.Hot)]
+    private static void EmitNarrowBands12(
+        GiRoot* root, GridCtx* g, LayerData* ld, in NarrowPlace place, int constant, int gain)
+    {
+        var localX = place.LocalX;
+        var column = Math.Min(localX, TileBake.TileSize - TileBake.FuseLaneCount);
+        var leadX = place.Fx != 0 ? 1 : 0;
+        TileBake.LaneWeights3Wide(
+            column,
+            localX, localX + leadX, 256 - place.Fx,
+            localX + leadX, localX + place.FullX, 256,
+            localX + place.FullX, localX + place.CellsX, place.TailX,
+            out var w0, out var w1, out var w2);
+        var leadY = place.Fy != 0 ? 1 : 0;
+        int* plane = null;
+        var dirty = 0;
+        for (var band = 0; band < 3; band++)
+        {
+            int rowLo;
+            int rowHi;
+            int weightY;
+            if (band == 0)
+            {
+                rowLo = place.LocalY;
+                rowHi = place.LocalY + leadY;
+                weightY = 256 - place.Fy;
+            }
+            else if (band == 1)
+            {
+                rowLo = place.LocalY + leadY;
+                rowHi = place.LocalY + place.FullY;
+                weightY = 256;
+            }
+            else
+            {
+                rowLo = place.LocalY + place.FullY;
+                rowHi = rowLo + (place.TailY != 0 ? 1 : 0);
+                weightY = place.TailY;
+            }
+
+            if (rowHi <= rowLo) continue;
+
+            TileBake.BandLanesWide(w0, w1, w2, constant * weightY, gain, out var d0, out var d1, out var d2);
+            if (Vector128.EqualsAll((d0 | d1) | d2, Vector128<int>.Zero)) continue;
+
+            if (plane == null)
+            {
+                var set = EnsureSet(root, g, ld, place.Tile);
+                PrepareTransientSet(root, ld, set);
+                plane = (int*)ld->Store.Int32Planes.Unit(set->I);
+                dirty = DirtyIndex(root, g, ld, place.Tile);
+                PlaneFold.ChargeI(root, &ld->Store, set, Math.Abs(constant * gain));
+            }
+
+            TileBake.AddRowsWide(plane, rowLo, rowHi, column, d0, d1, d2);
+        }
+
+        if (plane != null)
+            IncludeRect(ld->Rects.Pointer + dirty,
+                localX, place.LocalY, localX + place.CellsX, place.LocalY + place.CellsY);
+    }
+#endif
 
     [MethodImpl(Jit.Hot)]
     private static void EmitNarrowBands(
@@ -445,8 +630,16 @@ public static unsafe partial class World
     private static bool EmitBoxNarrow(
         GiRoot* root, GridCtx* g, LayerData* ld, int px, int py, int fx, int fy, int extentX, int extentY, int constant, int gain)
     {
-        if (!NarrowPlaceOf(g, px, py, fx, fy, extentX, extentY, out var place)) return false;
+        if (!WidePlaceOf(g, px, py, fx, fy, extentX, extentY, TileBake.FuseLaneCount, out var place)) return false;
 
+#if NET
+        if (place.CellsX > TileBake.LaneCount)
+        {
+            if (!Vector128.IsHardwareAccelerated) return false;
+            EmitNarrowBands12(root, g, ld, in place, constant, gain);
+            return true;
+        }
+#endif
         var weights = stackalloc int[TileBake.LaneCount];
         var lanes = stackalloc int[TileBake.LaneCount];
         var target = default(NarrowTarget);
@@ -767,7 +960,8 @@ public static unsafe partial class World
                 dropped = false;
             }
 
-            if (dropped || (outcome & ResolveOutcome.Changed) != 0) RefreshTileHash(root, g, ld, tile);
+            if (dropped || (outcome & ResolveOutcome.Empty) != 0) ApplyTileHash(root, g, ld, tile, 0);
+            else if ((outcome & ResolveOutcome.Changed) != 0) RefreshNonEmptyTileHash(root, g, ld, tile);
             if ((outcome & ResolveOutcome.Changed) != 0) dirty[kept++] = tile;
         }
 

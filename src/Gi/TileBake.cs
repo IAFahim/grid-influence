@@ -36,12 +36,14 @@ internal static unsafe partial class TileBake
         get
         {
 #if NET
-            return Vector256.IsHardwareAccelerated;
+            return Vector256.IsHardwareAccelerated || Vector128.IsHardwareAccelerated;
 #else
             return false;
 #endif
         }
     }
+
+    internal const int FuseLaneCount = 12;
 
     [MethodImpl(Jit.Inline)]
     internal static int RoundQ16(int value)
@@ -53,22 +55,47 @@ internal static unsafe partial class TileBake
     internal static void LaneWeights(int* lo, int* hi, int* weight, int live, int column, int* output)
     {
 #if NET
-        var iota = Vector256.Create(0, 1, 2, 3, 4, 5, 6, 7);
-        var lanes = Vector256<int>.Zero;
-        for (var band = 0; band < live; band++)
+        if (Vector256.IsHardwareAccelerated)
         {
-            var inside = Vector256.GreaterThanOrEqual(iota, Vector256.Create(lo[band] - column))
-                         & Vector256.LessThan(iota, Vector256.Create(hi[band] - column));
-            lanes = Vector256.ConditionalSelect(inside, Vector256.Create(weight[band]), lanes);
+            var iota = Vector256.Create(0, 1, 2, 3, 4, 5, 6, 7);
+            var lanes = Vector256<int>.Zero;
+            for (var band = 0; band < live; band++)
+            {
+                var inside = Vector256.GreaterThanOrEqual(iota, Vector256.Create(lo[band] - column))
+                             & Vector256.LessThan(iota, Vector256.Create(hi[band] - column));
+                lanes = Vector256.ConditionalSelect(inside, Vector256.Create(weight[band]), lanes);
+            }
+
+            lanes.Store(output);
+            return;
         }
 
-        lanes.Store(output);
-#else
+        if (Vector128.IsHardwareAccelerated)
+        {
+            var iota0 = Vector128.Create(0, 1, 2, 3);
+            var iota1 = Vector128.Create(4, 5, 6, 7);
+            var l0 = Vector128<int>.Zero;
+            var l1 = Vector128<int>.Zero;
+            for (var band = 0; band < live; band++)
+            {
+                var bLo = Vector128.Create(lo[band] - column);
+                var bHi = Vector128.Create(hi[band] - column);
+                var w = Vector128.Create(weight[band]);
+                l0 = Vector128.ConditionalSelect(
+                    Vector128.GreaterThanOrEqual(iota0, bLo) & Vector128.LessThan(iota0, bHi), w, l0);
+                l1 = Vector128.ConditionalSelect(
+                    Vector128.GreaterThanOrEqual(iota1, bLo) & Vector128.LessThan(iota1, bHi), w, l1);
+            }
+
+            l0.Store(output);
+            l1.Store(output + 4);
+            return;
+        }
+#endif
         for (var lane = 0; lane < LaneCount; lane++) output[lane] = 0;
         for (var band = 0; band < live; band++)
         for (var lane = lo[band] - column; lane < hi[band] - column; lane++)
             output[lane] = weight[band];
-#endif
     }
 
     [MethodImpl(Jit.Inline)]
@@ -76,40 +103,92 @@ internal static unsafe partial class TileBake
         int column, int lo0, int hi0, int w0, int lo1, int hi1, int w1, int lo2, int hi2, int w2, int* output)
     {
 #if NET
-        var iota = Vector256.Create(0, 1, 2, 3, 4, 5, 6, 7);
-        var lanes = Vector256.ConditionalSelect(
-            Vector256.GreaterThanOrEqual(iota, Vector256.Create(lo0 - column)) &
-            Vector256.LessThan(iota, Vector256.Create(hi0 - column)),
-            Vector256.Create(w0), Vector256<int>.Zero);
-        lanes = Vector256.ConditionalSelect(
-            Vector256.GreaterThanOrEqual(iota, Vector256.Create(lo1 - column)) &
-            Vector256.LessThan(iota, Vector256.Create(hi1 - column)),
-            Vector256.Create(w1), lanes);
-        lanes = Vector256.ConditionalSelect(
-            Vector256.GreaterThanOrEqual(iota, Vector256.Create(lo2 - column)) &
-            Vector256.LessThan(iota, Vector256.Create(hi2 - column)),
-            Vector256.Create(w2), lanes);
-        lanes.Store(output);
-#else
+        if (Vector256.IsHardwareAccelerated)
+        {
+            var iota = Vector256.Create(0, 1, 2, 3, 4, 5, 6, 7);
+            var lanes = Vector256.ConditionalSelect(
+                Vector256.GreaterThanOrEqual(iota, Vector256.Create(lo0 - column)) &
+                Vector256.LessThan(iota, Vector256.Create(hi0 - column)),
+                Vector256.Create(w0), Vector256<int>.Zero);
+            lanes = Vector256.ConditionalSelect(
+                Vector256.GreaterThanOrEqual(iota, Vector256.Create(lo1 - column)) &
+                Vector256.LessThan(iota, Vector256.Create(hi1 - column)),
+                Vector256.Create(w1), lanes);
+            lanes = Vector256.ConditionalSelect(
+                Vector256.GreaterThanOrEqual(iota, Vector256.Create(lo2 - column)) &
+                Vector256.LessThan(iota, Vector256.Create(hi2 - column)),
+                Vector256.Create(w2), lanes);
+            lanes.Store(output);
+            return;
+        }
+
+        if (Vector128.IsHardwareAccelerated)
+        {
+            var iota0 = Vector128.Create(0, 1, 2, 3);
+            var iota1 = Vector128.Create(4, 5, 6, 7);
+            var c0Lo = Vector128.Create(lo0 - column);
+            var c0Hi = Vector128.Create(hi0 - column);
+            var c1Lo = Vector128.Create(lo1 - column);
+            var c1Hi = Vector128.Create(hi1 - column);
+            var c2Lo = Vector128.Create(lo2 - column);
+            var c2Hi = Vector128.Create(hi2 - column);
+            var vw0 = Vector128.Create(w0);
+            var vw1 = Vector128.Create(w1);
+            var vw2 = Vector128.Create(w2);
+            var l0 = Vector128.ConditionalSelect(
+                Vector128.GreaterThanOrEqual(iota0, c0Lo) & Vector128.LessThan(iota0, c0Hi),
+                vw0, Vector128<int>.Zero);
+            var l1 = Vector128.ConditionalSelect(
+                Vector128.GreaterThanOrEqual(iota1, c0Lo) & Vector128.LessThan(iota1, c0Hi),
+                vw0, Vector128<int>.Zero);
+            l0 = Vector128.ConditionalSelect(
+                Vector128.GreaterThanOrEqual(iota0, c1Lo) & Vector128.LessThan(iota0, c1Hi), vw1, l0);
+            l1 = Vector128.ConditionalSelect(
+                Vector128.GreaterThanOrEqual(iota1, c1Lo) & Vector128.LessThan(iota1, c1Hi), vw1, l1);
+            l0 = Vector128.ConditionalSelect(
+                Vector128.GreaterThanOrEqual(iota0, c2Lo) & Vector128.LessThan(iota0, c2Hi), vw2, l0);
+            l1 = Vector128.ConditionalSelect(
+                Vector128.GreaterThanOrEqual(iota1, c2Lo) & Vector128.LessThan(iota1, c2Hi), vw2, l1);
+            l0.Store(output);
+            l1.Store(output + 4);
+            return;
+        }
+#endif
         for (var lane = 0; lane < LaneCount; lane++)
         {
             var at = column + lane;
             output[lane] = at >= lo2 && at < hi2 ? w2 : at >= lo1 && at < hi1 ? w1 : at >= lo0 && at < hi0 ? w0 : 0;
         }
-#endif
     }
 
     [MethodImpl(Jit.Inline)]
     internal static bool BandLanes(int* weights, int scaled, int gain, int* lanes)
     {
 #if NET
-        var product = Vector256.Load(weights) * Vector256.Create(scaled);
-        var rounded = Vector256.ShiftRightArithmetic(
-                          product + Vector256.Create(32768) + Vector256.ShiftRightArithmetic(product, 31), 16) *
-                      Vector256.Create(gain);
-        rounded.Store(lanes);
-        return !Vector256.EqualsAll(rounded, Vector256<int>.Zero);
-#else
+        if (Vector256.IsHardwareAccelerated)
+        {
+            var product = Vector256.Load(weights) * Vector256.Create(scaled);
+            var rounded = Vector256.ShiftRightArithmetic(
+                              product + Vector256.Create(32768) + Vector256.ShiftRightArithmetic(product, 31), 16) *
+                          Vector256.Create(gain);
+            rounded.Store(lanes);
+            return !Vector256.EqualsAll(rounded, Vector256<int>.Zero);
+        }
+
+        if (Vector128.IsHardwareAccelerated)
+        {
+            var vScaled = Vector128.Create(scaled);
+            var vHalf = Vector128.Create(32768);
+            var vGain = Vector128.Create(gain);
+            var p0 = Vector128.Load(weights) * vScaled;
+            var p1 = Vector128.Load(weights + 4) * vScaled;
+            var r0 = Vector128.ShiftRightArithmetic(p0 + vHalf + Vector128.ShiftRightArithmetic(p0, 31), 16) * vGain;
+            var r1 = Vector128.ShiftRightArithmetic(p1 + vHalf + Vector128.ShiftRightArithmetic(p1, 31), 16) * vGain;
+            r0.Store(lanes);
+            r1.Store(lanes + 4);
+            return !Vector128.EqualsAll(r0 | r1, Vector128<int>.Zero);
+        }
+#endif
         var any = 0;
         for (var lane = 0; lane < LaneCount; lane++)
         {
@@ -118,25 +197,102 @@ internal static unsafe partial class TileBake
         }
 
         return any != 0;
-#endif
     }
 
     [MethodImpl(Jit.Inline)]
     internal static void AddRows(int* plane, int rowFirst, int rowEnd, int column, int* lanes)
     {
 #if NET
-        var add = Vector256.Load(lanes);
-        for (var row = rowFirst; row < rowEnd; row++)
+        if (Vector256.IsHardwareAccelerated)
         {
-            var at = plane + row * TileSize + column;
-            (Vector256.Load(at) + add).Store(at);
+            var add = Vector256.Load(lanes);
+            for (var row = rowFirst; row < rowEnd; row++)
+            {
+                var at = plane + row * TileSize + column;
+                (Vector256.Load(at) + add).Store(at);
+            }
+
+            return;
         }
-#else
+
+        if (Vector128.IsHardwareAccelerated)
+        {
+            var add0 = Vector128.Load(lanes);
+            var add1 = Vector128.Load(lanes + 4);
+            for (var row = rowFirst; row < rowEnd; row++)
+            {
+                var at = plane + row * TileSize + column;
+                (Vector128.Load(at) + add0).Store(at);
+                (Vector128.Load(at + 4) + add1).Store(at + 4);
+            }
+
+            return;
+        }
+#endif
         for (var row = rowFirst; row < rowEnd; row++)
         for (var lane = 0; lane < LaneCount; lane++)
             plane[row * TileSize + column + lane] += lanes[lane];
-#endif
     }
+
+#if NET
+    [MethodImpl(Jit.Inline)]
+    internal static void LaneWeights3Wide(
+        int column, int lo0, int hi0, int w0, int lo1, int hi1, int w1, int lo2, int hi2, int w2,
+        out Vector128<int> v0, out Vector128<int> v1, out Vector128<int> v2)
+    {
+        var i0 = Vector128.Create(0, 1, 2, 3);
+        var i1 = Vector128.Create(4, 5, 6, 7);
+        var i2 = Vector128.Create(8, 9, 10, 11);
+        var zero = Vector128<int>.Zero;
+        var l0 = Vector128.Create(lo0 - column);
+        var r0 = Vector128.Create(hi0 - column);
+        var vw0 = Vector128.Create(w0);
+        v0 = Vector128.ConditionalSelect(Vector128.GreaterThanOrEqual(i0, l0) & Vector128.LessThan(i0, r0), vw0, zero);
+        v1 = Vector128.ConditionalSelect(Vector128.GreaterThanOrEqual(i1, l0) & Vector128.LessThan(i1, r0), vw0, zero);
+        v2 = Vector128.ConditionalSelect(Vector128.GreaterThanOrEqual(i2, l0) & Vector128.LessThan(i2, r0), vw0, zero);
+        var l1 = Vector128.Create(lo1 - column);
+        var r1 = Vector128.Create(hi1 - column);
+        var vw1 = Vector128.Create(w1);
+        v0 = Vector128.ConditionalSelect(Vector128.GreaterThanOrEqual(i0, l1) & Vector128.LessThan(i0, r1), vw1, v0);
+        v1 = Vector128.ConditionalSelect(Vector128.GreaterThanOrEqual(i1, l1) & Vector128.LessThan(i1, r1), vw1, v1);
+        v2 = Vector128.ConditionalSelect(Vector128.GreaterThanOrEqual(i2, l1) & Vector128.LessThan(i2, r1), vw1, v2);
+        var l2 = Vector128.Create(lo2 - column);
+        var r2 = Vector128.Create(hi2 - column);
+        var vw2 = Vector128.Create(w2);
+        v0 = Vector128.ConditionalSelect(Vector128.GreaterThanOrEqual(i0, l2) & Vector128.LessThan(i0, r2), vw2, v0);
+        v1 = Vector128.ConditionalSelect(Vector128.GreaterThanOrEqual(i1, l2) & Vector128.LessThan(i1, r2), vw2, v1);
+        v2 = Vector128.ConditionalSelect(Vector128.GreaterThanOrEqual(i2, l2) & Vector128.LessThan(i2, r2), vw2, v2);
+    }
+
+    [MethodImpl(Jit.Inline)]
+    internal static void BandLanesWide(
+        Vector128<int> w0, Vector128<int> w1, Vector128<int> w2, int scaled, int gain,
+        out Vector128<int> d0, out Vector128<int> d1, out Vector128<int> d2)
+    {
+        var vScaled = Vector128.Create(scaled);
+        var vHalf = Vector128.Create(32768);
+        var vGain = Vector128.Create(gain);
+        var p0 = w0 * vScaled;
+        var p1 = w1 * vScaled;
+        var p2 = w2 * vScaled;
+        d0 = Vector128.ShiftRightArithmetic(p0 + vHalf + Vector128.ShiftRightArithmetic(p0, 31), 16) * vGain;
+        d1 = Vector128.ShiftRightArithmetic(p1 + vHalf + Vector128.ShiftRightArithmetic(p1, 31), 16) * vGain;
+        d2 = Vector128.ShiftRightArithmetic(p2 + vHalf + Vector128.ShiftRightArithmetic(p2, 31), 16) * vGain;
+    }
+
+    [MethodImpl(Jit.Inline)]
+    internal static void AddRowsWide(
+        int* plane, int rowFirst, int rowEnd, int column, Vector128<int> a0, Vector128<int> a1, Vector128<int> a2)
+    {
+        for (var row = rowFirst; row < rowEnd; row++)
+        {
+            var at = plane + row * TileSize + column;
+            (Vector128.Load(at) + a0).Store(at);
+            (Vector128.Load(at + 4) + a1).Store(at + 4);
+            (Vector128.Load(at + 8) + a2).Store(at + 8);
+        }
+    }
+#endif
 
     [MethodImpl(Jit.Hot)]
     internal static bool AnyNonZero(int* values, int count)
@@ -169,6 +325,12 @@ internal static unsafe partial class TileBake
             for (; i + 8 <= count; i += 8)
                 (Vector256.Load(destination + i) + Vector256.Load(source + i) * scale).Store(destination + i);
         }
+        else if (Vector128.IsHardwareAccelerated)
+        {
+            var scale = Vector128.Create(gain);
+            for (; i + 4 <= count; i += 4)
+                (Vector128.Load(destination + i) + Vector128.Load(source + i) * scale).Store(destination + i);
+        }
 #endif
         for (; i < count; i++) destination[i] += source[i] * gain;
     }
@@ -185,6 +347,21 @@ internal static unsafe partial class TileBake
             for (; i <= limit; i += 8)
             {
                 var current = Vector256.Load(cells + i);
+                (current + add).Store(cells + i);
+            }
+
+            for (; i < end; i++) cells[i] += value;
+            return;
+        }
+
+        if (Vector128.IsHardwareAccelerated)
+        {
+            var add = Vector128.Create(value);
+            var i = first;
+            var limit = end - 4;
+            for (; i <= limit; i += 4)
+            {
+                var current = Vector128.Load(cells + i);
                 (current + add).Store(cells + i);
             }
 
@@ -510,6 +687,21 @@ internal static unsafe partial class TileBake
                 var rounded =
                     Vector256.ShiftRightArithmetic(value + half + Vector256.ShiftRightArithmetic(value, 63), 40);
                 Vector128.Narrow(rounded.GetLower(), rounded.GetUpper()).Store(output + x);
+            }
+
+            return;
+        }
+
+        if (Vector128.IsHardwareAccelerated)
+        {
+            var half = Vector128.Create(549755813888L);
+            for (var x = 0; x < TileSize; x += 4)
+            {
+                var v0 = Vector128.Load(row + x);
+                var v1 = Vector128.Load(row + x + 2);
+                var r0 = Vector128.ShiftRightArithmetic(v0 + half + Vector128.ShiftRightArithmetic(v0, 63), 40);
+                var r1 = Vector128.ShiftRightArithmetic(v1 + half + Vector128.ShiftRightArithmetic(v1, 63), 40);
+                Vector128.Narrow(r0, r1).Store(output + x);
             }
 
             return;

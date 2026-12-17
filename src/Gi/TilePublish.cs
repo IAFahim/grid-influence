@@ -1,6 +1,7 @@
 using System.Runtime.CompilerServices;
 #if NET
 using System.Runtime.Intrinsics;
+using System.Runtime.Intrinsics.Arm;
 #endif
 
 namespace Gi;
@@ -79,6 +80,15 @@ internal static unsafe partial class TileBake
             for (; i + 8 <= count; i += 8) seen |= Vector256.Load(values + i);
             if (!Vector256.EqualsAll(seen, Vector256<int>.Zero)) return false;
         }
+        else if (Vector128.IsHardwareAccelerated)
+        {
+            var seen = Vector128<int>.Zero;
+            for (; i + 16 <= count; i += 16)
+                seen |= (Vector128.Load(values + i) | Vector128.Load(values + i + 4)) |
+                        (Vector128.Load(values + i + 8) | Vector128.Load(values + i + 12));
+            for (; i + 4 <= count; i += 4) seen |= Vector128.Load(values + i);
+            if (!Vector128.EqualsAll(seen, Vector128<int>.Zero)) return false;
+        }
 #endif
         for (; i < count; i++)
             if (values[i] != 0)
@@ -97,6 +107,15 @@ internal static unsafe partial class TileBake
             var seen = Vector256<long>.Zero;
             for (; i + 4 <= count; i += 4) seen |= Vector256.Load(values + i);
             if (!Vector256.EqualsAll(seen, Vector256<long>.Zero)) return false;
+        }
+        else if (Vector128.IsHardwareAccelerated)
+        {
+            var seen = Vector128<long>.Zero;
+            for (; i + 8 <= count; i += 8)
+                seen |= (Vector128.Load(values + i) | Vector128.Load(values + i + 2)) |
+                        (Vector128.Load(values + i + 4) | Vector128.Load(values + i + 6));
+            for (; i + 2 <= count; i += 2) seen |= Vector128.Load(values + i);
+            if (!Vector128.EqualsAll(seen, Vector128<long>.Zero)) return false;
         }
 #endif
         for (; i < count; i++)
@@ -161,6 +180,11 @@ internal static unsafe partial class TileBake
             y1 = TileSize;
         }
 
+        var planes = t.T != null || t.B != null;
+        if (!planes && x0 == 0 && x1 == TileSize) return PublishRows128(t, y0, y1, tick);
+        if (planes && x0 == 0 && x1 == TileSize) return PublishPlanes128(t, y0, y1, tick);
+        if (!planes) return PublishRect128(t, x0, y0, x1, y1, tick);
+
         var tentOut = stackalloc int[TileSize];
         var bellOut = stackalloc int[TileSize];
         if (t.T == null) new Span<int>(tentOut, TileSize).Clear();
@@ -204,6 +228,154 @@ internal static unsafe partial class TileBake
         changed |= !Vector128.EqualsAll(differs, Vector128<short>.Zero);
         if (changed) t.Summary->Epoch = tick;
         return Outcome(Occupied(t.Summary), changed);
+    }
+
+    [MethodImpl(Jit.Hot)]
+    private static ResolveOutcome PublishRect128(PlaneCells t, int x0, int y0, int x1, int y1, int tick)
+    {
+        var differs = Vector128<short>.Zero;
+        var changed = false;
+        var vectorEnd = x1 - ((x1 - x0) & 7);
+        for (var y = y0; y < y1; y++)
+        {
+            var row = y * TileSize;
+            var iRow = t.I + row;
+            var pageRow = t.Page + row;
+            for (var x = x0; x < vectorEnd; x += 8)
+            {
+                var cells = PackCells(Load128(iRow + x), Load128(iRow + x + 4));
+                var published = LoadShorts(pageRow + x);
+                differs |= published ^ cells;
+                StoreShorts(pageRow + x, cells);
+            }
+
+            for (var x = vectorEnd; x < x1; x++)
+            {
+                var cell = (short)Math.Clamp(iRow[x], short.MinValue, short.MaxValue);
+                if (cell != pageRow[x]) changed = true;
+                pageRow[x] = cell;
+            }
+        }
+
+        UpdateSummaries(t, x0, y0, x1, y1);
+        changed |= !Vector128.EqualsAll(differs, Vector128<short>.Zero);
+        if (changed) t.Summary->Epoch = tick;
+        return Outcome(Occupied(t.Summary), changed);
+    }
+
+    [MethodImpl(Jit.Hot)]
+    private static ResolveOutcome PublishRows128(PlaneCells t, int y0, int y1, int tick)
+    {
+        var summary = t.Summary;
+        var differs = Vector128<short>.Zero;
+        var delta = 0L;
+        for (var y = y0; y < y1; y++)
+        {
+            var iRow = t.I + y * TileSize;
+            var pageRow = t.Page + y * TileSize;
+            PackRow128(
+                Load128(iRow), Load128(iRow + 4), Load128(iRow + 8), Load128(iRow + 12),
+                Load128(iRow + 16), Load128(iRow + 20), Load128(iRow + 24), Load128(iRow + 28),
+                pageRow, ref differs, out var rowSum, out var rowMax);
+            delta += rowSum - summary->RowSums[y];
+            summary->RowSums[y] = rowSum;
+            summary->RowMaxima[y] = rowMax;
+        }
+
+        CommitSummaries(t, 0, y0, TileSize, y1, summary->Sum + delta);
+        var changed = !Vector128.EqualsAll(differs, Vector128<short>.Zero);
+        if (changed) summary->Epoch = tick;
+        return Outcome(Occupied(summary), changed);
+    }
+
+    [MethodImpl(Jit.Hot)]
+    private static ResolveOutcome PublishPlanes128(PlaneCells t, int y0, int y1, int tick)
+    {
+        var summary = t.Summary;
+        var tentOut = stackalloc int[TileSize];
+        var bellOut = stackalloc int[TileSize];
+        if (t.T == null) new Span<int>(tentOut, TileSize).Clear();
+        if (t.B == null) new Span<int>(bellOut, TileSize).Clear();
+
+        var differs = Vector128<short>.Zero;
+        var bound = Vector128.Create(ExactBound);
+        var guard = Vector128.Create(ExactMask);
+        var changed = false;
+        var sum = summary->Sum;
+        for (var y = y0; y < y1; y++)
+        {
+            if (t.T != null) SmoothRow(t.T, y, tentOut);
+            if (t.B != null) SmoothRow(t.B, y, bellOut);
+            var iRow = t.I + y * TileSize;
+            var pageRow = t.Page + y * TileSize;
+
+            var wide = Vector128<int>.Zero;
+            for (var x = 0; x < TileSize; x += 4) wide |= Load128(iRow + x) + bound;
+            if (!Vector128.EqualsAll(wide & guard, Vector128<int>.Zero))
+            {
+                changed |= RowScalar(iRow, tentOut, bellOut, pageRow, 0, TileSize);
+                RowStats(pageRow, out var scalarSum, out var scalarMax);
+                sum += scalarSum - summary->RowSums[y];
+                summary->RowSums[y] = scalarSum;
+                summary->RowMaxima[y] = scalarMax;
+                continue;
+            }
+
+            PackRow128(
+                Load128(iRow) + Load128(tentOut) + Load128(bellOut),
+                Load128(iRow + 4) + Load128(tentOut + 4) + Load128(bellOut + 4),
+                Load128(iRow + 8) + Load128(tentOut + 8) + Load128(bellOut + 8),
+                Load128(iRow + 12) + Load128(tentOut + 12) + Load128(bellOut + 12),
+                Load128(iRow + 16) + Load128(tentOut + 16) + Load128(bellOut + 16),
+                Load128(iRow + 20) + Load128(tentOut + 20) + Load128(bellOut + 20),
+                Load128(iRow + 24) + Load128(tentOut + 24) + Load128(bellOut + 24),
+                Load128(iRow + 28) + Load128(tentOut + 28) + Load128(bellOut + 28),
+                pageRow, ref differs, out var rowSum, out var rowMax);
+            sum += rowSum - summary->RowSums[y];
+            summary->RowSums[y] = rowSum;
+            summary->RowMaxima[y] = rowMax;
+        }
+
+        if (y1 > y0) CommitSummaries(t, 0, y0, TileSize, y1, sum);
+        changed |= !Vector128.EqualsAll(differs, Vector128<short>.Zero);
+        if (changed) summary->Epoch = tick;
+        return Outcome(Occupied(summary), changed);
+    }
+
+    [MethodImpl(Jit.Inline)]
+    private static void PackRow128(
+        Vector128<int> i0, Vector128<int> i1, Vector128<int> i2, Vector128<int> i3,
+        Vector128<int> i4, Vector128<int> i5, Vector128<int> i6, Vector128<int> i7,
+        short* pageRow, ref Vector128<short> differs, out int rowSum, out short rowMax)
+    {
+        var p0 = PackCells(i0, i1);
+        var p1 = PackCells(i2, i3);
+        var p2 = PackCells(i4, i5);
+        var p3 = PackCells(i6, i7);
+        differs |= (p0 ^ LoadShorts(pageRow)) | (p1 ^ LoadShorts(pageRow + 8)) |
+                   (p2 ^ LoadShorts(pageRow + 16)) | (p3 ^ LoadShorts(pageRow + 24));
+        StoreShorts(pageRow, p0);
+        StoreShorts(pageRow + 8, p1);
+        StoreShorts(pageRow + 16, p2);
+        StoreShorts(pageRow + 24, p3);
+        var peak = Vector128.Max(Vector128.Max(p0, p1), Vector128.Max(p2, p3));
+        if (AdvSimd.Arm64.IsSupported)
+        {
+            var acc = AdvSimd.AddPairwiseWidening(p0);
+            acc = AdvSimd.AddPairwiseWideningAndAdd(acc, p1);
+            acc = AdvSimd.AddPairwiseWideningAndAdd(acc, p2);
+            acc = AdvSimd.AddPairwiseWideningAndAdd(acc, p3);
+            rowSum = AdvSimd.Arm64.AddAcross(acc).ToScalar();
+            rowMax = AdvSimd.Arm64.MaxAcross(peak).ToScalar();
+            return;
+        }
+
+        var (w0, w1) = Vector128.Widen(p0);
+        var (w2, w3) = Vector128.Widen(p1);
+        var (w4, w5) = Vector128.Widen(p2);
+        var (w6, w7) = Vector128.Widen(p3);
+        rowSum = Vector128.Sum((w0 + w1) + (w2 + w3) + (w4 + w5) + (w6 + w7));
+        rowMax = RowMaximum(peak);
     }
 
     [MethodImpl(Jit.Hot)]
@@ -401,6 +573,8 @@ internal static unsafe partial class TileBake
     [MethodImpl(Jit.Inline)]
     private static short RowMaximum(Vector128<short> maxima)
     {
+        if (AdvSimd.Arm64.IsSupported) return AdvSimd.Arm64.MaxAcross(maxima).ToScalar();
+
         var narrow = Vector128.Max(maxima, Vector128.Shuffle(maxima, Vector128.Create(4, 5, 6, 7, 0, 1, 2, 3)));
         narrow = Vector128.Max(narrow, Vector128.Shuffle(narrow, Vector128.Create(2, 3, 0, 1, 6, 7, 4, 5)));
         narrow = Vector128.Max(narrow, Vector128.Shuffle(narrow, Vector128.Create(1, 0, 3, 2, 5, 4, 7, 6)));

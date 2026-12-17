@@ -29,6 +29,7 @@ public static unsafe partial class World
         b->Moved = 0;
 #if NET
         if (Vector256.IsHardwareAccelerated) i = QuantizeLanes(f, xs, ys, b);
+        else if (Vector128.IsHardwareAccelerated) i = QuantizeLanes128(f, xs, ys, b);
 #endif
         var count = b->Count;
         var last = f.Size - 1;
@@ -129,17 +130,34 @@ public static unsafe partial class World
         for (var l = 0; l < count; l++)
         {
 #if NET
-            if ((l & 7) == 0 && l + 8 <= count)
+            if (Vector256.IsHardwareAccelerated)
             {
-                if (GradientWindowGroup(f, b, at, l, values, gradientXs, gradientYs, window, ref shown))
+                if ((l & 7) == 0 && l + 8 <= count)
                 {
-                    l += 7;
+                    if (GradientWindowGroup(f, b, at, l, values, gradientXs, gradientYs, window, ref shown))
+                    {
+                        l += 7;
+                        continue;
+                    }
+
+                    if (GradientGatherLanes(f, b, at, l, values, gradientXs, gradientYs))
+                    {
+                        l += 7;
+                        continue;
+                    }
+                }
+            }
+            else if (Vector128.IsHardwareAccelerated && (l & 3) == 0 && l + 4 <= count)
+            {
+                if (GradientWindowGroup128(f, b, at, l, values, gradientXs, gradientYs, window, ref shown))
+                {
+                    l += 3;
                     continue;
                 }
 
-                if (GradientGatherLanes(f, b, at, l, values, gradientXs, gradientYs))
+                if (GradientGatherLanes128(f, b, at, l, values, gradientXs, gradientYs))
                 {
-                    l += 7;
+                    l += 3;
                     continue;
                 }
             }
@@ -184,13 +202,25 @@ public static unsafe partial class World
         while (l < count)
         {
 #if NET
-            if (l + 8 <= count && GradientGatherLanes(f, b, at, l, values, gradientXs, gradientYs))
+            if (Vector256.IsHardwareAccelerated && l + 8 <= count &&
+                GradientGatherLanes(f, b, at, l, values, gradientXs, gradientYs))
             {
                 l += 8;
                 continue;
             }
+
+            if (!Vector256.IsHardwareAccelerated && Vector128.IsHardwareAccelerated && l + 4 <= count &&
+                GradientGatherLanes128(f, b, at, l, values, gradientXs, gradientYs))
+            {
+                l += 4;
+                continue;
+            }
 #endif
-            var end = Math.Min(l + 8, count);
+            var stride = 8;
+#if NET
+            if (!Vector256.IsHardwareAccelerated && Vector128.IsHardwareAccelerated) stride = 4;
+#endif
+            var end = Math.Min(l + stride, count);
             for (; l < end; l++)
             {
                 var o = at + l;
@@ -288,9 +318,18 @@ public static unsafe partial class World
         for (var l = 0; l < count; l++)
         {
 #if NET
-            if ((l & 7) == 0 && l + 8 <= count && SenseGatherLanes(f, b, at, l, values))
+            if (Vector256.IsHardwareAccelerated)
             {
-                l += 7;
+                if ((l & 7) == 0 && l + 8 <= count && SenseGatherLanes(f, b, at, l, values))
+                {
+                    l += 7;
+                    continue;
+                }
+            }
+            else if (Vector128.IsHardwareAccelerated && (l & 3) == 0 && l + 4 <= count &&
+                     SenseGatherLanes128(f, b, at, l, values))
+            {
+                l += 3;
                 continue;
             }
 #endif

@@ -127,6 +127,15 @@ public static unsafe partial class World
             Vector256.Load(source + 16).Store(destination + 16);
             return;
         }
+
+        if (Vector128.IsHardwareAccelerated)
+        {
+            Vector128.Load(source).Store(destination);
+            Vector128.Load(source + 8).Store(destination + 8);
+            Vector128.Load(source + 16).Store(destination + 16);
+            Vector128.Load(source + 24).Store(destination + 24);
+            return;
+        }
 #endif
         var to = (ulong*)destination;
         var from = (ulong*)source;
@@ -143,6 +152,25 @@ public static unsafe partial class World
     [MethodImpl(Jit.Inline)]
     private static void ClearRow(short* destination)
     {
+#if NET
+        if (Vector256.IsHardwareAccelerated)
+        {
+            var zero = Vector256<short>.Zero;
+            zero.Store(destination);
+            zero.Store(destination + 16);
+            return;
+        }
+
+        if (Vector128.IsHardwareAccelerated)
+        {
+            var zero = Vector128<short>.Zero;
+            zero.Store(destination);
+            zero.Store(destination + 8);
+            zero.Store(destination + 16);
+            zero.Store(destination + 24);
+            return;
+        }
+#endif
         var to = (ulong*)destination;
         to[0] = 0;
         to[1] = 0;

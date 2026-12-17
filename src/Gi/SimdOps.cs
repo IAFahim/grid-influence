@@ -2,6 +2,7 @@
 using System.Numerics;
 using System.Runtime.CompilerServices;
 using System.Runtime.Intrinsics;
+using System.Runtime.Intrinsics.Arm;
 using System.Runtime.Intrinsics.X86;
 
 namespace Gi;
@@ -24,6 +25,8 @@ internal static unsafe class SimdOps
     internal static Vector128<short> PackSaturate(Vector128<int> lower, Vector128<int> upper)
     {
         if (Sse2.IsSupported) return Sse2.PackSignedSaturate(lower, upper);
+        if (AdvSimd.IsSupported)
+            return AdvSimd.ExtractNarrowingSaturateUpper(AdvSimd.ExtractNarrowingSaturateLower(lower), upper);
 
         var src = stackalloc int[8];
         var dst = stackalloc short[8];
@@ -43,6 +46,8 @@ internal static unsafe class SimdOps
     [MethodImpl(Jit.Inline)]
     internal static short HorizontalMax(Vector128<short> vector)
     {
+        if (AdvSimd.Arm64.IsSupported) return AdvSimd.Arm64.MaxAcross(vector).ToScalar();
+
         var halves = Vector128.Max(vector, Vector128.Shuffle(vector, Vector128.Create((short)4, 5, 6, 7, 0, 1, 2, 3)));
         var quarters =
             Vector128.Max(halves, Vector128.Shuffle(halves, Vector128.Create((short)2, 3, 0, 1, 6, 7, 4, 5)));
@@ -157,17 +162,23 @@ internal static unsafe class SimdOps
 
         if (Vector128.IsHardwareAccelerated)
         {
-            var indices = Vector128.Create((short)0, 1, 2, 3, 4, 5, 6, 7);
-            var step = Vector128.Create((short)8);
+            var baseIndices = Vector128.Create((short)0, 1, 2, 3, 4, 5, 6, 7);
             var from = Vector128.Create((short)first);
             var to = Vector128.Create((short)end);
             var floor = Vector128.Create(short.MinValue);
             var best = floor;
-            for (var offset = 0; offset < 32; offset += 8)
+            for (var offset = first & ~7; offset < end; offset += 8)
             {
+                var vec = Vector128.Load(row + offset);
+                if (offset >= first && offset + 8 <= end)
+                {
+                    best = Vector128.Max(best, vec);
+                    continue;
+                }
+
+                var indices = baseIndices + Vector128.Create((short)offset);
                 var keep = Vector128.GreaterThanOrEqual(indices, from) & Vector128.LessThan(indices, to);
-                best = Vector128.Max(best, Vector128.ConditionalSelect(keep, Vector128.Load(row + offset), floor));
-                indices += step;
+                best = Vector128.Max(best, Vector128.ConditionalSelect(keep, vec, floor));
             }
 
             return HorizontalMax(best);
@@ -222,9 +233,9 @@ internal static unsafe class SimdOps
         if (Vector128.IsHardwareAccelerated)
         {
             var baseIndices = Vector128.Create((short)0, 1, 2, 3, 4, 5, 6, 7);
-            var step = Vector128.Create((short)8);
             var total = Vector128<int>.Zero;
             var whole = 0L;
+            var arm = AdvSimd.Arm64.IsSupported;
             for (var r = 0; r < rowCount; r++)
             {
                 var first = Math.Max(rowLow[r], tileX) - tileX;
@@ -240,19 +251,28 @@ internal static unsafe class SimdOps
                 var from = Vector128.Create((short)first);
                 var to = Vector128.Create((short)end);
                 var row = rows + r * TileBake.TileSize;
-                var indices = baseIndices;
-                for (var offset = 0; offset < TileBake.TileSize; offset += 8)
+                for (var offset = first & ~7; offset < end; offset += 8)
                 {
-                    var masked = Vector128.Load(row + offset) &
-                                 Vector128.GreaterThanOrEqual(indices, from) &
-                                 Vector128.LessThan(indices, to);
-                    var (w0, w1) = Vector128.Widen(masked);
-                    total += w0 + w1;
-                    indices += step;
+                    var vec = Vector128.Load(row + offset);
+                    if (offset < first || offset + 8 > end)
+                    {
+                        var indices = baseIndices + Vector128.Create((short)offset);
+                        vec &= Vector128.GreaterThanOrEqual(indices, from) & Vector128.LessThan(indices, to);
+                    }
+
+                    if (arm)
+                    {
+                        total = AdvSimd.AddPairwiseWideningAndAdd(total, vec);
+                    }
+                    else
+                    {
+                        var (w0, w1) = Vector128.Widen(vec);
+                        total += w0 + w1;
+                    }
                 }
             }
 
-            return whole + Vector128.Sum(total);
+            return whole + (arm ? AdvSimd.Arm64.AddAcross(total).ToScalar() : Vector128.Sum(total));
         }
 
         var sum = 0L;
@@ -314,6 +334,7 @@ internal static unsafe class SimdOps
             var floor = Vector128.Create((int)short.MinValue);
             var ceiling = Vector128.Create((int)short.MaxValue);
             var total = Vector128<int>.Zero;
+            var arm = AdvSimd.Arm64.IsSupported;
             for (var r = 0; r < rowCount; r++)
             {
                 var row = (top + r) * columns;
@@ -321,7 +342,10 @@ internal static unsafe class SimdOps
                 var c = rowLow[r];
                 for (; c + 8 <= end; c += 8)
                 {
-                    var (page0, page1) = Vector128.Widen(Vector128.Load(page + row + c));
+                    var raw = Vector128.Load(page + row + c);
+                    var (page0, page1) = arm
+                        ? (AdvSimd.SignExtendWideningLower(raw.GetLower()), AdvSimd.SignExtendWideningUpper(raw))
+                        : Vector128.Widen(raw);
                     var absent0 = Vector128.Min(Vector128.Max(page0 - Vector128.Load(core + row + c), floor), ceiling);
                     var absent1 =
                         Vector128.Min(Vector128.Max(page1 - Vector128.Load(core + row + c + 4), floor), ceiling);
@@ -335,7 +359,7 @@ internal static unsafe class SimdOps
                 }
             }
 
-            return delta + Vector128.Sum(total);
+            return delta + (arm ? AdvSimd.Arm64.AddAcross(total).ToScalar() : Vector128.Sum(total));
         }
 
         for (var r = 0; r < rowCount; r++)

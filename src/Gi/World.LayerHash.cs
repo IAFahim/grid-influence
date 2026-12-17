@@ -30,6 +30,13 @@ public static unsafe partial class World
     }
 
     [MethodImpl(Jit.Hot)]
+    private static void RefreshNonEmptyTileHash(GiRoot* root, GridCtx* g, LayerData* ld, int tile)
+    {
+        var page = ld->PageOf(tile);
+        ApplyTileHash(root, g, ld, tile, page != null ? PageHash.Of(tile, page) : 0);
+    }
+
+    [MethodImpl(Jit.Hot)]
     private static void ApplyTileHash(GiRoot* root, GridCtx* g, LayerData* ld, int tile, ulong current)
     {
         if (ld->TileHashes == null)

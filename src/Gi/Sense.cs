@@ -1,6 +1,7 @@
 using System.Runtime.CompilerServices;
 #if NET
 using System.Runtime.Intrinsics;
+using System.Runtime.Intrinsics.Arm;
 #endif
 
 namespace Gi;
@@ -163,9 +164,8 @@ public static unsafe partial class World
         value = 0;
         bestX = 0;
         bestY = 0;
-        if (!Pick(w, x, y, reach, 0, true, out var gi, out var complete)) return false;
+        if (!PickDisk(w, x, y, reach, out var gi, out var complete, out var disk)) return false;
         var g = w->Grids + gi;
-        var disk = Disk(g, x, y, reach);
         var ld = g->Layers + layer;
         var tps = g->TilesPerSide;
         var rowMaxima = !IsDerived(w, layer);
@@ -271,9 +271,8 @@ public static unsafe partial class World
         value = short.MinValue;
         nearestX = 0;
         nearestY = 0;
-        if (!Pick(w, x, y, reach, 0, true, out var gi, out var complete)) return false;
+        if (!PickDisk(w, x, y, reach, out var gi, out var complete, out var disk)) return false;
         var g = w->Grids + gi;
-        var disk = Disk(g, x, y, reach);
         var ld = g->Layers + layer;
         var tps = g->TilesPerSide;
         var originX = disk.Cx >> TileBake.TileBits;
@@ -491,9 +490,43 @@ public static unsafe partial class World
     [MethodImpl(Jit.Hot)]
     private static void Spans(in Circle disk, int rowLo, int rows, int* lo, int* hi)
     {
+        var r2 = disk.R * disk.R;
         for (var r = 0; r < rows; r++)
-            if (!Span(disk, rowLo + r, out lo[r], out hi[r]))
-                hi[r] = lo[r];
+        {
+            var cy = rowLo + r;
+            var dy = ((long)cy << 8) + 128 - disk.Py;
+            var rem = r2 - dy * dy;
+            long l;
+            long h;
+            if (rem < 0)
+            {
+                if (cy != disk.Cy)
+                {
+                    lo[r] = 0;
+                    hi[r] = 0;
+                    continue;
+                }
+
+                l = disk.Cx;
+                h = disk.Cx;
+            }
+            else
+            {
+                var reach = SquareRoot(rem);
+                l = CeilCell(disk.Px - reach - 128);
+                h = (disk.Px + reach - 128) >> 8;
+                if (cy == disk.Cy)
+                {
+                    l = Math.Min(l, disk.Cx);
+                    h = Math.Max(h, disk.Cx);
+                }
+            }
+
+            var low = (int)Math.Max(l, disk.X0);
+            var high = (int)Math.Min(h, disk.X1) + 1;
+            lo[r] = low;
+            hi[r] = high > low ? high : low;
+        }
     }
 
     [MethodImpl(Jit.Hot)]
@@ -638,9 +671,8 @@ public static unsafe partial class World
         total = 0;
         var w = GetContext(root, world);
         if (w == null || layer >= w->LayerCount) return false;
-        if (!Pick(w, x, y, reach, 0, true, out var gi, out var complete)) return false;
+        if (!PickDisk(w, x, y, reach, out var gi, out var complete, out var disk)) return false;
         var g = w->Grids + gi;
-        var disk = Disk(g, x, y, reach);
         var ld = g->Layers + layer;
         var tps = g->TilesPerSide;
         var derived = IsDerived(w, layer);
@@ -901,6 +933,11 @@ public static unsafe partial class World
         var fy1 = Math.Min(Math.Min(p->Y1, g->Size) - 1, disk.Y1);
         if (fx1 < fx0 || fy1 < fy0) return 0;
 
+        if (s->HasTaps == 0 && p->Plane == Plane.Difference &&
+            (p->Fx == 0 || ((p->Fx + p->ExtentX) >> 8) >= 1) &&
+            (p->Fy == 0 || ((p->Fy + p->ExtentY) >> 8) >= 1))
+            return ExcludedBoxArea(g, layer, in disk, p, gain, fx0, fy0, fx1, fy1);
+
         const int n = TileBake.TileSize;
         var lo = stackalloc int[n];
         var hi = stackalloc int[n];
@@ -1053,6 +1090,353 @@ public static unsafe partial class World
     }
 
     [MethodImpl(Jit.Hot)]
+    private static long ExcludedBoxArea(
+        GridCtx* g, byte layer, in Circle disk, Placement* p, int gain, int fx0, int fy0, int fx1, int fy1)
+    {
+        const int n = TileBake.TileSize;
+        var boxInsideDisk = Within(disk, fx0, fy0) && Within(disk, fx1, fy0) &&
+                            Within(disk, fx0, fy1) && Within(disk, fx1, fy1);
+        var lo = stackalloc int[n];
+        var hi = stackalloc int[n];
+        var xLo = stackalloc int[3];
+        var xHi = stackalloc int[3];
+        var xW = stackalloc int[3];
+        var yLo = stackalloc int[3];
+        var yHi = stackalloc int[3];
+        var yW = stackalloc int[3];
+        var ld = g->Layers + layer;
+        var tps = g->TilesPerSide;
+        var constant = p->V->Constant;
+        var delta = 0L;
+        for (var ty = fy0 >> TileBake.TileBits; ty <= fy1 >> TileBake.TileBits; ty++)
+        for (var tx = fx0 >> TileBake.TileBits; tx <= fx1 >> TileBake.TileBits; tx++)
+        {
+            if (Outside(disk, tx, ty)) continue;
+
+            var tileX = tx << TileBake.TileBits;
+            var tileY = ty << TileBake.TileBits;
+            var liveX = TileBake.ClipBands(p->Px, p->Fx, p->ExtentX, tileX, tileX + n, xLo, xHi, xW);
+            var liveY = TileBake.ClipBands(p->Py, p->Fy, p->ExtentY, tileY, tileY + n, yLo, yHi, yW);
+            if (liveX == 0 || liveY == 0) continue;
+
+            var top = Math.Max(tileY, fy0) - tileY;
+            var bottom = Math.Min(tileY + n - 1, fy1) - tileY;
+            var rows = bottom - top + 1;
+            if (!boxInsideDisk)
+            {
+                Spans(disk, tileY + top, rows, lo, hi);
+                var any = false;
+                for (var r = 0; r < rows; r++)
+                {
+                    lo[r] = Math.Max(Math.Max(lo[r], tileX), fx0) - tileX;
+                    hi[r] = Math.Min(Math.Min(hi[r], tileX + n), fx1 + 1) - tileX;
+                    if (hi[r] > lo[r]) any = true;
+                }
+
+                if (!any) continue;
+            }
+
+            var left = Math.Max(tileX, fx0) - tileX;
+            var right = Math.Min(tileX + n, fx1 + 1) - tileX;
+            var cells = ld->CellsOf(ty * tps + tx);
+            var page = cells.Page;
+            var summary = cells.Summary;
+            var hasWide = summary != null && (summary->CarryI | summary->HighT | summary->HighB) != 0;
+            for (var by = 0; by < liveY; by++)
+            {
+                var ry0 = Math.Max(yLo[by], top);
+                var ry1 = Math.Min(yHi[by], bottom + 1);
+                if (ry1 <= ry0) continue;
+
+                var wy = constant * yW[by];
+                for (var bx = 0; bx < liveX; bx++)
+                {
+                    var rx0 = Math.Max(xLo[bx], left);
+                    var rx1 = Math.Min(xHi[bx], right);
+                    if (rx1 <= rx0) continue;
+
+                    var val = TileBake.RoundQ16(wy * xW[bx]) * gain;
+                    if (val == 0) continue;
+
+                    if (page == null)
+                    {
+                        long emptyCount = 0;
+                        if (boxInsideDisk)
+                        {
+                            emptyCount = (long)(ry1 - ry0) * (rx1 - rx0);
+                        }
+                        else
+                        {
+                            for (var ry = ry0; ry < ry1; ry++)
+                            {
+                                var c0 = Math.Max(lo[ry - top], rx0);
+                                var c1 = Math.Min(hi[ry - top], rx1);
+                                if (c1 > c0) emptyCount += c1 - c0;
+                            }
+                        }
+
+                        delta += emptyCount * Saturate(-(long)val);
+                        continue;
+                    }
+
+                    if (Math.Abs((long)val) <= short.MaxValue)
+                    {
+                        var safeLo = (short)(val > 0 ? short.MinValue + val : short.MinValue + 1);
+                        var safeHi = (short)(val < 0 ? short.MaxValue + val : short.MaxValue - 1);
+                        if (CheckSafeRange(page, ry0, ry1, rx0, rx1, top, boxInsideDisk ? null : lo,
+                                boxInsideDisk ? null : hi, safeLo, safeHi, out var safeCount))
+                        {
+                            delta -= safeCount * val;
+                            continue;
+                        }
+                    }
+
+                    delta += ExcludedBoxBandFallback(in cells, &ld->Store, hasWide, top, ry0, ry1, rx0, rx1,
+                        boxInsideDisk ? null : lo, boxInsideDisk ? null : hi, val);
+                }
+            }
+        }
+
+        return delta;
+    }
+
+    [MethodImpl(Jit.Hot)]
+    private static bool CheckSafeRange(
+        short* page, int ry0, int ry1, int rx0, int rx1, int top, int* lo, int* hi, short safeLo, short safeHi,
+        out long count)
+    {
+        const int n = TileBake.TileSize;
+        if (lo == null)
+        {
+            var width = rx1 - rx0;
+            count = (long)(ry1 - ry0) * width;
+#if NET
+            if (Vector128.IsHardwareAccelerated && width >= 8)
+            {
+                var vMin = Vector128.Create(short.MaxValue);
+                var vMax = Vector128.Create(short.MinValue);
+                var sMin = short.MaxValue;
+                var sMax = short.MinValue;
+                for (var ry = ry0; ry < ry1; ry++)
+                {
+                    var row = page + ry * n;
+                    var c = rx0;
+                    for (; c + 8 <= rx1; c += 8)
+                    {
+                        var vec = Vector128.Load(row + c);
+                        vMin = Vector128.Min(vMin, vec);
+                        vMax = Vector128.Max(vMax, vec);
+                    }
+
+                    for (; c < rx1; c++)
+                    {
+                        var v = row[c];
+                        if (v < sMin) sMin = v;
+                        if (v > sMax) sMax = v;
+                    }
+                }
+
+                short min;
+                short max;
+                if (AdvSimd.Arm64.IsSupported)
+                {
+                    min = AdvSimd.Arm64.MinAcross(vMin).ToScalar();
+                    max = AdvSimd.Arm64.MaxAcross(vMax).ToScalar();
+                }
+                else
+                {
+                    min = sMin;
+                    max = sMax;
+                    for (var k = 0; k < 8; k++)
+                    {
+                        var a = vMin.GetElement(k);
+                        var b = vMax.GetElement(k);
+                        if (a < min) min = a;
+                        if (b > max) max = b;
+                    }
+                }
+
+                return (min < sMin ? min : sMin) >= safeLo && (max > sMax ? max : sMax) <= safeHi;
+            }
+#endif
+            for (var ry = ry0; ry < ry1; ry++)
+            {
+                var row = page + ry * n;
+                for (var c = rx0; c < rx1; c++)
+                {
+                    var v = row[c];
+                    if (v < safeLo || v > safeHi) return false;
+                }
+            }
+
+            return true;
+        }
+
+        count = 0;
+#if NET
+        if (Vector128.IsHardwareAccelerated)
+        {
+            var vMin = Vector128.Create(short.MaxValue);
+            var vMax = Vector128.Create(short.MinValue);
+            var sMin = short.MaxValue;
+            var sMax = short.MinValue;
+            var usedVec = false;
+            for (var ry = ry0; ry < ry1; ry++)
+            {
+                var c0 = Math.Max(lo[ry - top], rx0);
+                var c1 = Math.Min(hi[ry - top], rx1);
+                if (c1 <= c0) continue;
+
+                count += c1 - c0;
+                var row = page + ry * n;
+                var c = c0;
+                if (c + 8 <= c1)
+                {
+                    usedVec = true;
+                    do
+                    {
+                        var vec = Vector128.Load(row + c);
+                        vMin = Vector128.Min(vMin, vec);
+                        vMax = Vector128.Max(vMax, vec);
+                        c += 8;
+                    }
+                    while (c + 8 <= c1);
+                }
+
+                for (; c < c1; c++)
+                {
+                    var v = row[c];
+                    if (v < sMin) sMin = v;
+                    if (v > sMax) sMax = v;
+                }
+            }
+
+            if (usedVec)
+            {
+                short min;
+                short max;
+                if (AdvSimd.Arm64.IsSupported)
+                {
+                    min = AdvSimd.Arm64.MinAcross(vMin).ToScalar();
+                    max = AdvSimd.Arm64.MaxAcross(vMax).ToScalar();
+                }
+                else
+                {
+                    min = sMin;
+                    max = sMax;
+                    for (var k = 0; k < 8; k++)
+                    {
+                        var a = vMin.GetElement(k);
+                        var b = vMax.GetElement(k);
+                        if (a < min) min = a;
+                        if (b > max) max = b;
+                    }
+                }
+
+                if ((min < sMin ? min : sMin) < safeLo || (max > sMax ? max : sMax) > safeHi) return false;
+            }
+            else if (sMin < safeLo || sMax > safeHi)
+            {
+                return false;
+            }
+
+            return true;
+        }
+#endif
+        for (var ry = ry0; ry < ry1; ry++)
+        {
+            var c0 = Math.Max(lo[ry - top], rx0);
+            var c1 = Math.Min(hi[ry - top], rx1);
+            if (c1 <= c0) continue;
+
+            count += c1 - c0;
+            var row = page + ry * n;
+            for (var c = c0; c < c1; c++)
+            {
+                var v = row[c];
+                if (v < safeLo || v > safeHi) return false;
+            }
+        }
+
+        return true;
+    }
+
+    [MethodImpl(Jit.Hot)]
+    private static long ExcludedBoxBandFallback(
+        in PlaneCells cells, PlaneStore* store, bool hasWide, int top, int ry0, int ry1, int rx0, int rx1,
+        int* lo, int* hi, int val)
+    {
+        var boxes = cells.I;
+        var tents = cells.T;
+        var bells = cells.B;
+        long* carryP = null;
+        long* highT = null;
+        long* lowT = null;
+        long* highB = null;
+        long* lowB = null;
+        if (hasWide)
+        {
+            var summary = cells.Summary;
+            if (summary->CarryI != 0) carryP = store->Wide(summary->CarryI);
+            if (summary->HighT != 0)
+            {
+                highT = store->Wide(summary->HighT);
+                lowT = store->Wide(summary->LowT);
+            }
+
+            if (summary->HighB != 0)
+            {
+                highB = store->Wide(summary->HighB);
+                lowB = store->Wide(summary->LowB);
+            }
+        }
+
+        var delta = 0L;
+        var page = cells.Page;
+        for (var ry = ry0; ry < ry1; ry++)
+        {
+            var c0 = lo == null ? rx0 : Math.Max(lo[ry - top], rx0);
+            var c1 = hi == null ? rx1 : Math.Min(hi[ry - top], rx1);
+            var row = ry * TileBake.TileSize;
+            for (var c = c0; c < c1; c++)
+            {
+                var i = row + c;
+                var cell = page[i];
+                long absent;
+                if (cell == short.MinValue || cell == short.MaxValue)
+                {
+                    var tq = tents == null ? 0 : tents[i];
+                    var br = bells == null ? 0 : bells[i];
+                    long th = 0;
+                    long bh = 0;
+                    if (highT != null && lowT != null)
+                    {
+                        th = highT[i];
+                        tq += lowT[i];
+                    }
+
+                    if (highB != null && lowB != null)
+                    {
+                        bh = highB[i];
+                        br += lowB[i];
+                    }
+
+                    absent = Absent((boxes == null ? 0 : boxes[i]) + (carryP == null ? 0 : carryP[i]),
+                        tq, br, th, bh, Plane.Difference, val, 0);
+                }
+                else
+                {
+                    absent = (long)cell - val;
+                }
+
+                delta += Saturate(absent) - cell;
+            }
+        }
+
+        return delta;
+    }
+
+    [MethodImpl(Jit.Hot)]
     private static bool Applied(WorldCtx* w, GridCtx* g, SourceId id, byte layer, out Placed source)
     {
         source = default;
@@ -1077,6 +1461,39 @@ public static unsafe partial class World
         source.Angle = r->Angle;
         source.Size = r->Scale;
         return true;
+    }
+
+    [MethodImpl(Jit.Hot)]
+    private static bool PickDisk(WorldCtx* w, float x, float y, float reach,
+        out int grid, out bool complete, out Circle disk)
+    {
+        grid = -1;
+        complete = false;
+        disk = default;
+        if (!float.IsFinite(reach)) return false;
+        var bestScale = 0;
+        for (var gi = 0; gi < w->GridCount; gi++)
+        {
+            var g = w->Grids + gi;
+            if (g->ScaleQ8 == 0) continue;
+
+            var qx = CellQ8(x, g->OriginX, g->ScaleQ8);
+            var qy = CellQ8(y, g->OriginY, g->ScaleQ8);
+            if (!Contains(g, qx, qy)) continue;
+            if (ReachQ8(reach, g->ScaleQ8) > (long)ValidationRules.MaxReachCells << 8) continue;
+
+            var c = Disk(g, x, y, reach);
+            var whole = c.X0 >= 0 && c.Y0 >= 0 && c.X1 < g->Size && c.Y1 < g->Size && !c.Clipped;
+            var better = grid < 0 || (whole && !complete) || (whole == complete && g->ScaleQ8 > bestScale);
+            if (!better) continue;
+
+            grid = gi;
+            complete = whole;
+            bestScale = g->ScaleQ8;
+            disk = c;
+        }
+
+        return grid >= 0;
     }
 
     [MethodImpl(Jit.Hot)]

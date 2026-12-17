@@ -2,6 +2,7 @@ using System.Runtime.CompilerServices;
 #if NET
 using System.Numerics;
 using System.Runtime.Intrinsics;
+using System.Runtime.Intrinsics.Arm;
 #endif
 
 namespace Gi;
@@ -52,6 +53,15 @@ internal static unsafe partial class TileBake
                        (Vector256.Equals(high, target).ExtractMostSignificantBits() << 16);
             cy = BitOperations.TrailingZeroCount(bits);
         }
+        else if (Vector128.IsHardwareAccelerated && y0 == 0 && y1 == TileSize)
+        {
+            var m0 = Vector128.Load(summary->RowMaxima);
+            var m1 = Vector128.Load(summary->RowMaxima + 8);
+            var m2 = Vector128.Load(summary->RowMaxima + 16);
+            var m3 = Vector128.Load(summary->RowMaxima + 24);
+            candidate = MaxLane(Vector128.Max(Vector128.Max(m0, m1), Vector128.Max(m2, m3)));
+            cy = FirstEqual(summary->RowMaxima, candidate);
+        }
         else
 #endif
         {
@@ -98,6 +108,32 @@ internal static unsafe partial class TileBake
     private static void RescanMax(PlaneCells t, out short max, out int ax, out int ay)
     {
         var maxima = t.Summary->RowMaxima;
+#if NET
+        if (Vector256.IsHardwareAccelerated)
+        {
+            var low = Vector256.Load(maxima);
+            var high = Vector256.Load(maxima + 16);
+            max = MaxLane(Vector256.Max(low, high));
+            var target = Vector256.Create(max);
+            var bits = Vector256.Equals(low, target).ExtractMostSignificantBits() |
+                       (Vector256.Equals(high, target).ExtractMostSignificantBits() << 16);
+            ay = BitOperations.TrailingZeroCount(bits);
+            ax = FirstEqual(t.Page + ay * TileSize, max);
+            return;
+        }
+
+        if (Vector128.IsHardwareAccelerated)
+        {
+            var m0 = Vector128.Load(maxima);
+            var m1 = Vector128.Load(maxima + 8);
+            var m2 = Vector128.Load(maxima + 16);
+            var m3 = Vector128.Load(maxima + 24);
+            max = MaxLane(Vector128.Max(Vector128.Max(m0, m1), Vector128.Max(m2, m3)));
+            ay = FirstEqual(maxima, max);
+            ax = FirstEqual(t.Page + ay * TileSize, max);
+            return;
+        }
+#endif
         max = maxima[0];
         ay = 0;
         for (var y = 1; y < TileSize; y++)
@@ -131,12 +167,24 @@ internal static unsafe partial class TileBake
             var b = Vector128.Load(row + 8);
             var c = Vector128.Load(row + 16);
             var d = Vector128.Load(row + 24);
+            var peak = Vector128.Max(Vector128.Max(a, b), Vector128.Max(c, d));
+            if (AdvSimd.Arm64.IsSupported)
+            {
+                var acc = AdvSimd.AddPairwiseWidening(a);
+                acc = AdvSimd.AddPairwiseWideningAndAdd(acc, b);
+                acc = AdvSimd.AddPairwiseWideningAndAdd(acc, c);
+                acc = AdvSimd.AddPairwiseWideningAndAdd(acc, d);
+                sum = AdvSimd.Arm64.AddAcross(acc).ToScalar();
+                max = AdvSimd.Arm64.MaxAcross(peak).ToScalar();
+                return;
+            }
+
             var (aLow, aHigh) = Vector128.Widen(a);
             var (bLow, bHigh) = Vector128.Widen(b);
             var (cLow, cHigh) = Vector128.Widen(c);
             var (dLow, dHigh) = Vector128.Widen(d);
             sum = Vector128.Sum(aLow + aHigh + (bLow + bHigh) + (cLow + cHigh + (dLow + dHigh)));
-            max = MaxLane(Vector128.Max(Vector128.Max(a, b), Vector128.Max(c, d)));
+            max = MaxLane(peak);
             return;
         }
 #endif
@@ -189,6 +237,8 @@ internal static unsafe partial class TileBake
     [MethodImpl(Jit.Inline)]
     private static short MaxLane(Vector128<short> v)
     {
+        if (AdvSimd.Arm64.IsSupported) return AdvSimd.Arm64.MaxAcross(v).ToScalar();
+
         v = Vector128.Max(v, Vector128.Shuffle(v, Vector128.Create(4, 5, 6, 7, 0, 1, 2, 3)));
         v = Vector128.Max(v, Vector128.Shuffle(v, Vector128.Create(2, 3, 0, 1, 6, 7, 4, 5)));
         v = Vector128.Max(v, Vector128.Shuffle(v, Vector128.Create(1, 0, 3, 2, 5, 4, 7, 6)));
