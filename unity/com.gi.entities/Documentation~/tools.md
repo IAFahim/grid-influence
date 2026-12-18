@@ -49,10 +49,10 @@ an emitter in edit mode changes the field on the next editor tick.
 Set the `gi.record` ConfigVar (or the toggle in the window) and the adapter records every input Gi
 receives each tick — the reconcile commands and their results, the sync rows, the splat rows — plus
 the per-layer field hashes after `Process`, into a ring of `gi.record.ticks` ticks (default 600),
-compressed with LZ4 through BovineLabs' `CodecService` (stored uncompressed if the native library is
-missing). A keyframe of every live source, with its fade and expiry state in flight and the tick's
-splats, is taken every `gi.record.keyframe` ticks (default 120), so any tick in the window can be
-rebuilt.
+compressed with LZ4 through BovineLabs' `CodecService` when BovineLabs Core is installed (stored
+uncompressed without it, or if its native library is missing). A keyframe of every live source, with
+its fade and expiry state in flight and the tick's splats, is taken every `gi.record.keyframe` ticks
+(default 120), so any tick in the window can be rebuilt.
 
 The window scrubs to a tick (a scratch Gi world restores the nearest earlier keyframe and replays the
 ticks after it, checking every hash against the recorded one), compares the replay with the live

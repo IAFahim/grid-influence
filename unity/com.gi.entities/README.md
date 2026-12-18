@@ -12,7 +12,7 @@ The public surface is four handles — `World`, `Grid`, `Layer`, `Stamp` — and
 
 - Unity **7000.0.0a22** (CoreCLR editor or IL2CPP; there is no Mono in Unity 7).
 - The builtin Entities, Collections, Burst and Mathematics modules of that editor.
-- Zero external package dependencies. Optional integrations activate automatically when installed or explicitly defined: `GI_QUILL` (debug field draw), `GI_SAVANNA` (save tags), `GI_BOVINELABS_CORE`.
+- Zero external package dependencies. Optional integrations activate automatically when installed or explicitly defined: `GI_QUILL` (BovineLabs Quill installed: debug field draw), `GI_SAVANNA` (BovineLabs Core installed: save tags), `GI_BOVINELABS_CORE` (BovineLabs Core installed: LZ4 flight recorder).
 
 ## Install
 
