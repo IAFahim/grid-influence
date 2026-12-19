@@ -31,6 +31,13 @@
   source whose padded, scaled stamp cannot reach the point before the leave-one-out read, so a
   far source costs one comparison. The answer is the same as measuring every source, as a test
   checks over 2,400 probes with turned and scaled sources on two grids.
+* **`ChangedMask` reads only the tiles a row can see.** On a world with one grid, a reach-zero
+  mask quantizes 64 rows at a time with the column-read quantizer and tests each row's own tile
+  along its path up the epoch pyramid, reusing the answer while rows stay in one tile; a disk
+  that touches at most 16 tiles tests those tiles directly, and a larger disk keeps the pyramid
+  walk. Answers equal `World.Changed` on every row, for every `since`, as tests check against the
+  walk. Frame B1's changed stage drops from 47.5 to 8.2 ms (1M agents) and a reach-24 mask over
+  100k agents from 7.7 to 6.2 ms; frame checksums are unchanged.
 
 ## 2.0.0-alpha.4 (2026-12-02)
 
