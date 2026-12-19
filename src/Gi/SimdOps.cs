@@ -42,8 +42,10 @@ internal static unsafe class SimdOps
     internal static Vector128<short> PackSaturate(Vector128<int> lower, Vector128<int> upper)
     {
         if (Sse2.IsSupported) return Sse2.PackSignedSaturate(lower, upper);
+#if !GI_HOSTED
         if (AdvSimd.IsSupported)
             return AdvSimd.ExtractNarrowingSaturateUpper(AdvSimd.ExtractNarrowingSaturateLower(lower), upper);
+#endif
 
         var src = stackalloc int[8];
         var dst = stackalloc short[8];

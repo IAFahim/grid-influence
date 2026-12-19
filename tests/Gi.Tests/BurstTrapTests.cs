@@ -31,6 +31,24 @@ public sealed class BurstTrapTests
     }
 #endif
 
+#if GI_HOSTED && !GI_NETSTANDARD
+    [Fact]
+    public void BurstProcessCanReachTheHostedPackWithoutArmNarrowingStubs()
+    {
+        using var stream = File.OpenRead(typeof(World).Assembly.Location);
+        using var pe = new PEReader(stream);
+        var metadata = pe.GetMetadataReader();
+        foreach (var handle in metadata.MemberReferences)
+        {
+            var member = metadata.GetMemberReference(handle);
+            if (OwnerTypeName(metadata, member.Parent) != "AdvSimd") continue;
+            var name = metadata.GetString(member.Name);
+            Assert.False(name is "ExtractNarrowingSaturateLower" or "ExtractNarrowingSaturateUpper",
+                $"Burst rejects the return type of AdvSimd.{name} even for the x64 Process job.");
+        }
+    }
+#endif
+
     [Fact]
     public void TheEngineCallsNoVectorOperatorBurstCompilesWrong()
     {
