@@ -384,8 +384,15 @@ before reading command payloads, writing
   bits never accumulate across calls. `World.ChangedMask(world, layer, xs, ys,
   reach, since, count, words)` writes one `ulong` per 64 agents — bit set when that agent's
   disk changed since the tick — zeros for quiet words, and returns the changed count; each row
-  answers through the same epoch-pyramid walk as `World.Changed`, so its cost is independent of
-  the disk's reach.
+  answers exactly as `World.Changed` does. With one grid the grid and reach checks run once per
+  call. At reach zero the rows are quantized 64 at a time by the column-read quantizer and each
+  accepted row tests only its own tile, following that tile's path up the epoch pyramid: every
+  level on the path must be newer than `since`, which is the test the pyramid walk applies on
+  its way down, so the answer is the walk's for every `since`, including one older than the
+  epoch window. Consecutive rows in one tile reuse the answer. A disk that touches at most 16
+  tiles tests each of them the same way, then `HoldsDiskCell`; a larger disk takes the walk.
+  The scratch is one stack block of 192 `int` tile, local and window indices; the quantizer
+  writes a row's entries before the row is accepted, and only accepted rows are read.
   `World.Sync(world, sources, xs, ys, count)` is the fused column form of `Move`: it
   validates generations, skips no-ops, ignores rows with a non-finite position, and marks
   the changed-list entries `Move` would, batch after batch, with zero managed allocation, in one serial loop.
