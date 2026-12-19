@@ -110,7 +110,12 @@ Import them from the Package Manager's Samples list, open the scene, press Play.
 ## Performance
 
 Measured numbers, method and known misses live in [`unity/perf.md`](../perf.md) in the repository.
-On Unity 7 (CoreCLR), `com.gi.entities` loads the vector CoreCLR `Gi` plugin and runs `Process`, `Apply`, `Sync`, `Splat`, and `Sense` jobs under Burst.
+On Unity 7 (CoreCLR), `com.gi.entities` loads the vector CoreCLR `Gi` plugin and runs the `Process`,
+`Apply` and `Sync` jobs under Burst. The `Splat` and `Sense` jobs run there as managed jobs: they were
+left out when Burst 2.0 failed on the `Vector256` code they reach in that plugin (the repository's
+`plan-speed.md`, H4). Adding `GI_BURST_SPLAT` or `GI_BURST_SENSE` to the project's Scripting Define
+Symbols compiles one of them with Burst, to check a newer editor. IL2CPP players load the portable
+plugin and compile all five jobs with Burst.
 
 ## License
 
