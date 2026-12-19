@@ -1,5 +1,8 @@
 using System.Reflection.Metadata;
 using System.Reflection.PortableExecutable;
+#if !GI_NETSTANDARD
+using System.Runtime.Intrinsics;
+#endif
 using Xunit;
 
 namespace Gi.Tests;
@@ -13,6 +16,20 @@ public sealed class BurstTrapTests
     private static readonly string[] GenericVectorTypes = ["Vector64`1", "Vector128`1", "Vector256`1", "Vector512`1"];
 
     private static readonly string[] StaticVectorTypes = ["Vector64", "Vector128", "Vector256", "Vector512"];
+
+#if !GI_NETSTANDARD
+    [Fact]
+    public void SplatConversionTruncatesAndRejectsOutOfRangeLanes()
+    {
+        var finite = Vector256.Create(-1.5f, -0.9999f, -0f, 0.9999f, 1.5f, -2147483648f, 2147483520f, 2147483648f);
+        var invalid = Vector256.Create(float.NaN, float.NegativeInfinity, float.PositiveInfinity, float.MaxValue,
+            float.MinValue, float.Epsilon, -float.Epsilon, MathF.BitDecrement(-2147483648f));
+        Assert.Equal(Vector256.Create(-1, 0, 0, 0, 1, int.MinValue, 2147483520, int.MinValue),
+            SimdOps.TruncateToInt32OrMin(finite));
+        Assert.Equal(Vector256.Create(int.MinValue, int.MinValue, int.MinValue, int.MinValue, int.MinValue, 0, 0, int.MinValue),
+            SimdOps.TruncateToInt32OrMin(invalid));
+    }
+#endif
 
     [Fact]
     public void TheEngineCallsNoVectorOperatorBurstCompilesWrong()

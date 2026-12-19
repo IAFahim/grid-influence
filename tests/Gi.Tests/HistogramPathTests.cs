@@ -4,6 +4,39 @@ namespace Gi.Tests;
 
 public unsafe class HistogramPathTests
 {
+    [Fact]
+    public void UniformCellSplatsMatchPersistentSourcesAtGridAndFloatBoundaries()
+    {
+        var world = World.New();
+        try
+        {
+            var grid = Grid.New(world, 6, 0f, 0f, 64f);
+            var stamp = Stamp.Box(world, 4, 4, 7);
+            var persistent = Layer.New(world, Layer.Precision.Cell);
+            var transient = Layer.New(world, Layer.Residency.Transient, Layer.Precision.Cell);
+            float[] xs = [1f, 2.5f, 3f, 4f, 5.5f, 6.9f, 7f, 8f, -0.01f, 63.9f, 64f, float.MaxValue, float.NaN,
+                float.NegativeInfinity, 32f, float.Epsilon];
+            float[] ys = [15f, 16f, 17f, 18f, 19f, 20f, 21f, 22f, 13f, 63.9f, 10f, 60f, 31f, 45f, float.PositiveInfinity,
+                0f];
+            var expected = 0;
+            for (var i = 0; i < xs.Length; i++)
+            {
+                if (!float.IsFinite(xs[i]) || !float.IsFinite(ys[i])) continue;
+
+                World.Place(world, persistent, xs[i], ys[i], stamp, 1);
+                expected++;
+            }
+
+            Assert.Equal(expected, World.Splat(world, transient, xs, ys, stamp, 1));
+            World.Process(world);
+            Compare(world, grid, persistent, transient, true);
+        }
+        finally
+        {
+            World.Free(world);
+        }
+    }
+
     [Theory]
     [InlineData(81)]
     [InlineData(82)]
