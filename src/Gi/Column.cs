@@ -4,6 +4,8 @@ namespace Gi;
 
 public static unsafe partial class World
 {
+    private const int ScanTiles = 16;
+
     [MethodImpl(Jit.Hot)]
     internal static bool SenseColumnCore(GiRoot* root, byte world, byte layer, float* xs, float* ys, int count, short* values,
         ulong* whole)
@@ -179,6 +181,18 @@ public static unsafe partial class World
     private static int ChangedRange(WorldCtx* w, byte layer, float* xs, float* ys, float reach, int since,
         ulong* words, int from, int to)
     {
+        if (w->GridCount == 1 && w->Grids->ScaleQ8 != 0)
+        {
+            var only = w->Grids;
+            var ld = only->Layers + layer;
+            var reachQ8 = ReachQ8(reach, only->ScaleQ8);
+            if (reachQ8 > (long)ValidationRules.MaxReachCells << 8 || ld->Epochs == null || ld->EpochTree.Levels == 0)
+                return 0;
+            return reachQ8 == 0
+                ? ChangedCells(only, ld, xs, ys, since, words, from, to)
+                : ChangedDisks(only, ld, xs, ys, reach, since, words, from, to);
+        }
+
         var hits = 0;
         for (var i = from; i < to; i++)
         {
@@ -188,6 +202,86 @@ public static unsafe partial class World
         }
 
         return hits;
+    }
+
+    [MethodImpl(Jit.Hot)]
+    private static int ChangedCells(GridCtx* g, LayerData* ld, float* xs, float* ys, int since, ulong* words,
+        int from, int to)
+    {
+        var f = FieldOf(g, ld);
+        var buffer = stackalloc int[3 * BlockLanes];
+        var block = new ColumnBlock
+        {
+            Tiles = buffer,
+            Locals = buffer + BlockLanes,
+            Windows = buffer + 2 * BlockLanes
+        };
+        var column = (1 << f.TileShift) - 1;
+        var hits = 0;
+        var cachedTile = -1;
+        var cachedNewer = false;
+        for (var at = from; at < to; at += block.Count)
+        {
+            block.Count = Math.Min(BlockLanes, to - at);
+            QuantizeBlock(f, xs + at, ys + at, &block);
+            var accepted = block.Accepted;
+            var newer = 0ul;
+            for (var lane = 0; lane < block.Count; lane++)
+            {
+                if ((accepted & (1ul << lane)) == 0) continue;
+
+                var tile = block.Tiles[lane];
+                if (tile != cachedTile)
+                {
+                    cachedTile = tile;
+                    cachedNewer = MaxQueries.NewerAtTile(ld->EpochTree, tile & column, tile >> f.TileShift, since);
+                }
+
+                if (cachedNewer) newer |= 1ul << lane;
+            }
+
+            if (newer == 0) continue;
+
+            OrBits(words, at, newer);
+            hits += CountBits(newer);
+        }
+
+        return hits;
+    }
+
+    [MethodImpl(Jit.Hot)]
+    private static int ChangedDisks(GridCtx* g, LayerData* ld, float* xs, float* ys, float reach, int since,
+        ulong* words, int from, int to)
+    {
+        var hits = 0;
+        for (var i = from; i < to; i++)
+        {
+            var x = xs[i];
+            var y = ys[i];
+            if (!Contains(g, CellQ8(x, g->OriginX, g->ScaleQ8), CellQ8(y, g->OriginY, g->ScaleQ8))) continue;
+            if (!NewerInDisk(g, ld, Disk(g, x, y, reach), since)) continue;
+
+            words[i >> 6] |= 1ul << (i & 63);
+            hits++;
+        }
+
+        return hits;
+    }
+
+    [MethodImpl(Jit.Hot)]
+    private static bool NewerInDisk(GridCtx* g, LayerData* ld, in Circle disk, int since)
+    {
+        var tx0 = disk.X0 >> TileBake.TileBits;
+        var ty0 = disk.Y0 >> TileBake.TileBits;
+        var tx1 = disk.X1 >> TileBake.TileBits;
+        var ty1 = disk.Y1 >> TileBake.TileBits;
+        if ((tx1 - tx0 + 1) * (ty1 - ty0 + 1) > ScanTiles) return MaxQueries.AnyNewerInDisk(g, ld, disk, since);
+
+        for (var ty = ty0; ty <= ty1; ty++)
+        for (var tx = tx0; tx <= tx1; tx++)
+            if (MaxQueries.NewerAtTile(ld->EpochTree, tx, ty, since) && HoldsDiskCell(disk, tx, ty))
+                return true;
+        return false;
     }
 
     [MethodImpl(Jit.Hot)]

@@ -132,6 +132,8 @@ namespace Gi.Entities.Editor.Tests
         [Test]
         public void ClosingTheWindowModelFreesItsMirrorAndTexture()
         {
+            if (UnityEngine.SystemInfo.graphicsDeviceType == UnityEngine.Rendering.GraphicsDeviceType.Null)
+                Assert.Ignore("The GPU mirror needs a graphics device. Run with graphics enabled to test compute shaders.");
             Assume.That(GiMirror.Supported, "needs compute shaders");
             using var fixture = Fixture("FieldMirror");
             var baseline = GiMirror.Live;
@@ -156,6 +158,8 @@ namespace Gi.Entities.Editor.Tests
         [Test]
         public void DestroyingTheEcsWorldFreesTheMirrorsOfItsOpenViews()
         {
+            if (UnityEngine.SystemInfo.graphicsDeviceType == UnityEngine.Rendering.GraphicsDeviceType.Null)
+                Assert.Ignore("The GPU mirror needs a graphics device. Run with graphics enabled to test compute shaders.");
             Assume.That(GiMirror.Supported, "needs compute shaders");
             var baseline = GiMirror.Live;
             var fixture = Fixture("FieldGone");
@@ -173,6 +177,8 @@ namespace Gi.Entities.Editor.Tests
         [Test]
         public void WithTheWindowOpenTheSteadyTickStillAllocatesNothing()
         {
+            if (UnityEngine.SystemInfo.graphicsDeviceType == UnityEngine.Rendering.GraphicsDeviceType.Null)
+                Assert.Ignore("The GPU mirror needs a graphics device. Run with graphics enabled to test compute shaders.");
             Assume.That(GiMirror.Supported, "needs compute shaders");
             using var fixture = Fixture("FieldAlloc", 200);
             using var model = new GiFieldModel();
@@ -217,6 +223,8 @@ namespace Gi.Entities.Editor.Tests
         [Test]
         public void TheOverlaysReportLiveAndChangedTiles()
         {
+            if (UnityEngine.SystemInfo.graphicsDeviceType == UnityEngine.Rendering.GraphicsDeviceType.Null)
+                Assert.Ignore("The GPU mirror needs a graphics device. Run with graphics enabled to test compute shaders.");
             Assume.That(GiMirror.Supported, "needs compute shaders");
             using var fixture = Fixture("FieldTiles");
             var mover = fixture.CreateEmitter(0, 2, 6, 40f, 40f);
