@@ -147,6 +147,8 @@ namespace Gi.Entities.Editor.Tests
         [Test]
         public void DraggingAnEmitterChangesTheOverlayOnTheNextTick()
         {
+            if (UnityEngine.SystemInfo.graphicsDeviceType == UnityEngine.Rendering.GraphicsDeviceType.Null)
+                Assert.Ignore("The GPU mirror needs a graphics device. Run with graphics enabled to test compute shaders.");
             Assume.That(GiMirror.Supported, "needs compute shaders");
             using var fixture = new GiEcsFixture("OverlayDrag");
             fixture.SetStandardProfile();

@@ -195,6 +195,8 @@ namespace Gi.Entities.Performance
         [UnityTest, Performance]
         public IEnumerator MirrorUploadOfFiveHundredAndTwelveChangedTiles()
         {
+            if (UnityEngine.SystemInfo.graphicsDeviceType == UnityEngine.Rendering.GraphicsDeviceType.Null)
+                Assert.Ignore("The GPU mirror needs a graphics device. Run with graphics enabled to test compute shaders.");
             Assume.That(GiMirror.Supported, "needs compute shaders");
             var standard = GiScenarioProfile.Standard();
             var profile = new GiScenarioProfile(new[] { new GiScenarioGrid(10, 0, 0, 1024) }, new[] { standard.Layers[0] }, new[] { standard.Stamps[0] });
