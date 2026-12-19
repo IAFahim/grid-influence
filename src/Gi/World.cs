@@ -752,6 +752,15 @@ public static unsafe partial class World
         return WriteStatus.Applied;
     }
 
+    [MethodImpl(Jit.Inline)]
+    private static void AdvanceMarkEpoch(WorldCtx* w)
+    {
+        if (unchecked(++w->MarkEpoch) != 0) return;
+        var sources = &w->Sources;
+        for (var i = 0; i < sources->Slots; i++) sources->Mark[i] = 0;
+        w->MarkEpoch = 1;
+    }
+
     [MethodImpl(Jit.Hot)]
     public static void Clear(byte world)
     {
