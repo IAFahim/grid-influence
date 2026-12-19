@@ -186,6 +186,22 @@ internal static unsafe class MaxQueries
     }
 
     [MethodImpl(Jit.Hot)]
+    public static bool NewerAtTile(in Pyramid<int, EpochMaxOp> tree, int tx, int ty, int since)
+    {
+        for (var level = tree.Levels - 1; level >= 0; level--)
+        {
+            var shift = 3 * level;
+            var cx = tx >> shift;
+            var cy = ty >> shift;
+            if (!World.EpochAfter(
+                    tree.Node(level, cx >> 3, cy >> 3)[(cy & 7) * Pyramid<int, EpochMaxOp>.FanOut + (cx & 7)], since))
+                return false;
+        }
+
+        return true;
+    }
+
+    [MethodImpl(Jit.Hot)]
     private static bool DiskNode(
         in Pyramid<int, EpochMaxOp> tree, int tilesPerSide, in World.Circle disk, int level, int nodeX, int nodeY,
         int since)

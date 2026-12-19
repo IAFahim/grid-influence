@@ -1540,7 +1540,7 @@ public static unsafe partial class World
     }
 
     [MethodImpl(Jit.Hot)]
-    private static Circle Disk(GridCtx* g, float x, float y, float reach)
+    internal static Circle Disk(GridCtx* g, float x, float y, float reach)
     {
         var c = new Circle
         {
