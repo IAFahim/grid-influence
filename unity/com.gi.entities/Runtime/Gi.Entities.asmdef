@@ -2,6 +2,7 @@
     "name": "Gi.Entities",
     "rootNamespace": "Gi.Entities",
     "references": [
+        "BovineLabs.Core",
         "Unity.Burst",
         "Unity.Collections",
         "Unity.Entities",
@@ -24,6 +25,11 @@
             "name": "com.bovinelabs.core",
             "expression": "",
             "define": "GI_SAVANNA"
+        },
+        {
+            "name": "com.bovinelabs.core",
+            "expression": "",
+            "define": "GI_BOVINELABS_CORE"
         }
     ],
     "noEngineReferences": false
