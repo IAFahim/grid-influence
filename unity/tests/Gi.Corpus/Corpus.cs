@@ -24,6 +24,8 @@ public static class GiCorpus
             var end = text.IndexOf('\n', start);
             if (end < 0) end = text.Length;
             var line = text.AsSpan(start, end - start);
+            if (end < text.Length && line.Length != 0 && line[line.Length - 1] == '\r')
+                line = line.Slice(0, line.Length - 1);
             if (!open || line.StartsWith("stream ", StringComparison.Ordinal) || line.StartsWith("mode ", StringComparison.Ordinal))
             {
                 if (open) digests.Add(hash);

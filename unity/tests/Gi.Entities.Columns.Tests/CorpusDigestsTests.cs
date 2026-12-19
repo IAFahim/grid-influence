@@ -36,6 +36,18 @@ public sealed class CorpusDigestsTests
     }
 
     [Fact]
+    public void WindowsLineEndingsPreserveEveryGroupAndItsHeading()
+    {
+        var golden = File.ReadAllText(Path.Combine(RepositoryRoot(), "tests", "Gi.Tests", "Corpus", "golden-corpus.txt"));
+        var lf = golden.Replace("\r\n", "\n");
+        var expected = GiCorpus.Digest(lf, out var headings);
+        var actual = GiCorpus.Digest(lf.Replace("\n", "\r\n"), out var windowsHeadings);
+        Assert.Equal(headings, windowsHeadings);
+        Assert.Equal(expected, actual);
+        Assert.NotEqual(GiCorpus.Digest("a\nb", out _)[0], GiCorpus.Digest("a\rb", out _)[0]);
+    }
+
+    [Fact]
     public void TheCommittedDigestsMatchTheGoldenCorpusFile()
     {
         var root = RepositoryRoot();
