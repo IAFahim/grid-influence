@@ -46,7 +46,8 @@ are in world units (metres), and times are in ticks (fixed steps, 60 a second by
    **Gi > Toggle Scene Overlay Heatmap** draws it in the Scene view.
 
 The other samples work the same way: **Territory** (two teams and their border), **Stealth** (guards
-that hear footsteps), **Read** (a game job that reads the field).
+that hear footsteps and all turn to face you once you step into a vision cone), **Read** (a game job
+that reads the field).
 
 ### 2. Make a field
 
@@ -104,7 +105,7 @@ Import them from the Package Manager's Samples list, open the scene, press Play.
 |---|---|
 | **Crowd** | thousands of agents that splat noise into a transient layer and steer up the gradient of a derived `Sum` layer toward goals |
 | **Territory** | two teams of persistent emitters on one presence layer, a `Mask` layer that keeps the contested border band, and banner probes reading a Value binding |
-| **Stealth** | guards with vision-cone emitters, a player whose footsteps splat noise, run-key pulses, and a `Nearest` binding that wakes the guards |
+| **Stealth** | guards with vision-cone emitters, a player whose footsteps splat noise, run-key pulses, a `Nearest` binding on the noise layer that wakes the guards, and a `Nearest` sensor on the player that reads the sight layer so every guard turns to face a player who stands in any vision cone |
 | **Read** | a game job that reads the field directly through `GiFrame` behind the read fence, no binding involved |
 
 ## Performance

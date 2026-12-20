@@ -176,12 +176,91 @@ namespace Gi.Entities.Presentation
         private static readonly int DepthWriteId = Shader.PropertyToID("_ZWrite");
 
         private readonly Material _material;
+        private readonly Geometry _heat = new Geometry(true);
+        private readonly Geometry _wire = new Geometry(false);
         private bool _disposed;
+
+        private sealed class Geometry
+        {
+            private const MeshUpdateFlags Flags = MeshUpdateFlags.DontRecalculateBounds | MeshUpdateFlags.DontValidateIndices;
+            private readonly bool _filled;
+            private Mesh _mesh;
+            private int _capacity;
+
+            public Geometry(bool filled) => _filled = filled;
+
+            public void Upload(NativeList<GiDrawVertex> vertices)
+            {
+                if (vertices.Length == 0) return;
+                if (_capacity < vertices.Length) Grow(math.ceilpow2(vertices.Length));
+                _mesh.SetVertexBufferData(vertices.AsArray(), 0, 0, vertices.Length, 0, Flags);
+                var count = _filled ? vertices.Length / 4 * 6 : vertices.Length;
+                var topology = _filled ? MeshTopology.Triangles : MeshTopology.Lines;
+                _mesh.SetSubMesh(0, new SubMeshDescriptor(0, count, topology) { vertexCount = vertices.Length }, MeshUpdateFlags.DontValidateIndices);
+            }
+
+            private void Grow(int capacity)
+            {
+                if (_mesh == null)
+                {
+                    _mesh = new Mesh { name = "Gi field overlay", hideFlags = HideFlags.HideAndDontSave };
+                    _mesh.MarkDynamic();
+                }
+
+                _mesh.SetVertexBufferParams(capacity,
+                    new VertexAttributeDescriptor(VertexAttribute.Position, VertexAttributeFormat.Float32, 3),
+                    new VertexAttributeDescriptor(VertexAttribute.Color, VertexAttributeFormat.Float32, 4));
+                using var indices = new NativeArray<int>(_filled ? capacity / 4 * 6 : capacity, Allocator.Temp, NativeArrayOptions.UninitializedMemory);
+                FillIndices(indices, capacity);
+                _mesh.SetIndexBufferParams(indices.Length, IndexFormat.UInt32);
+                _mesh.SetIndexBufferData(indices, 0, 0, indices.Length, Flags);
+                _mesh.subMeshCount = 1;
+                _capacity = capacity;
+            }
+
+            private void FillIndices(NativeArray<int> indices, int capacity)
+            {
+                if (_filled)
+                {
+                    for (int v = 0, i = 0; v < capacity; v += 4)
+                    {
+                        indices[i++] = v;
+                        indices[i++] = v + 1;
+                        indices[i++] = v + 2;
+                        indices[i++] = v;
+                        indices[i++] = v + 2;
+                        indices[i++] = v + 3;
+                    }
+                }
+                else
+                {
+                    for (var i = 0; i < indices.Length; i++) indices[i] = i;
+                }
+            }
+
+            public void Draw(Camera camera, Material material)
+            {
+                var parameters = new RenderParams(material)
+                {
+                    camera = camera,
+                    worldBounds = _mesh.GetSubMesh(0).bounds,
+                    receiveShadows = false,
+                    shadowCastingMode = ShadowCastingMode.Off,
+                    lightProbeUsage = LightProbeUsage.Off,
+                };
+                Graphics.RenderMesh(parameters, _mesh, 0, Matrix4x4.identity);
+            }
+
+            public void Dispose()
+            {
+                if (_mesh != null) UnityEngine.Object.DestroyImmediate(_mesh);
+            }
+        }
 
         public GiFieldGlRenderer()
         {
-            Lines = new NativeList<GiDrawVertex>(4096, Allocator.Persistent);
-            Quads = new NativeList<GiDrawVertex>(4096, Allocator.Persistent);
+            Lines = new NativeList<GiDrawVertex>(Allocator.Persistent);
+            Quads = new NativeList<GiDrawVertex>(Allocator.Persistent);
             var shader = Shader.Find(ColouredShaderName);
             if (shader != null)
             {
@@ -192,7 +271,7 @@ namespace Gi.Entities.Presentation
                 _material.SetFloat(DepthWriteId, 0f);
             }
 
-            RenderPipelineManager.endCameraRendering += OnEndCameraRendering;
+            RenderPipelineManager.beginCameraRendering += OnBeginCameraRendering;
         }
 
         public NativeList<GiDrawVertex> Lines;
@@ -200,12 +279,13 @@ namespace Gi.Entities.Presentation
         public NativeList<GiDrawVertex> Quads;
 
         public JobHandle Pending;
+        public bool NeedsUpload;
 
         public readonly UnityEngine.Plane[] Scratch = new UnityEngine.Plane[6];
 
         public bool CanDraw => _material != null;
 
-        private void OnEndCameraRendering(ScriptableRenderContext context, Camera camera)
+        private void OnBeginCameraRendering(ScriptableRenderContext context, Camera camera)
         {
             Draw(camera);
         }
@@ -218,28 +298,15 @@ namespace Gi.Entities.Presentation
             Pending.Complete();
             if (Lines.Length == 0 && Quads.Length == 0) return;
 
-            _material.SetPass(0);
-            GL.PushMatrix();
-            GL.LoadProjectionMatrix(camera.projectionMatrix);
-            GL.modelview = camera.worldToCameraMatrix;
-            Emit(GL.QUADS, Quads);
-            Emit(GL.LINES, Lines);
-            GL.PopMatrix();
-        }
-
-        private static void Emit(int mode, NativeList<GiDrawVertex> vertices)
-        {
-            if (vertices.Length == 0) return;
-
-            GL.Begin(mode);
-            for (var i = 0; i < vertices.Length; i++)
+            if (NeedsUpload)
             {
-                var vertex = vertices[i];
-                GL.Color(vertex.Color);
-                GL.Vertex3(vertex.Position.x, vertex.Position.y, vertex.Position.z);
+                _heat.Upload(Quads);
+                _wire.Upload(Lines);
+                NeedsUpload = false;
             }
 
-            GL.End();
+            if (Quads.Length != 0) _heat.Draw(camera, _material);
+            if (Lines.Length != 0) _wire.Draw(camera, _material);
         }
 
         public void Dispose()
@@ -247,8 +314,10 @@ namespace Gi.Entities.Presentation
             if (_disposed) return;
 
             _disposed = true;
-            RenderPipelineManager.endCameraRendering -= OnEndCameraRendering;
+            RenderPipelineManager.beginCameraRendering -= OnBeginCameraRendering;
             Pending.Complete();
+            _wire.Dispose();
+            _heat.Dispose();
             Lines.Dispose();
             Quads.Dispose();
             if (_material != null) UnityEngine.Object.DestroyImmediate(_material);

@@ -81,7 +81,7 @@ namespace Gi.Entities.Presentation
         {
             _slotOf = new NativeHashMap<int, int>(1024, Allocator.Persistent);
             _keys = new NativeList<int>(1024, Allocator.Persistent);
-            _cells = new NativeList<short>(1024 * CellsPerTile, Allocator.Persistent);
+            _cells = new NativeList<short>(Allocator.Persistent);
             _maxes = new NativeList<short>(1024, Allocator.Persistent);
             _changed = new NativeList<int>(1024, Allocator.Persistent);
             _bindingQueries = new NativeList<EntityQuery>(8, Allocator.Persistent);
@@ -338,6 +338,7 @@ namespace Gi.Entities.Presentation
                 Drawn = (byte)(renderer.CanDraw ? 1 : 0),
             }.Schedule(handle);
             renderer.Pending = handle;
+            renderer.NeedsUpload = true;
             state.Dependency = handle;
         }
 

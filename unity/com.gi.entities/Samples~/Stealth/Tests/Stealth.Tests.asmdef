@@ -2,11 +2,15 @@
     "name": "Gi.Entities.Samples.Stealth.Tests",
     "rootNamespace": "Gi.Entities.Samples.Stealth.Tests",
     "references": [
+        "Gi.Entities",
         "Gi.Entities.Samples.Stealth",
+        "Unity.Entities",
         "UnityEditor.TestRunner",
         "UnityEngine.TestRunner",
         "Unity.InputSystem",
-        "Unity.InputSystem.TestFramework"
+        "Unity.InputSystem.TestFramework",
+        "Unity.Mathematics",
+        "Unity.Transforms"
     ],
     "includePlatforms": ["Editor"],
     "excludePlatforms": [],

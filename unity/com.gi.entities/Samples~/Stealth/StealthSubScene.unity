@@ -375,6 +375,7 @@ GameObject:
   m_Component:
   - component: {fileID: 1209042582}
   - component: {fileID: 1209042581}
+  - component: {fileID: 1209042583}
   m_Layer: 0
   m_Name: Player
   m_TagString: Untagged
@@ -417,6 +418,33 @@ Transform:
   m_Children: []
   m_Father: {fileID: 0}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!114 &1209042583
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1209042580}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 9aa2a1bdd8193ba0f9d5f5990bdbf7cf, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Gi.Entities.Authoring::Gi.Entities.Authoring.GiSensorAuthoring
+  Profile: {fileID: 11400000, guid: 60ff1622f38d176f4833999aec961856, type: 2}
+  Layer: {fileID: 11400000, guid: 5c6b6a73c3102d5509bcc0dbb7deb610, type: 2}
+  Moves: 1
+  Value: 0
+  ValueExcludeSelf: 0
+  Gradient: 0
+  GradientExcludeSelf: 0
+  Area: 0
+  AreaReach: 16
+  AreaExcludeSelf: 0
+  Max: 0
+  MaxReach: 16
+  Nearest: 1
+  NearestReach: 1
+  NearestThreshold: 1
 --- !u!1 &1721022288
 GameObject:
   m_ObjectHideFlags: 0

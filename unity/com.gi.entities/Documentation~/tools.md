@@ -108,7 +108,7 @@ Markers: `Gi.Process`, `Gi.Reconcile.Apply`, `Gi.Sync.Apply`, `Gi.Splat.Apply`, 
 
 While `gi.draw.enabled` is on (the default), the field, the grid bounds, every placed source and the
 live binding results are drawn over the Game and Scene views in the Editor and in players compiled with `UNITY_ENABLE_CHECKS`. With BovineLabs Quill installed, Quill draws them; without it, `GiFieldGlDrawSystem` draws the
-same shapes with GL lines and quads. **Gi ▸ Toggle Game View Field Draw** switches the draw for this
+same shapes with reusable line and triangle meshes. **Gi ▸ Toggle Game View Field Draw** switches the draw for this
 editor session; `-gi.draw.enabled 0` on the command line switches it off at start.
 
 | Name | Default | |

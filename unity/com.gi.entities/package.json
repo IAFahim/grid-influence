@@ -24,7 +24,7 @@
         },
         {
             "displayName": "Stealth",
-            "description": "Vision-cone guards, a noisy player, run pulses, and a Nearest binding that wakes them.",
+            "description": "Vision-cone guards that turn to a player they see, a noisy player, run pulses, and a Nearest binding that wakes them.",
             "path": "Samples~/Stealth"
         },
         {
