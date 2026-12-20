@@ -1,0 +1,46 @@
+name: Upload reviewed preview assets
+on:
+  push:
+    branches: [codex/31-release-baseline]
+permissions:
+  contents: write
+  actions: read
+jobs:
+  publish:
+    if: github.repository == 'IAFahim/grid-influence' && github.actor == github.repository_owner && github.triggering_actor == github.repository_owner && !github.event.deleted
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    env:
+      GH_REPO: IAFahim/grid-influence
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - name: Fetch and verify the reviewed media
+        shell: bash
+        run: |
+          set -euo pipefail
+          curl -fsSL --retry 3 "https://raw.githubusercontent.com/IAFahim/studio/66f8f60632026e287a854d032b29ba409cb9df9b/Assets/Studio/Editor/Previews/grid-influence%20-%20Crowd.jpg" -o crowd-v1.jpg
+          echo "e1f2ac5c0128ea6156e423f069f637b4f8610acfa1629349685497f2b2f684a0  crowd-v1.jpg" | sha256sum -c -
+          curl -fsSL --retry 3 "https://raw.githubusercontent.com/IAFahim/studio/66f8f60632026e287a854d032b29ba409cb9df9b/docs/previews/crowd.png" -o crowd-v1.png
+          echo "55c5540faef48180228b5c318f7fd9666ffcd051f4423cbae83433697e93a68d  crowd-v1.png" | sha256sum -c -
+          curl -fsSL --retry 3 "https://raw.githubusercontent.com/IAFahim/studio/66f8f60632026e287a854d032b29ba409cb9df9b/Assets/Studio/Editor/Previews/grid-influence%20-%20Read.jpg" -o read-v1.jpg
+          echo "e66abade865d4f641bce0824be48df149765c91b3e153b72ff40d9f887116088  read-v1.jpg" | sha256sum -c -
+          curl -fsSL --retry 3 "https://raw.githubusercontent.com/IAFahim/studio/66f8f60632026e287a854d032b29ba409cb9df9b/docs/previews/read.png" -o read-v1.png
+          echo "28868baa1f97038fdbf7961a25ab5f3d7e6930b7b7a4a81091e6d95768375d80  read-v1.png" | sha256sum -c -
+          curl -fsSL --retry 3 "https://raw.githubusercontent.com/IAFahim/studio/66f8f60632026e287a854d032b29ba409cb9df9b/Assets/Studio/Editor/Previews/grid-influence%20-%20Stealth.jpg" -o stealth-v1.jpg
+          echo "35226b854b4e661b20f6650c760273a5901eef1d3004d267901f19405f238724  stealth-v1.jpg" | sha256sum -c -
+          curl -fsSL --retry 3 "https://raw.githubusercontent.com/IAFahim/studio/66f8f60632026e287a854d032b29ba409cb9df9b/docs/previews/stealth.png" -o stealth-v1.png
+          echo "c8115dedae45fa3f8d19b8ffcd0cd4d600e9377274e96343b0238ee080de4860  stealth-v1.png" | sha256sum -c -
+          curl -fsSL --retry 3 "https://raw.githubusercontent.com/IAFahim/studio/66f8f60632026e287a854d032b29ba409cb9df9b/Assets/Studio/Editor/Previews/grid-influence%20-%20Territory.jpg" -o territory-v1.jpg
+          echo "8d75ef697f9150b568afd3676e163b37a93033219a9f819b1139c577fee817ec  territory-v1.jpg" | sha256sum -c -
+          curl -fsSL --retry 3 "https://raw.githubusercontent.com/IAFahim/studio/66f8f60632026e287a854d032b29ba409cb9df9b/docs/previews/territory.png" -o territory-v1.png
+          echo "01964f007cfc7a689e81099316bb236b2ce39b364b572e127a911226a0e7fdd0  territory-v1.png" | sha256sum -c -
+      - name: Add only new release assets
+        shell: bash
+        run: |
+          set -euo pipefail
+          if ! gh release view media --json isPrerelease >/dev/null 2>&1; then
+            gh release create media --target 4003cd59e813e7de83b20d1d41f2a8834a8c6af5 --prerelease --latest=false --title "Studio demo media" --notes "Silent previews and stills for the Studio demo browser. This pre-release contains media only."
+          fi
+          test "$(gh release view media --json isPrerelease --jq .isPrerelease)" = true
+          gh release upload media crowd-v1.jpg crowd-v1.png read-v1.jpg read-v1.png stealth-v1.jpg stealth-v1.png territory-v1.jpg territory-v1.png
+          gh release view media --json assets --jq '.assets[] | [.name, .size, .digest] | @tsv'
