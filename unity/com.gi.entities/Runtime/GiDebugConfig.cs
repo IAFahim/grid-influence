@@ -42,7 +42,7 @@ namespace Gi.Entities
 
         [GiConfigVar("gi.record.keyframe", 120, "Ticks between flight recorder keyframes.")]
         public static readonly SharedStatic<int> RecordKeyframe = SharedStatic<int>.GetOrCreate<RecordKeyframeKey>();
-        [GiConfigVar("gi.draw.enabled", true, "Master toggle for the runtime Gi field draw in the game view.")]
+        [GiConfigVar("gi.draw.enabled", true, "Master toggle for the runtime Gi field draw in the game view: BovineLabs Quill when it is installed, otherwise overlay meshes in the Editor and players compiled with UNITY_ENABLE_CHECKS.")]
         public static readonly SharedStatic<bool> DrawEnabled = SharedStatic<bool>.GetOrCreate<DrawEnabledTag>();
 
         [GiConfigVar("gi.draw.layer", 0, "Layer index the runtime field draw shows its heat for.")]
@@ -63,7 +63,7 @@ namespace Gi.Entities
         [GiConfigVar("gi.draw.bindings", true, "Draw live binding results: gradient arrows, max lines, nearest links.")]
         public static readonly SharedStatic<bool> DrawBindings = SharedStatic<bool>.GetOrCreate<DrawBindingsTag>();
 
-        [GiConfigVar("gi.draw.values", false, "Label each heat tile with its strongest value.")]
+        [GiConfigVar("gi.draw.values", false, "Label each heat tile with its strongest value. Needs BovineLabs Quill; the GL draw has no text.")]
         public static readonly SharedStatic<bool> DrawValues = SharedStatic<bool>.GetOrCreate<DrawValuesTag>();
 
         [GiConfigVar("gi.draw.cull", true, "Frustum-cull tiles, sources and binding results against the draw camera.")]
@@ -114,7 +114,7 @@ namespace Gi.Entities
         [GiConfigVar("gi.draw.binding-nearest", 1f, 0.6f, 0.15f, 0.9f, "Nearest binding link and reach circle colour.")]
         public static readonly SharedStatic<Color> DrawBindingNearest = SharedStatic<Color>.GetOrCreate<DrawBindingNearestTag>();
 
-        [GiConfigVar("gi.draw.value-color", 1f, 1f, 1f, 0.9f, "Tile value label colour.")]
+        [GiConfigVar("gi.draw.value-color", 1f, 1f, 1f, 0.9f, "Tile value label colour. Needs BovineLabs Quill; the GL draw has no text.")]
         public static readonly SharedStatic<Color> DrawValueColor = SharedStatic<Color>.GetOrCreate<DrawValueColorTag>();
 
         private struct DrawEnabledTag
