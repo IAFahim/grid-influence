@@ -12,17 +12,16 @@ namespace Gi.Entities.Samples.Stealth
     public partial struct StealthGuardSystem : ISystem
     {
         private EntityQuery _guards;
-        private EntityQuery _seenPlayers;
         private ComponentLookup<StealthAlert> _alerts;
 
         public void OnCreate(ref SystemState state)
         {
-            _guards = state.GetEntityQuery(ComponentType.ReadWrite<StealthGuard>(), ComponentType.ReadWrite<LocalTransform>(),
-                ComponentType.ReadOnly<StealthAlert>());
-            _seenPlayers = state.GetEntityQuery(ComponentType.ReadOnly<StealthPlayer>(), ComponentType.ReadOnly<LocalTransform>(),
-                ComponentType.ReadOnly<GiSensorFound>());
+            _guards = new EntityQueryBuilder(Allocator.Temp)
+                .WithAllRW<StealthGuard, LocalTransform>()
+                .WithPresent<StealthAlert>()
+                .Build(ref state);
             state.RequireForUpdate(_guards);
-            _alerts = state.GetComponentLookup<StealthAlert>();
+            _alerts = state.GetComponentLookup<StealthAlert>(true);
         }
 
         [BurstCompile]
@@ -30,17 +29,16 @@ namespace Gi.Entities.Samples.Stealth
         {
             _alerts.Update(ref state);
             var seenPlayer = float2.zero;
-            var playerSeen = !_seenPlayers.IsEmpty;
-            if (playerSeen)
+            var playerSeen = false;
+            foreach (var transform in SystemAPI.Query<RefRO<LocalTransform>>().WithAll<StealthPlayer, GiSensorFound>())
             {
-                var seenTransforms = _seenPlayers.ToComponentDataArray<LocalTransform>(Allocator.Temp);
-                seenPlayer = new float2(seenTransforms[0].Position.x, seenTransforms[0].Position.z);
-                seenTransforms.Dispose();
+                seenPlayer = transform.ValueRO.Position.xz;
+                playerSeen = true;
+                break;
             }
 
             state.Dependency = new StealthGuardJob
             {
-                DeltaTime = SystemAPI.Time.DeltaTime,
                 Time = (float)SystemAPI.Time.ElapsedTime,
                 Alerts = _alerts,
                 PlayerSeen = playerSeen,
@@ -51,9 +49,8 @@ namespace Gi.Entities.Samples.Stealth
         [BurstCompile]
         private partial struct StealthGuardJob : IJobEntity
         {
-            public float DeltaTime;
             public float Time;
-            public ComponentLookup<StealthAlert> Alerts;
+            [ReadOnly] public ComponentLookup<StealthAlert> Alerts;
             public bool PlayerSeen;
             public float2 SeenPlayer;
 

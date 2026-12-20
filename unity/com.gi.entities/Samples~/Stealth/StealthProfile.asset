@@ -54,3 +54,31 @@ MonoBehaviour:
     ThresholdField:
       Type: 
       Field: 
+  - Kind: 5
+    Layer: {fileID: 11400000, guid: 5c6b6a73c3102d5509bcc0dbb7deb610, type: 2}
+    ExcludeSelf: 0
+    Period: 0
+    Since: 0
+    Reach: 0
+    Threshold: 0
+    Value:
+      Type: Gi.Entities.GiSensorNearest, Gi.Entities, Version=0.0.0.0, Culture=neutral, PublicKeyToken=null
+      Field: Value
+    Gradient:
+      Type: 
+      Field: 
+    Total:
+      Type: 
+      Field: 
+    Position:
+      Type: Gi.Entities.GiSensorNearest, Gi.Entities, Version=0.0.0.0, Culture=neutral, PublicKeyToken=null
+      Field: Position
+    Coverage:
+      Type: Gi.Entities.GiSensorFound, Gi.Entities, Version=0.0.0.0, Culture=neutral, PublicKeyToken=null
+      Field: 
+    ReachField:
+      Type: Gi.Entities.GiSensorNearest, Gi.Entities, Version=0.0.0.0, Culture=neutral, PublicKeyToken=null
+      Field: Reach
+    ThresholdField:
+      Type: Gi.Entities.GiSensorNearest, Gi.Entities, Version=0.0.0.0, Culture=neutral, PublicKeyToken=null
+      Field: Threshold

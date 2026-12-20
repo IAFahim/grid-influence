@@ -10,6 +10,24 @@ namespace Gi;
 internal static unsafe class SimdOps
 {
     [MethodImpl(Jit.Inline)]
+    internal static Vector256<int> TruncateToInt32OrMin(Vector256<float> value)
+    {
+        return Avx.IsSupported
+            ? Avx.ConvertToVector256Int32WithTruncation(value)
+            : Vector256.Create(
+                TruncateToInt32OrMin(value.GetElement(0)), TruncateToInt32OrMin(value.GetElement(1)),
+                TruncateToInt32OrMin(value.GetElement(2)), TruncateToInt32OrMin(value.GetElement(3)),
+                TruncateToInt32OrMin(value.GetElement(4)), TruncateToInt32OrMin(value.GetElement(5)),
+                TruncateToInt32OrMin(value.GetElement(6)), TruncateToInt32OrMin(value.GetElement(7)));
+    }
+
+    [MethodImpl(Jit.Inline)]
+    private static int TruncateToInt32OrMin(float value)
+    {
+        return value >= int.MinValue && value < -(float)int.MinValue ? (int)value : int.MinValue;
+    }
+
+    [MethodImpl(Jit.Inline)]
     internal static Vector256<short> PackSaturate(Vector256<int> first, Vector256<int> second)
     {
         if (Avx2.IsSupported)
@@ -24,8 +42,10 @@ internal static unsafe class SimdOps
     internal static Vector128<short> PackSaturate(Vector128<int> lower, Vector128<int> upper)
     {
         if (Sse2.IsSupported) return Sse2.PackSignedSaturate(lower, upper);
+#if !GI_HOSTED
         if (AdvSimd.IsSupported)
             return AdvSimd.ExtractNarrowingSaturateUpper(AdvSimd.ExtractNarrowingSaturateLower(lower), upper);
+#endif
 
         var src = stackalloc int[8];
         var dst = stackalloc short[8];
