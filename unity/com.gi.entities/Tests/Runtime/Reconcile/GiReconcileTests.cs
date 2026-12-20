@@ -125,6 +125,42 @@ namespace Gi.Entities.Tests
         }
 
         [Test]
+        public void PausingAnEmitterKeepsItsCleanupStateUntilTheEmitterIsRemoved()
+        {
+            using var fixture = new GiEcsFixture();
+            fixture.SetStandardProfile();
+            var entity = fixture.CreateEmitter(0, 0, 6, 30f, 30f);
+            fixture.Tick();
+            fixture.Complete();
+            var before = fixture.Manager.GetComponentOrderVersion<GiSource>();
+            var placed = fixture.Manager.GetComponentData<GiSource>(entity);
+            Assert.That(placed.Placed, Is.True);
+
+            fixture.Manager.SetComponentEnabled<GiEmitter>(entity, false);
+            fixture.Tick(4);
+            fixture.Complete();
+            Assert.That(GiWorld.TryGetSourceSpec(fixture.Frame.World, placed.Id, out _), Is.False);
+            Assert.That(fixture.Manager.HasComponent<GiSource>(entity), Is.True);
+            Assert.That(fixture.Manager.GetComponentData<GiSource>(entity).Placed, Is.False);
+            Assert.That(fixture.Manager.GetComponentOrderVersion<GiSource>(), Is.EqualTo(before));
+
+            fixture.Manager.SetComponentEnabled<GiEmitter>(entity, true);
+            fixture.Tick(2);
+            fixture.Complete();
+            Assert.That(fixture.Manager.GetComponentData<GiSource>(entity).Placed, Is.True);
+            Assert.That(fixture.Manager.GetComponentOrderVersion<GiSource>(), Is.EqualTo(before));
+
+            var resumed = fixture.Manager.GetComponentData<GiSource>(entity);
+            fixture.Manager.RemoveComponent<GiEmitter>(entity);
+            fixture.Tick();
+            fixture.Complete();
+            Assert.That(GiWorld.TryGetSourceSpec(fixture.Frame.World, resumed.Id, out _), Is.False);
+            fixture.Tick();
+            fixture.Complete();
+            Assert.That(fixture.Manager.HasComponent<GiSource>(entity), Is.False);
+        }
+
+        [Test]
         public void ADisabledTagRemovesAndRemovingItPlacesAgain()
         {
             using var fixture = new GiEcsFixture();

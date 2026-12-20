@@ -28,7 +28,16 @@ set -e
 
 errors=$(grep -cE 'error CS[0-9]+' "$log" || true)
 burst=$(grep -c 'Burst error' "$log" || true)
-built=$(grep -cE 'Tundra build success' "$log" || true)
+built=0
+if grep -q 'Tundra build success' "$log"; then
+    built=1
+elif grep -q '^MSBuild project cache:' "$log" &&
+    grep -q '^AssetDatabase: script compilation time:' "$log" &&
+    grep -q '^Exiting batchmode successfully' "$log" &&
+    [ -s "$project/Library/ScriptAssemblies/Gi.Entities.dll" ] &&
+    [ -s "$project/Library/ScriptAssemblies/Gi.Entities.Tests.dll" ]; then
+    built=1
+fi
 
 grep -E 'error CS[0-9]+' "$log" | sort -u | head -40 || true
 grep 'Burst error' "$log" | sort -u | head -40 || true
