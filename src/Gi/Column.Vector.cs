@@ -270,7 +270,7 @@ public static unsafe partial class World
     [MethodImpl(Jit.Hot)]
     private static void PrefetchBlock(in ColumnField f, ColumnBlock* b, bool vertical)
     {
-        if (!System.Runtime.Intrinsics.X86.Sse.IsSupported || b->Changes < ScatterChanges || f.Table == null) return;
+        if (!Sse.IsSupported || b->Changes < ScatterChanges || f.Table == null) return;
 
         var tiles = b->Tiles;
         var locals = b->Locals;
@@ -284,11 +284,11 @@ public static unsafe partial class World
             if (index < 0) continue;
 
             var at = f.Pages + ((nuint)index << PageShift) + (nuint)locals[l] * sizeof(short);
-            System.Runtime.Intrinsics.X86.Sse.Prefetch0(at);
+            Sse.Prefetch0(at);
             if (!vertical) continue;
 
-            System.Runtime.Intrinsics.X86.Sse.Prefetch0(at - TileBake.TileSize * sizeof(short));
-            System.Runtime.Intrinsics.X86.Sse.Prefetch0(at + TileBake.TileSize * sizeof(short));
+            Sse.Prefetch0(at - TileBake.TileSize * sizeof(short));
+            Sse.Prefetch0(at + TileBake.TileSize * sizeof(short));
         }
     }
 
