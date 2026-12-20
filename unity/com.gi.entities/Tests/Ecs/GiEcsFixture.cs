@@ -93,6 +93,17 @@ namespace Gi.Entities.Tests
             Simulation.SortSystems();
             return draw;
         }
+#elif UNITY_EDITOR || UNITY_ENABLE_CHECKS
+        public SystemHandle AddFieldDraw()
+        {
+            var presentation = World.GetOrCreateSystemManaged<PresentationSystemGroup>();
+            Simulation.AddSystemToUpdateList(presentation);
+            var draw = World.GetOrCreateSystem<Presentation.GiFieldGlDrawSystem>();
+            presentation.AddSystemToUpdateList(draw);
+            presentation.SortSystems();
+            Simulation.SortSystems();
+            return draw;
+        }
 #endif
 
         public void AddTransformSystems()

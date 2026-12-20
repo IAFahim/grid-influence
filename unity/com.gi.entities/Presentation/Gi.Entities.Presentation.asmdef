@@ -19,6 +19,12 @@
     ],
     "autoReferenced": true,
     "defineConstraints": [],
-    "versionDefines": [],
+    "versionDefines": [
+        {
+            "name": "com.bovinelabs.quill",
+            "expression": "",
+            "define": "GI_QUILL"
+        }
+    ],
     "noEngineReferences": false
 }

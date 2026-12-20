@@ -55,6 +55,20 @@ namespace Gi.Entities.Editor
             SceneView.RepaintAll();
         }
 
+        [MenuItem("Gi/Toggle Game View Field Draw")]
+        private static void ToggleFieldDraw()
+        {
+            GiDebugConfig.DrawEnabled.Data = !GiDebugConfig.DrawEnabled.Data;
+            SceneView.RepaintAll();
+        }
+
+        [MenuItem("Gi/Toggle Game View Field Draw", true)]
+        private static bool FieldDrawChecked()
+        {
+            Menu.SetChecked("Gi/Toggle Game View Field Draw", GiDebugConfig.DrawEnabled.Data);
+            return true;
+        }
+
         internal static void ShowLayer(string world, int grid, int layer)
         {
             var info = GiInspectorBoard.Find(world);
