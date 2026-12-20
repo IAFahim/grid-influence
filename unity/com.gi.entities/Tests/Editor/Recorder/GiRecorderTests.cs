@@ -288,5 +288,30 @@ namespace Gi.Entities.Editor.Tests
                 Object.DestroyImmediate(window);
             }
         }
+
+        [Test]
+        public void TheRecorderCompressesWithLz4OnlyWhenBovineLabsCoreIsInstalled()
+        {
+            var raw = new byte[4096];
+            for (var i = 0; i < raw.Length; i++) raw[i] = (byte)(i % 7);
+            var codec = GiLz4Codec.Create();
+#if GI_BOVINELABS_CORE
+            Assert.That(GiLz4Codec.Available, Is.True);
+            Assert.That(codec, Is.TypeOf<GiLz4Codec>());
+#else
+            Assert.That(GiLz4Codec.Available, Is.False);
+            Assert.That(codec, Is.TypeOf<GiStoredCodec>());
+#endif
+            var packed = new byte[System.Math.Max(codec.Bound(raw.Length), raw.Length)];
+            var length = codec.Compress(raw, raw.Length, packed);
+#if GI_BOVINELABS_CORE
+            Assert.That(length, Is.LessThan(raw.Length));
+#else
+            Assert.That(length, Is.EqualTo(raw.Length));
+#endif
+            var unpacked = new byte[raw.Length];
+            Assert.That(codec.Decompress(packed, length, unpacked, raw.Length), Is.True);
+            Assert.That(unpacked, Is.EqualTo(raw));
+        }
     }
 }

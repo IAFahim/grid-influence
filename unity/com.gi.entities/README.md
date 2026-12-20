@@ -12,7 +12,7 @@ The public surface is four handles — `World`, `Grid`, `Layer`, `Stamp` — and
 
 - Unity **7000.0.0a22** (CoreCLR editor or IL2CPP; there is no Mono in Unity 7).
 - The builtin Entities, Collections, Burst and Mathematics modules of that editor.
-- Zero external package dependencies. Optional integrations activate automatically when installed or explicitly defined: `GI_QUILL` (debug field draw), `GI_SAVANNA` (save tags), `GI_BOVINELABS_CORE`.
+- Zero external package dependencies. Optional integrations activate automatically when installed or explicitly defined: `GI_QUILL` (BovineLabs Quill installed: debug field draw), `GI_SAVANNA` (BovineLabs Core installed: save tags), `GI_BOVINELABS_CORE` (BovineLabs Core installed: LZ4 flight recorder).
 
 ## Install
 
@@ -110,7 +110,12 @@ Import them from the Package Manager's Samples list, open the scene, press Play.
 ## Performance
 
 Measured numbers, method and known misses live in [`unity/perf.md`](../perf.md) in the repository.
-On Unity 7 (CoreCLR), `com.gi.entities` loads the vector CoreCLR `Gi` plugin and runs `Process`, `Apply`, `Sync`, `Splat`, and `Sense` jobs under Burst.
+On Unity 7 with CoreCLR, `com.gi.entities` loads the vector CoreCLR `Gi` plugin. The field
+jobs for `Process`, `Apply`, and `Sync` opt into Burst by default. The jobs that write splats
+and read sense results run as managed jobs by default. To test those two jobs with Burst on
+a newer editor, add `GI_BURST_SPLAT` and `GI_BURST_SENSE` to Scripting Define Symbols.
+IL2CPP players load the portable plugin and opt all five field jobs into Burst.
+Recording uses managed wrappers for the jobs that capture data.
 
 ## License
 

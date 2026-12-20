@@ -42,7 +42,7 @@ namespace Gi.Entities
 
         [GiConfigVar("gi.record.keyframe", 120, "Ticks between flight recorder keyframes.")]
         public static readonly SharedStatic<int> RecordKeyframe = SharedStatic<int>.GetOrCreate<RecordKeyframeKey>();
-        [GiConfigVar("gi.draw.enabled", true, "Master toggle for the runtime Gi field draw in the game view: BovineLabs Quill when it is installed, otherwise GL lines in the editor and development builds.")]
+        [GiConfigVar("gi.draw.enabled", true, "Master toggle for the runtime Gi field draw in the game view: BovineLabs Quill when it is installed, otherwise GL lines in the Editor and players compiled with UNITY_ENABLE_CHECKS.")]
         public static readonly SharedStatic<bool> DrawEnabled = SharedStatic<bool>.GetOrCreate<DrawEnabledTag>();
 
         [GiConfigVar("gi.draw.layer", 0, "Layer index the runtime field draw shows its heat for.")]

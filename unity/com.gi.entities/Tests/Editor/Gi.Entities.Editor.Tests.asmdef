@@ -2,6 +2,7 @@
     "name": "Gi.Entities.Editor.Tests",
     "rootNamespace": "Gi.Entities.Editor.Tests",
     "references": [
+        "BovineLabs.Core",
         "Gi.Entities",
         "Gi.Entities.Authoring",
         "Gi.Entities.Authoring.Bakers",
@@ -39,6 +40,11 @@
             "name": "com.bovinelabs.core",
             "expression": "",
             "define": "GI_SAVANNA"
+        },
+        {
+            "name": "com.bovinelabs.core",
+            "expression": "",
+            "define": "GI_BOVINELABS_CORE"
         }
     ],
     "noEngineReferences": false

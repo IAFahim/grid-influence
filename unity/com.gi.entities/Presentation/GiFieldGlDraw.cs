@@ -1,4 +1,4 @@
-#if !GI_QUILL && (UNITY_EDITOR || DEVELOPMENT_BUILD)
+#if !GI_QUILL && (UNITY_EDITOR || UNITY_ENABLE_CHECKS)
 using System;
 using Unity.Collections;
 using Unity.Jobs;
@@ -193,7 +193,6 @@ namespace Gi.Entities.Presentation
             }
 
             RenderPipelineManager.endCameraRendering += OnEndCameraRendering;
-            Camera.onPostRender += OnPostRender;
         }
 
         public NativeList<GiDrawVertex> Lines;
@@ -207,11 +206,6 @@ namespace Gi.Entities.Presentation
         public bool CanDraw => _material != null;
 
         private void OnEndCameraRendering(ScriptableRenderContext context, Camera camera)
-        {
-            Draw(camera);
-        }
-
-        private void OnPostRender(Camera camera)
         {
             Draw(camera);
         }
@@ -254,7 +248,6 @@ namespace Gi.Entities.Presentation
 
             _disposed = true;
             RenderPipelineManager.endCameraRendering -= OnEndCameraRendering;
-            Camera.onPostRender -= OnPostRender;
             Pending.Complete();
             Lines.Dispose();
             Quads.Dispose();

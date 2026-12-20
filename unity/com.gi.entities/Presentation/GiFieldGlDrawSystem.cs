@@ -1,4 +1,4 @@
-#if !GI_QUILL && (UNITY_EDITOR || DEVELOPMENT_BUILD)
+#if !GI_QUILL && (UNITY_EDITOR || UNITY_ENABLE_CHECKS)
 using System;
 using System.Runtime.InteropServices;
 using Unity.Burst;

@@ -93,7 +93,7 @@ namespace Gi.Entities.Tests
             Simulation.SortSystems();
             return draw;
         }
-#elif UNITY_EDITOR || DEVELOPMENT_BUILD
+#elif UNITY_EDITOR || UNITY_ENABLE_CHECKS
         public SystemHandle AddFieldDraw()
         {
             var presentation = World.GetOrCreateSystemManaged<PresentationSystemGroup>();
