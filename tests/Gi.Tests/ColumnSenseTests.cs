@@ -40,6 +40,43 @@ public sealed class ColumnSenseTests : IDisposable
     }
 
     [Fact]
+    public unsafe void ValueAndGradientColumnsMatchScalarAtGridAndFloatBoundaries()
+    {
+        float[] xs = [39.999f, 40f, 40.999f, 41f, 127.999f, 128f, -float.Epsilon, 0f,
+            float.PositiveInfinity, float.MinValue, float.NaN, float.MaxValue, 2f, 40f, 41f, 60f, 64f];
+        float[] ys = [40f, 40f, 40f, 41f, 64f, 64f, 40f, 40f,
+            42f, 43f, 44f, 45f, float.NegativeInfinity, float.NaN, 0f, 127f, 64f];
+        Span<short> values = stackalloc short[xs.Length];
+        Span<short> valuesWithGradient = stackalloc short[xs.Length];
+        Span<float> gradientX = stackalloc float[xs.Length];
+        Span<float> gradientY = stackalloc float[xs.Length];
+        ulong valueCoverage;
+        ulong gradientCoverage;
+        fixed (float* x = xs, y = ys, gx = gradientX, gy = gradientY)
+        fixed (short* value = values, valueWithGradient = valuesWithGradient)
+        {
+            Assert.Equal(World.ReadStatus.Partial,
+                World.SenseColumn(_world, _layer, x, y, xs.Length, value, &valueCoverage));
+            Assert.Equal(World.ReadStatus.Partial,
+                World.SenseGradientColumn(_world, _layer, x, y, null, xs.Length, valueWithGradient, gx, gy,
+                    &gradientCoverage));
+        }
+
+        for (var i = 0; i < xs.Length; i++)
+        {
+            var valueCovered = World.TrySense(_world, _layer, xs[i], ys[i], out var expected);
+            var gradientCovered = World.TrySenseGradient(_world, _layer, xs[i], ys[i], out var gx, out var gy);
+            var bit = 1ul << i;
+            Assert.Equal(valueCovered, (valueCoverage & bit) != 0);
+            Assert.Equal(gradientCovered, (gradientCoverage & bit) != 0);
+            Assert.Equal(expected, values[i]);
+            Assert.Equal(expected, valuesWithGradient[i]);
+            Assert.Equal(gx, gradientX[i]);
+            Assert.Equal(gy, gradientY[i]);
+        }
+    }
+
+    [Fact]
     public unsafe void SenseColumnWithExcludes_MatchesScalarSense()
     {
         const int count = 48;
