@@ -1,6 +1,7 @@
 #if NET
 using System.Runtime.CompilerServices;
 using System.Runtime.Intrinsics;
+using System.Runtime.Intrinsics.X86;
 
 namespace Gi;
 
@@ -32,10 +33,10 @@ public static unsafe partial class World
         for (; i + 8 <= count; i += 8)
         {
             var cx = Vector256.ShiftRightArithmetic(
-                Vector256.ConvertToInt32Native(Vector256.Floor((Vector256.Load(xs + i) - originX) * scale)),
+                SimdOps.TruncateToInt32OrMin(Vector256.Floor((Vector256.Load(xs + i) - originX) * scale)),
                 8);
             var cy = Vector256.ShiftRightArithmetic(
-                Vector256.ConvertToInt32Native(Vector256.Floor((Vector256.Load(ys + i) - originY) * scale)),
+                SimdOps.TruncateToInt32OrMin(Vector256.Floor((Vector256.Load(ys + i) - originY) * scale)),
                 8);
             var inside = Vector256.Equals((cx | cy) & outside, zero);
             var border = Vector256.Equals(cx, zero) | Vector256.Equals(cx, last) | Vector256.Equals(cy, zero) |
@@ -291,6 +292,16 @@ public static unsafe partial class World
         }
     }
 
+    [MethodImpl(Jit.Inline)]
+    private static Vector128<int> QuantizeCellIndices128(Vector128<float> scaled)
+    {
+        var floored = Vector128.Floor(scaled);
+        var fixedPoint = Sse2.IsSupported
+            ? Sse2.ConvertToVector128Int32WithTruncation(floored)
+            : Vector128.ConvertToInt32(floored);
+        return Vector128.ShiftRightArithmetic(fixedPoint, 8);
+    }
+
     [MethodImpl(Jit.Hot)]
     private static int QuantizeLanes128(in ColumnField f, float* xs, float* ys, ColumnBlock* b)
     {
@@ -321,8 +332,8 @@ public static unsafe partial class World
             var sy = (Vector128.Load(ys + i) - originY) * scale;
             var finite = (Vector128.LessThanOrEqual(Vector128.Abs(sx), maxPos) &
                           Vector128.LessThanOrEqual(Vector128.Abs(sy), maxPos)).AsInt32();
-            var cx = Vector128.ShiftRightArithmetic(Vector128.ConvertToInt32Native(Vector128.Floor(sx)), 8);
-            var cy = Vector128.ShiftRightArithmetic(Vector128.ConvertToInt32Native(Vector128.Floor(sy)), 8);
+            var cx = QuantizeCellIndices128(sx);
+            var cy = QuantizeCellIndices128(sy);
             var inside = Vector128.Equals((cx | cy) & outside, zero) & finite;
             var border = Vector128.Equals(cx, zero) | Vector128.Equals(cx, last) | Vector128.Equals(cy, zero) |
                          Vector128.Equals(cy, last);
