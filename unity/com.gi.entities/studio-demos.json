@@ -1,0 +1,162 @@
+{
+  "demos": [
+    {
+      "sample": "Crowd",
+      "scene": "Crowd",
+      "shows": "A crowd streams along the edge of a noisy area.",
+      "changes": "Agents leave a trail of noise that changes where others move.",
+      "tryIt": "Open Gi > Field Window. Compare the cells near the orange edge with the paths the crowd takes.",
+      "media": [
+        {
+          "kind": "video",
+          "url": "https://github.com/IAFahim/grid-influence/releases/download/media/crowd-v2.jpg",
+          "title": "Watch",
+          "seconds": 5,
+          "captions": [
+            {
+              "start": 0,
+              "end": 1.7,
+              "text": "Each moving agent adds noise."
+            },
+            {
+              "start": 1.7,
+              "end": 3.45,
+              "text": "Watch the arrows bend along the edge."
+            },
+            {
+              "start": 3.45,
+              "end": 5,
+              "text": "The crowd shifts as the field changes."
+            }
+          ]
+        },
+        {
+          "kind": "image",
+          "url": "https://github.com/IAFahim/grid-influence/releases/download/media/crowd-v2.png",
+          "title": "Still"
+        }
+      ]
+    },
+    {
+      "sample": "Read",
+      "scene": "Read",
+      "shows": "Small lights move across a changing field.",
+      "changes": "Each light samples the value under it and changes colour as it moves.",
+      "tryIt": "Watch a light cross into the field. Check the cell under it in Gi > Field Window.",
+      "media": [
+        {
+          "kind": "video",
+          "url": "https://github.com/IAFahim/grid-influence/releases/download/media/read-v2.jpg",
+          "title": "Watch",
+          "seconds": 8,
+          "captions": [
+            {
+              "start": 0,
+              "end": 3,
+              "text": "The dots move across the grid."
+            },
+            {
+              "start": 3,
+              "end": 5.5,
+              "text": "Each dot reads the value under it."
+            },
+            {
+              "start": 5.5,
+              "end": 8,
+              "text": "Positive values turn the marker yellow."
+            }
+          ]
+        },
+        {
+          "kind": "image",
+          "url": "https://github.com/IAFahim/grid-influence/releases/download/media/read-v2.png",
+          "title": "Still"
+        }
+      ]
+    },
+    {
+      "sample": "Stealth",
+      "scene": "Stealth",
+      "shows": "A moving player makes noise near patrolling guards.",
+      "changes": "Running makes the player easier for nearby guards to hear.",
+      "tryIt": "Walk with WASD, then hold Shift. Compare the Noise layer in Gi > Field Window.",
+      "media": [
+        {
+          "kind": "video",
+          "url": "https://github.com/IAFahim/grid-influence/releases/download/media/stealth-v2.jpg",
+          "title": "Watch",
+          "seconds": 6,
+          "captions": [
+            {
+              "start": 0,
+              "end": 1.25,
+              "text": "Follow the cyan player."
+            },
+            {
+              "start": 1.25,
+              "end": 2.4,
+              "text": "Hold Shift to make more noise."
+            },
+            {
+              "start": 2.4,
+              "end": 4.38,
+              "text": "Run inside the guard’s ring."
+            },
+            {
+              "start": 4.38,
+              "end": 6,
+              "text": "Walk back out of range."
+            }
+          ]
+        },
+        {
+          "kind": "image",
+          "url": "https://github.com/IAFahim/grid-influence/releases/download/media/stealth-v2.png",
+          "title": "Still"
+        }
+      ]
+    },
+    {
+      "sample": "Territory",
+      "scene": "Territory",
+      "shows": "Two teams compete for the same border.",
+      "changes": "Disabling one source lets the opposing colour spread into its territory.",
+      "tryIt": "Open the field in Gi > Field Window. Disable an emitter and watch the border shift toward its old position.",
+      "media": [
+        {
+          "kind": "video",
+          "url": "https://github.com/IAFahim/grid-influence/releases/download/media/territory-v2.jpg",
+          "title": "Watch",
+          "seconds": 8,
+          "captions": [
+            {
+              "start": 0,
+              "end": 2,
+              "text": "Watch the red and blue sources compete."
+            },
+            {
+              "start": 2,
+              "end": 4,
+              "text": "One emitter switches off."
+            },
+            {
+              "start": 4,
+              "end": 6,
+              "text": "Nearby banners change sides."
+            },
+            {
+              "start": 6,
+              "end": 8,
+              "text": "The next source goes quiet."
+            }
+          ]
+        },
+        {
+          "kind": "image",
+          "url": "https://github.com/IAFahim/grid-influence/releases/download/media/territory-v2.png",
+          "title": "Still"
+        }
+      ]
+    }
+  ]
+}
