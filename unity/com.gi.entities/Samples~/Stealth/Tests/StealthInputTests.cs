@@ -1,8 +1,13 @@
 using System;
 using NUnit.Framework;
+using Unity.Core;
+using Unity.Entities;
+using Unity.Mathematics;
+using Unity.Transforms;
 using UnityEngine;
 using UnityEngine.InputSystem;
 using UnityEngine.InputSystem.Controls;
+using EcsWorld = Unity.Entities.World;
 
 namespace Gi.Entities.Samples.Stealth.Tests
 {
@@ -111,6 +116,71 @@ namespace Gi.Entities.Samples.Stealth.Tests
             SetKeyInfo(Key.A, "q");
             Assert.That(StealthReadout.Text(keyboard), Does.StartWith("Move with ZQSD or arrows."));
             Assert.That(StealthReadout.Text(null), Does.StartWith("Move with WASD or arrows."));
+        }
+    }
+
+    public sealed class StealthGuardTests
+    {
+        [Test]
+        public void AGuardSweepsWhenEveryAlertIsDisabled()
+        {
+            using var world = new EcsWorld(nameof(AGuardSweepsWhenEveryAlertIsDisabled));
+            var guard = CreateGuard(world.EntityManager, false);
+            var system = world.GetOrCreateSystem<StealthGuardSystem>();
+
+            Update(world, system, 0);
+            Faces(world.EntityManager, guard, new float3(1f, 0f, 0f));
+            Update(world, system, 1);
+            Faces(world.EntityManager, guard, new float3(0f, 0f, 1f));
+        }
+
+        [Test]
+        public void SightOverridesSweepAndHearingOnlyWhileFoundIsEnabled()
+        {
+            using var world = new EcsWorld(nameof(SightOverridesSweepAndHearingOnlyWhileFoundIsEnabled));
+            var manager = world.EntityManager;
+            var sweeping = CreateGuard(manager, false);
+            var hearing = CreateGuard(manager, true);
+            var player = manager.CreateEntity(typeof(StealthPlayer), typeof(LocalTransform), typeof(GiSensorFound));
+            manager.SetComponentData(player, LocalTransform.FromPosition(0f, 0f, -4f));
+            manager.SetComponentEnabled<GiSensorFound>(player, false);
+            var system = world.GetOrCreateSystem<StealthGuardSystem>();
+
+            Update(world, system, 0);
+            Faces(manager, sweeping, new float3(1f, 0f, 0f));
+            Faces(manager, hearing, new float3(-1f, 0f, 0f));
+
+            manager.SetComponentEnabled<GiSensorFound>(player, true);
+            Update(world, system, 1);
+            Faces(manager, sweeping, new float3(0f, 0f, -1f));
+            Faces(manager, hearing, new float3(0f, 0f, -1f));
+
+            manager.SetComponentEnabled<GiSensorFound>(player, false);
+            Update(world, system, 1);
+            Faces(manager, sweeping, new float3(0f, 0f, 1f));
+            Faces(manager, hearing, new float3(-1f, 0f, 0f));
+        }
+
+        private static Entity CreateGuard(EntityManager manager, bool alert)
+        {
+            var entity = manager.CreateEntity(typeof(StealthGuard), typeof(LocalTransform), typeof(StealthAlert));
+            manager.SetComponentData(entity, LocalTransform.Identity);
+            manager.SetComponentData(entity, new StealthGuard { SweepRate = 90f, Where = new float2(-4f, 0f) });
+            manager.SetComponentEnabled<StealthAlert>(entity, alert);
+            return entity;
+        }
+
+        private static void Update(EcsWorld world, SystemHandle system, double elapsed)
+        {
+            world.SetTime(new TimeData(elapsed, 1f / 60f));
+            system.Update(world.Unmanaged);
+            world.EntityManager.CompleteAllTrackedJobs();
+        }
+
+        private static void Faces(EntityManager manager, Entity entity, float3 direction)
+        {
+            var rotation = manager.GetComponentData<LocalTransform>(entity).Rotation;
+            Assert.That(math.distance(math.forward(rotation), direction), Is.LessThan(1e-5f));
         }
     }
 }
