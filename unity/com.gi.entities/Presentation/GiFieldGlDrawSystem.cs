@@ -453,6 +453,14 @@ namespace Gi.Entities.Presentation
             public void Execute()
             {
                 using var marker = GiFieldDrawMarkers.Mirror.Auto();
+                if (Full)
+                {
+                    SlotOf.Clear();
+                    Keys.Clear();
+                    Cells.Clear();
+                    Maxes.Clear();
+                }
+
                 var updated = 0;
                 for (var grid = 0; grid < Tables.GridCount; grid++)
                 {

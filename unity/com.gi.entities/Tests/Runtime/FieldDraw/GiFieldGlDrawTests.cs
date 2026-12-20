@@ -219,6 +219,31 @@ namespace Gi.Entities.Tests
         }
 
         [Test]
+        public void ShrinkingTheGridDoesNotKeepTilesFromTheLargerProfile()
+        {
+            using var fixture = new GiEcsFixture("GlDrawResize");
+            var large = GiScenarioProfile.Standard().ToSpec();
+            large.Grids[0].Power = 7;
+            fixture.SetProfile(large);
+            var draw = fixture.AddFieldDraw();
+            fixture.CreateEmitter(0, 0, 6, 50f, 50f);
+            Settle(fixture);
+
+            var tile = new short[GiFieldGlDrawSystem.CellsPerTile];
+            Assert.That(fixture.Frame.Tables.TryGrid(0, out var grid), Is.True);
+            Assert.That(System(fixture, draw).TryReadTile(grid, 15, tile), Is.True);
+
+            fixture.SetStandardProfile();
+            Settle(fixture);
+            Assert.That(fixture.Frame.Tables.TryGrid(0, out grid), Is.True);
+            Assert.That(System(fixture, draw).TryReadTile(grid, 15, tile), Is.False);
+            Assert.That(System(fixture, draw).TryReadTile(grid, 3, tile), Is.True);
+            Assert.That(fixture.Frame.Tables.TryGrid(1, out var unchanged), Is.True);
+            Assert.That(System(fixture, draw).TryReadTile(unchanged, 15, tile), Is.True);
+            Assert.That(Stats(fixture).MirrorTiles, Is.EqualTo(2));
+        }
+
+        [Test]
         public unsafe void TheCachedTilesEqualTheFieldOnTheSameLayerAndTick()
         {
             using var fixture = Fixture("GlDrawTiles", out var draw);
