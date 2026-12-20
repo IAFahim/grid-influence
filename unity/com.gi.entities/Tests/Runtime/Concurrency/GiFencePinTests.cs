@@ -80,8 +80,7 @@ namespace Gi.Entities.Tests
     }
 
     [DisableAutoCreation]
-    [UpdateAfter(typeof(FenceSpinWriteSystem))]
-    [UpdateAfter(typeof(FenceSpinReadSystem))]
+    [UpdateInGroup(typeof(SimulationSystemGroup), OrderLast = true)]
     public partial struct FenceProbeReadSystem : ISystem
     {
         private ComponentLookup<FenceProbe> _lookup;
@@ -98,8 +97,7 @@ namespace Gi.Entities.Tests
     }
 
     [DisableAutoCreation]
-    [UpdateAfter(typeof(FenceSpinWriteSystem))]
-    [UpdateAfter(typeof(FenceSpinReadSystem))]
+    [UpdateInGroup(typeof(SimulationSystemGroup), OrderLast = true)]
     public partial struct FenceProbeWriteSystem : ISystem
     {
         private ComponentLookup<FenceProbe> _lookup;
