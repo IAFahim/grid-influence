@@ -110,7 +110,12 @@ Import them from the Package Manager's Samples list, open the scene, press Play.
 ## Performance
 
 Measured numbers, method and known misses live in [`unity/perf.md`](../perf.md) in the repository.
-On Unity 7 (CoreCLR), `com.gi.entities` loads the vector CoreCLR `Gi` plugin and runs `Process`, `Apply`, `Sync`, `Splat`, and `Sense` jobs under Burst.
+On Unity 7 with CoreCLR, `com.gi.entities` loads the vector CoreCLR `Gi` plugin. The field
+jobs for `Process`, `Apply`, and `Sync` opt into Burst by default. The jobs that write splats
+and read sense results run as managed jobs by default. To test those two jobs with Burst on
+a newer editor, add `GI_BURST_SPLAT` and `GI_BURST_SENSE` to Scripting Define Symbols.
+IL2CPP players load the portable plugin and opt all five field jobs into Burst.
+Recording uses managed wrappers for the jobs that capture data.
 
 ## License
 
