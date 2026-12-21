@@ -556,7 +556,7 @@ internal sealed unsafe class FrameCrowd(int entities, int power, ulong seed, boo
         else
             Gi.World.Sync(WorldId, _ids, _x, _y, Entities);
         marks[1] = Stopwatch.GetTimestamp();
-        Gi.World.Process(WorldId);
+        FramePieces.Process(WorldId);
         marks[2] = Stopwatch.GetTimestamp();
         bool ok;
         if (ReadMode.View)
@@ -881,7 +881,7 @@ internal sealed unsafe class FrameWorld(int entities, int power, ulong seed, boo
         marks[1] = Stopwatch.GetTimestamp();
         var ok = Churn(frame);
         marks[2] = Stopwatch.GetTimestamp();
-        Gi.World.Process(WorldId);
+        FramePieces.Process(WorldId);
         marks[3] = Stopwatch.GetTimestamp();
         ok &= Gi.World.SenseColumn(WorldId, _derived, _agentX, _agentY, Movers, _values, _whole) ==
               Gi.World.ReadStatus.Complete;

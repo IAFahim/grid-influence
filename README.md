@@ -392,6 +392,12 @@ deposits nothing at any precision below `Exact`, and a tile only lands in `Chang
 published page actually differs. Every deposit is an integer add, so the result is bit-identical
 to stepping the same mutations one `Process` at a time — asserted, not hoped.
 
+A host with a job system can split the same call: `World.BeginProcess(world, pieces)` does the
+serial head and returns how many independent pieces there are, `World.ProcessPiece(world, p)` runs
+one on any thread (tile publishes and the fused transient box filter), and
+`World.FinishProcess(world)` does the ordered rest. Gi starts no thread, and the bytes equal
+`Process` whichever pieces run where — see [`docs/examples.md`](docs/examples.md).
+
 The same batching serves agent loops. Kernels can take a Gi column like any other column:
 
 ```csharp

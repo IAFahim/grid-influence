@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+### Added
+
+* **Process pieces.** `World.BeginProcess(world, pieces)`, `World.ProcessPiece(world, piece)` and
+  `World.FinishProcess(world)` split one `Process` so a host can run tile publishes and fused
+  transient box tiles on its own threads. The result is byte-identical to `Process` (pages,
+  summaries, tile and layer hashes, epochs, changed lists), Gi starts no thread, a skipped piece
+  is finished serially, the window allocates nothing and `WorldCtx` keeps its size. Plain
+  `Process` is unchanged.
+
 ### Changed (breaking)
 
 * **Each world owns its stamp catalog (#179).** Every stamp factory and stamp call now takes

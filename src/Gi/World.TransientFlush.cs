@@ -7,11 +7,23 @@ public static unsafe partial class World
     [MethodImpl(Jit.Hot)]
     private static void PlanTransient(GiRoot* root, WorldCtx* w, int gi, GridCtx* g, LayerData* ld, byte layer)
     {
+        if (!PlanTransientHead(root, w, gi, g, ld, layer)) return;
+
+        var hist = ld->Hist;
+        var plan = FusedPlanOf(w, g, hist);
+        var tasks = hist->FusedTiles.Pointer;
+        for (var t = 0; t < hist->FusedTiles.Length; t++) FusedBox.Run(&plan, tasks + t);
+        PlanTransientTail(root, g, ld, hist);
+    }
+
+    [MethodImpl(Jit.Hot)]
+    private static bool PlanTransientHead(GiRoot* root, WorldCtx* w, int gi, GridCtx* g, LayerData* ld, byte layer)
+    {
         var hist = ld->Hist;
         if (hist == null || hist->Active.Length == 0)
         {
             if (ld->Stale.Length != 0) RestartStale(root, g, ld);
-            return;
+            return false;
         }
 
         EnsureDirty(root, g, layer);
@@ -50,7 +62,6 @@ public static unsafe partial class World
         var supported = hist->FusedClasses.Length != 0;
         for (var c = 0; c < hist->FusedClasses.Length; c++) supported &= FusedBox.Supports(classes[c]);
 
-        var tps = g->TilesPerSide;
         var mark = CollectOutputTiles(root, g, hist);
         for (var o = 0; o < hist->OutTiles.Length; o++)
         {
@@ -90,26 +101,37 @@ public static unsafe partial class World
             tasks[t].Summary = ld->SummaryOf(tasks[t].Tile);
         }
 
-        var plan = new FusedPlan
+        return true;
+    }
+
+    [MethodImpl(Jit.Inline)]
+    private static FusedPlan FusedPlanOf(WorldCtx* w, GridCtx* g, HistState* hist)
+    {
+        return new FusedPlan
         {
-            Classes = classes,
+            Classes = hist->FusedClasses.Pointer,
             ClassCount = hist->FusedClasses.Length,
             Region = (int*)hist->Pages.Region,
             ZeroPage = hist->ZeroPage,
-            TilesPerSide = tps,
+            TilesPerSide = g->TilesPerSide,
             Tick = w->Tick
         };
-        for (var t = 0; t < hist->FusedTiles.Length; t++) FusedBox.Run(&plan, tasks + t);
+    }
 
+    [MethodImpl(Jit.Hot)]
+    private static void PlanTransientTail(GiRoot* root, GridCtx* g, LayerData* ld, HistState* hist)
+    {
+        var tasks = hist->FusedTiles.Pointer;
         for (var t = 0; t < hist->FusedTiles.Length; t++)
             if (tasks[t].Fallback != 0)
                 BoxAddTile(root, g, ld, hist, tasks[t].Tile);
 
+        var classes = hist->FusedClasses.Pointer;
         for (var c = 0; c < hist->FusedClasses.Length; c++) ReleaseClass(root, hist, hist->Classes + classes[c].Stamp);
 
         hist->Active.Resize(root, 0);
         hist->Total = 0;
-        RetireStale(root, g, ld, hist, mark);
+        RetireStale(root, g, ld, hist, hist->MarkStamp);
     }
 
     [MethodImpl(Jit.Hot)]
