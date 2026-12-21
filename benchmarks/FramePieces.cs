@@ -33,7 +33,7 @@ internal static class FramePieces
         Interlocked.Increment(ref _generation);
         Drain();
         var spin = new SpinWait();
-        while (Volatile.Read(ref _busy) != 0) spin.SpinOnce(-1);
+        while (Volatile.Read(ref _busy) != 0) Spin(ref spin);
         Gi.World.FinishProcess(world);
     }
 
@@ -49,10 +49,19 @@ internal static class FramePieces
         while (true)
         {
             var spin = new SpinWait();
-            while (Volatile.Read(ref _generation) == seen) spin.SpinOnce(-1);
+            while (Volatile.Read(ref _generation) == seen) Spin(ref spin);
             seen = Volatile.Read(ref _generation);
             Drain();
             Interlocked.Decrement(ref _busy);
         }
+    }
+
+    private static void Spin(ref SpinWait spin)
+    {
+#if NET
+        spin.SpinOnce(-1);
+#else
+        spin.SpinOnce();
+#endif
     }
 }
