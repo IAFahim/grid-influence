@@ -1,5 +1,6 @@
 using System;
 using NUnit.Framework;
+using Unity.Collections;
 using Unity.Core;
 using Unity.Entities;
 using Unity.Mathematics;
@@ -13,6 +14,34 @@ namespace Gi.Entities.Samples.Stealth.Tests
 {
     public sealed class StealthInputTests : InputTestFixture
     {
+        private NativeLeakDetectionMode previousMode;
+
+        public override void Setup()
+        {
+            previousMode = NativeLeakDetection.Mode;
+            try
+            {
+                base.Setup();
+            }
+            catch
+            {
+                NativeLeakDetection.Mode = previousMode;
+                throw;
+            }
+        }
+
+        public override void TearDown()
+        {
+            try
+            {
+                base.TearDown();
+            }
+            finally
+            {
+                NativeLeakDetection.Mode = previousMode;
+            }
+        }
+
         [TestCase(Key.W, 0f, 1f)]
         [TestCase(Key.S, 0f, -1f)]
         [TestCase(Key.A, -1f, 0f)]
