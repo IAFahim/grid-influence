@@ -36,7 +36,7 @@ namespace Gi.Entities
                 (useMatrix && chunk.Has(ref Matrices) && chunk.DidChange(ref Matrices, lastVersion)) ||
                 (chunk.Has(ref Parents) && chunk.DidChange(ref Parents, lastVersion)));
             var hasDirty = chunk.Has(ref Dirty);
-            var full = context.Force || inputsChanged || !hasDirty;
+            var full = !hasEmitter || context.Force || inputsChanged || !hasDirty;
             var mask = hasDirty ? chunk.GetEnabledMask(ref Dirty) : default;
             var any = !hasDirty;
             if (!full)

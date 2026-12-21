@@ -43,8 +43,8 @@ namespace Gi.Entities
             const EntityQueryOptions every = EntityQueryOptions.IncludeDisabledEntities | EntityQueryOptions.IncludePrefab;
             _all = new EntityQueryBuilder(Allocator.Temp).WithAll<GiSource>().WithOptions(every).Build(ref state);
             _added = new EntityQueryBuilder(Allocator.Temp).WithAll<GiEmitter>().WithNone<GiSource>().Build(ref state);
-            _retire = new EntityQueryBuilder(Allocator.Temp).WithAll<GiSource>().WithNone<GiEmitter>()
-                .WithOptions(every | EntityQueryOptions.IgnoreComponentEnabledState).Build(ref state);
+            _retire = new EntityQueryBuilder(Allocator.Temp).WithAll<GiSource>().WithAbsent<GiEmitter>()
+                .WithOptions(every).Build(ref state);
 
             _view = new GiReconcileView
             {
@@ -204,7 +204,7 @@ namespace Gi.Entities
 
             if (!_retire.IsEmptyIgnoreFilter)
             {
-                _buffer = new EntityCommandBuffer(Allocator.TempJob);
+                _buffer = new EntityCommandBuffer(Allocator.Persistent);
                 handle = new GiRetireJob { Entities = _entities, Sources = _sourceHandle, Buffer = _buffer }.Schedule(_retire, handle);
                 _playback = true;
             }
