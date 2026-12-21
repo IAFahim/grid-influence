@@ -180,11 +180,11 @@ public static unsafe partial class World
                         return true;
                     }
 
-                    Step(ref cx, ref cy, ref t, ref nextX, ref nextY, stepX, stepY, deltaX, deltaY);
+                    t = Step(ref cx, ref cy, ref nextX, ref nextY, stepX, stepY, deltaX, deltaY);
                 }
                 else
                 {
-                    do Step(ref cx, ref cy, ref t, ref nextX, ref nextY, stepX, stepY, deltaX, deltaY);
+                    do t = Step(ref cx, ref cy, ref nextX, ref nextY, stepX, stepY, deltaX, deltaY);
                     while (t <= limit && cx >> TileBake.TileBits == tileX && cy >> TileBake.TileBits == tileY);
                 }
 
@@ -193,21 +193,21 @@ public static unsafe partial class World
         }
 
         [MethodImpl(Jit.Inline)]
-        private static void Step(ref int cx, ref int cy, ref float t, ref float nextX, ref float nextY, int stepX,
-            int stepY, float deltaX, float deltaY)
+        private static float Step(ref int cx, ref int cy, ref float nextX, ref float nextY, int stepX, int stepY,
+            float deltaX, float deltaY)
         {
             if (nextX < nextY)
             {
-                t = nextX;
+                var t = nextX;
                 nextX += deltaX;
                 cx += stepX;
+                return t;
             }
-            else
-            {
-                t = nextY;
-                nextY += deltaY;
-                cy += stepY;
-            }
+
+            var u = nextY;
+            nextY += deltaY;
+            cy += stepY;
+            return u;
         }
 
         [MethodImpl(Jit.Inline)]
