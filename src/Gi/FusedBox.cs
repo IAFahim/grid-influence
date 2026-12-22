@@ -216,12 +216,6 @@ internal static unsafe class FusedBox
         }
     }
 
-    [MethodImpl(Jit.Inline)]
-    private static int* RowOf(int** pages, int column, int q)
-    {
-        return pages[((q >> TileBake.TileBits) + 1) * 3 + column] + (q & (Size - 1)) * Size;
-    }
-
     [MethodImpl(Jit.Hot)]
     private static int Vertical(int** pages, int* stage, int offsetY, int height)
     {
@@ -233,7 +227,6 @@ internal static unsafe class FusedBox
         return VerticalScalar(pages, stage, first, height);
     }
 
-#if NET
     [MethodImpl(Jit.Inline)]
     private static void RowsOf(int** pages, int q, out int* left, out int* center, out int* right)
     {
@@ -242,6 +235,13 @@ internal static unsafe class FusedBox
         left = band[0] + offset + Size - Edge;
         center = band[1] + offset;
         right = band[2] + offset;
+    }
+
+#if NET
+    [MethodImpl(Jit.Inline)]
+    private static int* RowOf(int** pages, int column, int q)
+    {
+        return pages[((q >> TileBake.TileBits) + 1) * 3 + column] + (q & (Size - 1)) * Size;
     }
 
     [MethodImpl(Jit.Hot)]
@@ -321,23 +321,55 @@ internal static unsafe class FusedBox
     [MethodImpl(Jit.Hot)]
     private static int VerticalScalar(int** pages, int* stage, int first, int height)
     {
-        var peak = 0;
-        for (var slot = 0; slot < StageStride; slot++)
+        for (var slot = 0; slot < StageStride; slot++) stage[slot] = 0;
+        for (var j = 0; j < height; j++)
         {
-            var column = slot - Edge;
-            var page = column < 0 ? 0 : column < Size ? 1 : 2;
-            var offset = column & (Size - 1);
-            var sum = 0;
-            for (var j = 0; j < height; j++) sum += RowOf(pages, page, first + j)[offset];
-            for (var y = 0;;)
-            {
-                stage[y * StageStride + slot] = sum;
-                var magnitude = sum < 0 ? -sum : sum;
-                if (magnitude > peak) peak = magnitude;
-                if (++y == Size) break;
+            RowsOf(pages, first + j, out var left, out var center, out var right);
+            AddRow(stage, left, center, right);
+        }
 
-                sum += RowOf(pages, page, first + y + height - 1)[offset] - RowOf(pages, page, first + y - 1)[offset];
-            }
+        var peak = PeakOf(stage);
+        var add = first + height;
+        var drop = first;
+        for (var y = 1; y < Size; y++, add++, drop++)
+        {
+            var row = stage + y * StageStride;
+            RowsOf(pages, add, out var addLeft, out var addCenter, out var addRight);
+            RowsOf(pages, drop, out var dropLeft, out var dropCenter, out var dropRight);
+            Slide(row - StageStride, row, addLeft, dropLeft, Edge);
+            Slide(row - StageStride + Edge, row + Edge, addCenter, dropCenter, Size);
+            Slide(row - StageStride + Edge + Size, row + Edge + Size, addRight, dropRight, Edge);
+            var rowPeak = PeakOf(row);
+            peak = rowPeak > peak ? rowPeak : peak;
+        }
+
+        return peak;
+    }
+
+    [MethodImpl(Jit.Inline)]
+    private static void AddRow(int* row, int* left, int* center, int* right)
+    {
+        for (var i = 0; i < Edge; i++) row[i] += left[i];
+        for (var i = 0; i < Size; i++) row[Edge + i] += center[i];
+        for (var i = 0; i < Edge; i++) row[Edge + Size + i] += right[i];
+    }
+
+    [MethodImpl(Jit.Inline)]
+    private static void Slide(int* prior, int* row, int* add, int* drop, int count)
+    {
+        for (var i = 0; i < count; i++) row[i] = prior[i] + add[i] - drop[i];
+    }
+
+    [MethodImpl(Jit.Inline)]
+    private static int PeakOf(int* row)
+    {
+        var peak = 0;
+        for (var i = 0; i < StageStride; i++)
+        {
+            var value = row[i];
+            var sign = value >> 31;
+            var magnitude = (value ^ sign) - sign;
+            peak = magnitude > peak ? magnitude : peak;
         }
 
         return peak;
@@ -676,36 +708,23 @@ internal static unsafe class FusedBox
     private static bool ApplyScalar(int* stage, short* page, int offsetX, int width, int value, bool initial)
     {
         var start = Edge - offsetX - width + 1;
-        var changed = false;
+        var window = stackalloc int[Size];
+        var keep = initial ? 0 : -1;
+        var difference = 0;
         for (var y = 0; y < Size; y++)
         {
-            var source = stage + y * StageStride + start;
             var target = page + y * Size;
-            var sum = 0;
-            for (var k = 0; k < width; k++) sum += source[k];
-            for (var x = 0;;)
+            WindowSums(stage + y * StageStride + start, width, window);
+            for (var x = 0; x < Size; x++)
             {
-                var cell = (short)Math.Clamp(sum * value, short.MinValue, short.MaxValue);
-                if (initial)
-                {
-                    changed |= target[x] != cell;
-                    target[x] = cell;
-                }
-                else
-                {
-                    var prior = target[x];
-                    var merged = (short)(prior + cell);
-                    changed |= prior != merged;
-                    target[x] = merged;
-                }
-
-                if (++x == Size) break;
-
-                sum += source[x + width - 1] - source[x - 1];
+                int prior = target[x];
+                var final = Merge(window[x], value, prior, keep);
+                target[x] = (short)final;
+                difference |= prior ^ final;
             }
         }
 
-        return changed;
+        return difference != 0;
     }
 
     [MethodImpl(Jit.Hot)]
@@ -713,46 +732,58 @@ internal static unsafe class FusedBox
         FusedTile* task, int tick, ref bool changed)
     {
         var start = Edge - offsetX - width + 1;
-        var any = false;
+        var window = stackalloc int[Size];
+        var keep = initial ? 0 : -1;
+        var difference = 0;
+        var seen = 0;
         var summary = task->Summary;
         for (var y = 0; y < Size; y++)
         {
-            var source = stage + y * StageStride + start;
             var target = page + y * Size;
-            var window = 0;
+            WindowSums(stage + y * StageStride + start, width, window);
             var rowSum = 0;
-            var best = short.MinValue;
-            for (var k = 0; k < width; k++) window += source[k];
-            for (var x = 0;;)
+            var best = (int)short.MinValue;
+            for (var x = 0; x < Size; x++)
             {
-                var cell = (short)Math.Clamp(window * value, short.MinValue, short.MaxValue);
-                if (initial)
-                {
-                    changed |= target[x] != cell;
-                    target[x] = cell;
-                }
-                else
-                {
-                    var prior = target[x];
-                    var merged = (short)(prior + cell);
-                    changed |= prior != merged;
-                    target[x] = merged;
-                }
-
-                var final = target[x];
-                if (final != 0) any = true;
+                int prior = target[x];
+                var final = Merge(window[x], value, prior, keep);
+                target[x] = (short)final;
+                difference |= prior ^ final;
+                seen |= final;
                 rowSum += final;
-                if (final > best) best = final;
-                if (++x == Size) break;
-
-                window += source[x + width - 1] - source[x - 1];
+                best = final > best ? final : best;
             }
 
             summary->RowSums[y] = rowSum;
-            summary->RowMaxima[y] = best;
+            summary->RowMaxima[y] = (short)best;
         }
 
-        FinishTile(page, summary, task, tick, any, changed);
+        changed |= difference != 0;
+        FinishTile(page, summary, task, tick, seen != 0, changed);
+    }
+
+    [MethodImpl(Jit.Inline)]
+    private static void WindowSums(int* source, int width, int* window)
+    {
+        if (width == 4)
+        {
+            for (var x = 0; x < Size; x++) window[x] = source[x] + source[x + 1] + source[x + 2] + source[x + 3];
+            return;
+        }
+
+        for (var x = 0; x < Size; x++) window[x] = source[x];
+        for (var k = 1; k < width; k++)
+        for (var x = 0; x < Size; x++)
+            window[x] += source[x + k];
+    }
+
+    [MethodImpl(Jit.Inline)]
+    private static int Merge(int sum, int value, int prior, int keep)
+    {
+        var cell = sum * value;
+        cell = cell < short.MinValue ? short.MinValue : cell;
+        cell = cell > short.MaxValue ? short.MaxValue : cell;
+        return (short)((prior & keep) + cell);
     }
 
     [MethodImpl(Jit.Hot)]

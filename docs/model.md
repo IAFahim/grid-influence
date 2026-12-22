@@ -1286,6 +1286,26 @@ alongside the vector rewrite, not just a class swap.
 
 ## Unsafe proof
 
+### Scalar fused box rows and the splat tail
+
+The scalar fused box keeps one stage row of `8 + 32 + 8` sums per output row. Row 0 is the sum
+of `height` source rows; row `y` is row `y - 1` plus source row `first + y + height - 1` minus
+source row `first + y - 1`. `RowsOf` resolves each source row to its left page's last eight
+columns, its centre page and its right page's first eight columns, the same cells the column
+walk read, so every stage cell holds the same wrapping `int` sum. The output row reads stage
+columns `start .. start + 31 + width - 1`, which `Supports` keeps inside the 48-cell row. The
+merge computes the saturated cell, adds the prior cell only when the class is not the first, and
+ORs `prior ^ final`, so a nonzero OR is exactly a changed cell. The splat tail takes a point
+straight into the histogram only when both scaled coordinates lie in `[0, 2^30)`, where `floor`
+equals truncation and the anchor mask clears only bits below 8; the cell is inside the grid; and
+its class already has a page for the tile. Every other point takes `SplatOne`.
+
+- **Lifetime and aliasing.** Stage rows and the window row are stack buffers of the running
+  tile. Source rows are histogram pages or the shared zero page, read only. The splat tail
+  re-reads the page region after every fallback, because `SplatOne` may grow it.
+- **Alignment and concurrency.** All accesses are naturally aligned `int` and `short` elements.
+  Both run on the world's single writer inside `Process` and `Splat`.
+
 ### Process pieces
 
 `ProcessPiece` is the only Gi call that runs concurrently with itself on one world. An item is a

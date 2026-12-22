@@ -70,6 +70,17 @@ timings are unchanged.
 
 ### Changed
 
+* **The scalar build's transient `Process` and `Splat` are shaped for compilers that vectorise.**
+  The `netstandard2.1` build (the `portable` plugin that IL2CPP players load and Burst compiles
+  for the five field jobs) has no hand-written SIMD. Its fused box filter now sums and slides
+  whole stage rows instead of walking one column at a time through the page table, and builds
+  each output row in one branch-free pass (window sum, saturate, merge, change bits, row sum
+  and row max). The `Splat` tail takes in-grid points on existing pages straight into the
+  histogram before it falls back to the general path. Cell values, tile hashes, frame
+  checksums and both `--verify` legs are unchanged, and the `net10.0` vector paths are not
+  touched. On .NET's JIT (which does not vectorise) frame C's `Process` drops by about a
+  quarter and `Splat` by about an eighth; the same loops built with clang `-O3` (the LLVM back
+  end Burst uses) are about 4x faster than the old ones and vectorise for NEON on arm64.
 * **Transient `Process` does less work per tile.** The fused box publish steps its row pointers
   instead of recomputing them from the page table on every row, hashes the published pages
   four tiles at a time after the tile loop instead of in one serial chain inside it, sums and

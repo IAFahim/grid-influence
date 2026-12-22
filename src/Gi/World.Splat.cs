@@ -71,14 +71,51 @@ public static unsafe partial class World
             if (Vector256.IsHardwareAccelerated)
                 done = SplatBlocks(root, w, gi, g, ld, hist, cls, ref key, mask, xs, ys, count, ref finite);
 #endif
-            for (var i = done; i < count; i++)
-                if (SplatOne(root, w, gi, g, ld, hist, cls, ref key, mask, xs[i], ys[i]))
-                    finite++;
+            SplatRest(root, w, gi, g, ld, hist, cls, ref key, mask, xs, ys, done, count, ref finite);
             if (applied < 0) applied = finite;
         }
 
         return applied < 0 ? CountFinite(xs, ys, count) : applied;
     }
+
+    [MethodImpl(Jit.Hot)]
+    private static void SplatRest(GiRoot* root,
+        WorldCtx* w, int gi, GridCtx* g, LayerData* ld, HistState* hist, HistClass* cls,
+        ref DepositRecord key, int mask, float* xs, float* ys, int from, int count, ref int finite)
+    {
+        var originX = g->OriginX;
+        var originY = g->OriginY;
+        var scale = (float)g->ScaleQ8;
+        var size = (uint)g->Size;
+        var tilesPerSide = g->TilesPerSide;
+        var directory = cls->Directory;
+        var gain = (int)key.Gain;
+        for (var i = from; i < count; i++)
+        {
+            var px = (xs[i] - originX) * scale;
+            var py = (ys[i] - originY) * scale;
+            if (px >= 0f && py >= 0f && px < Q8Limit && py < Q8Limit)
+            {
+                var cx = (int)px >> 8;
+                var cy = (int)py >> 8;
+                if ((uint)cx < size && (uint)cy < size)
+                {
+                    var slot = directory[(cy >> TileBake.TileBits) * tilesPerSide + (cx >> TileBake.TileBits)];
+                    if (slot != 0)
+                    {
+                        ((int*)hist->Pages.Unit(slot - 1))[
+                            ((cy & (TileBake.TileSize - 1)) << TileBake.TileBits) + (cx & (TileBake.TileSize - 1))] += gain;
+                        finite++;
+                        continue;
+                    }
+                }
+            }
+
+            if (SplatOne(root, w, gi, g, ld, hist, cls, ref key, mask, xs[i], ys[i])) finite++;
+        }
+    }
+
+    private const float Q8Limit = 1073741824f;
 
     [MethodImpl(Jit.Hot)]
     private static bool SplatDirect(GiRoot* root, WorldCtx* w, int gi, GridCtx* g, ref DepositRecord key, int mask, float x, float y)
