@@ -308,6 +308,7 @@ internal unsafe struct WorldCtx
     public StageTicks Stages;
     public StampVariant* Stamps;
     public int StampCount;
+    public int Pieces;
 }
 
 public static unsafe partial class World
@@ -773,6 +774,7 @@ public static unsafe partial class World
         w->ScheduleJournal.Resize(0);
         w->TimedList.Resize(0);
         w->Recording = 0;
+        w->Pieces = 0;
         AdvanceMarkEpoch(w);
 
         for (var gi = 0; gi < w->GridCount; gi++)
@@ -1115,6 +1117,16 @@ public static unsafe partial class World
     {
         var w = GetContext(root, world);
         if (w == null) return;
+        OpenProcess(root, w);
+        var stamp = ProcessStages.Mark(root);
+        PublishDirty(root, w);
+        ProcessStages.Measure(root, ref w->Stages.Apply, stamp);
+        CloseProcess(root, w);
+    }
+
+    [MethodImpl(Jit.Inline)]
+    private static void OpenProcess(GiRoot* root, WorldCtx* w)
+    {
         w->Tick++;
         if ((w->Tick & (EpochSweepPeriod - 1)) == 0)
         {
@@ -1128,9 +1140,11 @@ public static unsafe partial class World
         AdvanceMarkEpoch(w);
         w->Pending.Resize(root, 0);
         ProcessStages.Measure(root, ref w->Stages.Prepare, stamp);
-        stamp = ProcessStages.Mark(root);
-        PublishDirty(root, w);
-        ProcessStages.Measure(root, ref w->Stages.Apply, stamp);
+    }
+
+    [MethodImpl(Jit.Inline)]
+    private static void CloseProcess(GiRoot* root, WorldCtx* w)
+    {
         if (w->DerivedCount != 0) Derive(root, w);
         for (var gi = 0; gi < w->GridCount; gi++)
         {
