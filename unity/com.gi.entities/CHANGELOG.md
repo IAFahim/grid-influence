@@ -1,5 +1,8 @@
 ## Unreleased
 
+- `Plugins/Gi/portable/Gi.dll` (IL2CPP players, Burst field jobs) rebuilt with the scalar
+  transient `Process` and `Splat` loops shaped for vectorising compilers (root changelog,
+  Changed); `coreclr/Gi.dll` rebuilt from the same source. Outputs are unchanged.
 - `GiProcessSystem` runs `Process` across job threads: a Burst `BeginJob`, a Burst
   `IJobParallelForDefer` of `World.ProcessPiece` over the count `World.BeginProcess` returns,
   and a Burst `FinishJob`. The field, the frame tick, faults and token are byte-identical to the
