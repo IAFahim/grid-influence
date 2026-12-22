@@ -60,7 +60,9 @@ internal static unsafe class FusedBox
         var held = 0;
         for (var t = 0; t < count; t++)
         {
+#if NET
             if (t + 1 < count) Prefetch(tasks[t + 1].Page);
+#endif
             var task = tasks + t;
             Run(plan, task);
             if (task->Fallback != 0 || (task->Outcome & ResolveOutcome.Empty) != 0) continue;
@@ -75,16 +77,16 @@ internal static unsafe class FusedBox
         for (var p = 0; p < held; p++) pending[p]->Hash = PageHash.Of(pending[p]->Tile, pending[p]->Page);
     }
 
+#if NET
     [MethodImpl(Jit.Inline)]
     private static void Prefetch(short* page)
     {
-#if NET
         if (!Sse.IsSupported) return;
 
         var bytes = (byte*)page;
         for (var line = 0; line < Size * Size * sizeof(short); line += 64) Sse.Prefetch0(bytes + line);
-#endif
     }
+#endif
 
     [MethodImpl(Jit.Hot)]
     private static void Hash4(FusedTile** tasks)
