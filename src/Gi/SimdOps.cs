@@ -57,6 +57,20 @@ internal static unsafe class SimdOps
     }
 
     [MethodImpl(Jit.Inline)]
+    internal static int SumWidened(Vector256<short> low, Vector256<short> high)
+    {
+        if (Avx2.IsSupported)
+        {
+            var ones = Vector256.Create((short)1);
+            return Vector256.Sum(Avx2.MultiplyAddAdjacent(low, ones) + Avx2.MultiplyAddAdjacent(high, ones));
+        }
+
+        var (low0, low1) = Vector256.Widen(low);
+        var (high0, high1) = Vector256.Widen(high);
+        return Vector256.Sum(low0 + low1 + high0 + high1);
+    }
+
+    [MethodImpl(Jit.Inline)]
     internal static short HorizontalMax(Vector256<short> vector)
     {
         return HorizontalMax(Vector128.Max(vector.GetLower(), vector.GetUpper()));
@@ -65,6 +79,9 @@ internal static unsafe class SimdOps
     [MethodImpl(Jit.Inline)]
     internal static short HorizontalMax(Vector128<short> vector)
     {
+        if (Sse41.IsSupported)
+            return (short)(Sse41.MinHorizontal((vector ^ Vector128.Create(short.MaxValue)).AsUInt16()).ToScalar() ^
+                           short.MaxValue);
         if (AdvSimd.Arm64.IsSupported) return AdvSimd.Arm64.MaxAcross(vector).ToScalar();
 
         var halves = Vector128.Max(vector, Vector128.Shuffle(vector, Vector128.Create((short)4, 5, 6, 7, 0, 1, 2, 3)));
