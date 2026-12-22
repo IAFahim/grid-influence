@@ -534,7 +534,7 @@ public static unsafe partial class World
         ld->Rects.Free();
         ld->Max.Reset();
         ld->EpochTree.Reset();
-        NativeHeap.Free(ld->Flat);
+        if (ld->Flat != null) NativeHeap.Free(ld->Flat);
         ld->Flat = null;
     }
 

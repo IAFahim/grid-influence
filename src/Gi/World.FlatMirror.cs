@@ -28,6 +28,7 @@ public static unsafe partial class World
             for (var gi = 0; gi < w->GridCount; gi++)
             {
                 var ld = w->Grids[gi].Layers + layer;
+                if (ld->Flat == null) continue;
                 NativeHeap.Free(root, ld->Flat);
                 ld->Flat = null;
             }
