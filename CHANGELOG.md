@@ -10,8 +10,10 @@
   `Clear`. `SenseColumn` and `SenseGradientColumn` on a one-grid world then read it with four
   gathers per eight agents and no page lookups. Results are bit-identical to the paged reads; a
   layer that is not mirrored costs nothing extra. Off by default; `enabled: false` frees the
-  copy. Frame C's fused reads drop from about 5.1 to 2.0 ms on a shared Xeon (AVX-512) host,
-  for about 0.2 ms more `Process`.
+  copy. On a shared Xeon (AVX-512) host, frame C's fused reads drop from about 8.0 to 3.0 ms
+  for about 0.4 ms more `Process` and 2.3 MB more memory. It does not pay everywhere: frame W
+  (250,000 reads of a 2048² derived layer, larger than L2) gets slower with it, reads 3.7 to
+  5.3 ms and `Process` about 1.7 ms more, so mirror only layers that many agents read densely.
 
 ### Changed (breaking)
 
