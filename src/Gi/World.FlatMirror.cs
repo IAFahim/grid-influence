@@ -1,4 +1,7 @@
 using System.Runtime.CompilerServices;
+#if NET
+using System.Runtime.Intrinsics;
+#endif
 
 namespace Gi;
 
@@ -83,6 +86,21 @@ public static unsafe partial class World
         var ty = tile / g->TilesPerSide;
         var target = ld->Flat + ((long)(ty << TileBake.TileBits) + 1) * stride + (tx << TileBake.TileBits) + 1;
         var page = ld->PageOf(tile);
+#if NET
+        if (Vector256.IsHardwareAccelerated)
+        {
+            for (var y = 0; y < TileBake.TileSize; y++)
+            {
+                var row = target + (long)y * stride;
+                var low = page == null ? Vector256<short>.Zero : Vector256.Load(page + y * TileBake.TileSize);
+                var high = page == null ? Vector256<short>.Zero : Vector256.Load(page + y * TileBake.TileSize + 16);
+                low.Store(row);
+                high.Store(row + 16);
+            }
+
+            return;
+        }
+#endif
         const int rowBytes = TileBake.TileSize * sizeof(short);
         for (var y = 0; y < TileBake.TileSize; y++)
         {
