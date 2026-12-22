@@ -15,6 +15,7 @@ internal unsafe struct GiRoot
     public delegate* unmanaged[Cdecl]<void*, void> HookFree;
     public bool Measuring;
     public int WorldCount;
+    public long CacheBytes;
 }
 
 internal static unsafe class Runtime
@@ -47,6 +48,7 @@ internal static unsafe class Runtime
         if (Root.HookAllocate == null) throw new InvalidOperationException("This Gi build takes its memory from the host: call World.SetAllocator before the first world.");
 #endif
 
+        Root.CacheBytes = CacheProbe.SecondLevelBytes();
         Root.Worlds = (WorldCtx*)NativeHeap.AllocZeroed((nuint)(World.MaxWorlds * sizeof(WorldCtx)));
         Root.ZeroDense = (byte*)NativeHeap.AlignedAlloc(World.PageBytes);
         new Span<byte>(Root.ZeroDense, World.PageBytes).Clear();

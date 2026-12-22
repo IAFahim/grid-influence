@@ -87,7 +87,7 @@ public static unsafe partial class World
             var g = w->Grids;
             if (g->ScaleQ8 != 0)
             {
-                var field = FieldOf(g, g->Layers + layer);
+                var field = FieldOf(g, g->Layers + layer, root->CacheBytes);
                 return GradientSingle(field, xs, ys, values, gradientXs, gradientYs, whole, from, to);
             }
         }

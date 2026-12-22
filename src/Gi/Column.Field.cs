@@ -34,6 +34,7 @@ public static unsafe partial class World
         public byte* Pages;
 #if NET
         public byte Wide;
+        public byte Resident;
 #endif
 
         [MethodImpl(Jit.Inline)]
@@ -71,7 +72,7 @@ public static unsafe partial class World
     }
 
     [MethodImpl(Jit.Hot)]
-    private static ColumnField FieldOf(GridCtx* g, LayerData* ld)
+    private static ColumnField FieldOf(GridCtx* g, LayerData* ld, long cacheBytes)
     {
         var shift = 0;
         while (1 << shift < g->TilesPerSide) shift++;
@@ -88,7 +89,8 @@ public static unsafe partial class World
             Pages = ld->Store.Pages.Region,
 #if NET
             ScaleF = g->ScaleQ8,
-            Wide = (byte)(ld->Store.Pages.ByteCapacity <= int.MaxValue ? 1 : 0)
+            Wide = (byte)(ld->Store.Pages.ByteCapacity <= int.MaxValue ? 1 : 0),
+            Resident = (byte)(cacheBytes > 0 && (long)ld->Store.Pages.LiveCount * PageBytes <= cacheBytes ? 1 : 0)
 #endif
         };
     }

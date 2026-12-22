@@ -15,7 +15,7 @@ public static unsafe partial class World
         if (count <= 0) return true;
         if (xs == null || ys == null || values == null) return Unfilled(values, whole, count);
         ClearBits(whole, count);
-        return SenseRange(w, layer, xs, ys, values, whole, 0, count) == 0;
+        return SenseRange(w, layer, xs, ys, values, whole, 0, count, root->CacheBytes) == 0;
     }
 
     [MethodImpl(Jit.Hot)]
@@ -119,14 +119,14 @@ public static unsafe partial class World
 
     [MethodImpl(Jit.Hot)]
     private static int SenseRange(WorldCtx* w, byte layer, float* xs, float* ys, short* values, ulong* whole, int from,
-        int to)
+        int to, long cacheBytes)
     {
         var gaps = 0;
         if (w->GridCount == 1)
         {
             var only = w->Grids;
             if (only->ScaleQ8 != 0)
-                return SenseSingle(FieldOf(only, only->Layers + layer), xs, ys, values, whole, from, to);
+                return SenseSingle(FieldOf(only, only->Layers + layer, cacheBytes), xs, ys, values, whole, from, to);
         }
 
         for (var i = from; i < to; i++)
@@ -208,7 +208,7 @@ public static unsafe partial class World
     private static int ChangedCells(GridCtx* g, LayerData* ld, float* xs, float* ys, int since, ulong* words,
         int from, int to)
     {
-        var f = FieldOf(g, ld);
+        var f = FieldOf(g, ld, 0);
         var buffer = stackalloc int[3 * BlockLanes];
         var block = new ColumnBlock
         {

@@ -273,7 +273,7 @@ public static unsafe partial class World
     [MethodImpl(Jit.Hot)]
     private static void PrefetchBlock(in ColumnField f, ColumnBlock* b, bool vertical)
     {
-        if (!Sse.IsSupported || b->Changes < ScatterChanges || f.Table == null) return;
+        if (!Sse.IsSupported || b->Changes < ScatterChanges || f.Table == null || f.Resident != 0) return;
 
         var tiles = b->Tiles;
         var locals = b->Locals;
