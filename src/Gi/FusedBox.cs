@@ -2,6 +2,7 @@ using System.Runtime.CompilerServices;
 #if NET
 using System.Runtime.Intrinsics;
 using System.Runtime.Intrinsics.Arm;
+using System.Runtime.Intrinsics.X86;
 #endif
 
 namespace Gi;
@@ -53,7 +54,65 @@ internal static unsafe class FusedBox
     }
 
     [MethodImpl(Jit.Hot)]
-    internal static void Run(FusedPlan* plan, FusedTile* task)
+    internal static void RunAll(FusedPlan* plan, FusedTile* tasks, int count)
+    {
+        var pending = stackalloc FusedTile*[4];
+        var held = 0;
+        for (var t = 0; t < count; t++)
+        {
+            if (t + 1 < count) Prefetch(tasks[t + 1].Page);
+            var task = tasks + t;
+            Run(plan, task);
+            if (task->Fallback != 0 || (task->Outcome & ResolveOutcome.Empty) != 0) continue;
+
+            pending[held++] = task;
+            if (held < 4) continue;
+
+            Hash4(pending);
+            held = 0;
+        }
+
+        for (var p = 0; p < held; p++) pending[p]->Hash = PageHash.Of(pending[p]->Tile, pending[p]->Page);
+    }
+
+    [MethodImpl(Jit.Inline)]
+    private static void Prefetch(short* page)
+    {
+#if NET
+        if (!Sse.IsSupported) return;
+
+        var bytes = (byte*)page;
+        for (var line = 0; line < Size * Size * sizeof(short); line += 64) Sse.Prefetch0(bytes + line);
+#endif
+    }
+
+    [MethodImpl(Jit.Hot)]
+    private static void Hash4(FusedTile** tasks)
+    {
+        var w0 = (ulong*)tasks[0]->Page;
+        var w1 = (ulong*)tasks[1]->Page;
+        var w2 = (ulong*)tasks[2]->Page;
+        var w3 = (ulong*)tasks[3]->Page;
+        var h0 = (PageHash.Offset ^ (ulong)tasks[0]->Tile) * PageHash.Prime;
+        var h1 = (PageHash.Offset ^ (ulong)tasks[1]->Tile) * PageHash.Prime;
+        var h2 = (PageHash.Offset ^ (ulong)tasks[2]->Tile) * PageHash.Prime;
+        var h3 = (PageHash.Offset ^ (ulong)tasks[3]->Tile) * PageHash.Prime;
+        for (var i = 0; i < Size * Size * sizeof(short) / sizeof(ulong); i++)
+        {
+            h0 = (h0 ^ w0[i]) * PageHash.Prime;
+            h1 = (h1 ^ w1[i]) * PageHash.Prime;
+            h2 = (h2 ^ w2[i]) * PageHash.Prime;
+            h3 = (h3 ^ w3[i]) * PageHash.Prime;
+        }
+
+        tasks[0]->Hash = h0;
+        tasks[1]->Hash = h1;
+        tasks[2]->Hash = h2;
+        tasks[3]->Hash = h3;
+    }
+
+    [MethodImpl(Jit.Hot)]
+    private static void Run(FusedPlan* plan, FusedTile* task)
     {
         var stage = stackalloc int[Size * StageStride];
         var pages = stackalloc int*[9];
@@ -81,7 +140,7 @@ internal static unsafe class FusedBox
 
                 if (c == count - 1)
                 {
-                    ApplyLastWide(stage, page, cl->OffsetX, cl->Width, cl->Value, c == 0, task, plan->Tick, ref difference);
+                    ApplyLastWide(stage, page, cl->OffsetX, cl->Width, cl->Value, c == 0, task, plan->Tick, difference);
                     return;
                 }
 
@@ -173,6 +232,16 @@ internal static unsafe class FusedBox
     }
 
 #if NET
+    [MethodImpl(Jit.Inline)]
+    private static void RowsOf(int** pages, int q, out int* left, out int* center, out int* right)
+    {
+        var band = pages + ((q >> TileBake.TileBits) + 1) * 3;
+        var offset = (q & (Size - 1)) * Size;
+        left = band[0] + offset + Size - Edge;
+        center = band[1] + offset;
+        right = band[2] + offset;
+    }
+
     [MethodImpl(Jit.Hot)]
     private static int VerticalWide(int** pages, int* stage, int first, int height)
     {
@@ -196,6 +265,10 @@ internal static unsafe class FusedBox
             r += Vector256.Load(right);
         }
 
+        var add = first + height;
+        var drop = first;
+        RowsOf(pages, add, out var addLeft, out var addCenter, out var addRight);
+        RowsOf(pages, drop, out var dropLeft, out var dropCenter, out var dropRight);
         for (var y = 0;;)
         {
             var row = stage + y * StageStride;
@@ -210,14 +283,25 @@ internal static unsafe class FusedBox
                     Vector256.Max(Vector256.Abs(c2), Vector256.Abs(c3)))));
             if (++y == Size) break;
 
-            var add = first + y + height - 1;
-            var drop = first + y - 1;
-            var addLeft = RowOf(pages, 0, add) + Size - Edge;
-            var dropLeft = RowOf(pages, 0, drop) + Size - Edge;
-            var addCenter = RowOf(pages, 1, add);
-            var dropCenter = RowOf(pages, 1, drop);
-            var addRight = RowOf(pages, 2, add);
-            var dropRight = RowOf(pages, 2, drop);
+            if (y != 1)
+            {
+                if ((++add & (Size - 1)) == 0) RowsOf(pages, add, out addLeft, out addCenter, out addRight);
+                else
+                {
+                    addLeft += Size;
+                    addCenter += Size;
+                    addRight += Size;
+                }
+
+                if ((++drop & (Size - 1)) == 0) RowsOf(pages, drop, out dropLeft, out dropCenter, out dropRight);
+                else
+                {
+                    dropLeft += Size;
+                    dropCenter += Size;
+                    dropRight += Size;
+                }
+            }
+
             l += Vector256.Load(addLeft) - Vector256.Load(dropLeft);
             c0 += Vector256.Load(addCenter) - Vector256.Load(dropCenter);
             c1 += Vector256.Load(addCenter + 8) - Vector256.Load(dropCenter + 8);
@@ -266,20 +350,8 @@ internal static unsafe class FusedBox
         var difference = Vector256<short>.Zero;
         for (var y = 0; y < Size; y++)
         {
-            var source = stage + y * StageStride + start;
             var target = page + y * Size;
-            var a = Vector256.Load(source);
-            var b = Vector256.Load(source + 8);
-            var c = Vector256.Load(source + 16);
-            var d = Vector256.Load(source + 24);
-            for (var k = 1; k < width; k++)
-            {
-                a += Vector256.Load(source + k);
-                b += Vector256.Load(source + 8 + k);
-                c += Vector256.Load(source + 16 + k);
-                d += Vector256.Load(source + 24 + k);
-            }
-
+            Window(stage + y * StageStride + start, width, out var a, out var b, out var c, out var d);
             var low = SimdOps.PackSaturate(a * scale, b * scale);
             var high = SimdOps.PackSaturate(c * scale, d * scale);
             if (initial)
@@ -305,62 +377,62 @@ internal static unsafe class FusedBox
 
     [MethodImpl(Jit.Hot)]
     private static void ApplyLastWide(int* stage, short* page, int offsetX, int width, int value, bool initial,
-        FusedTile* task, int tick, ref Vector256<short> difference)
+        FusedTile* task, int tick, Vector256<short> difference)
     {
         var start = Edge - offsetX - width + 1;
         var scale = Vector256.Create(value);
         var seen = Vector256<short>.Zero;
-        var hash = (PageHash.Offset ^ (ulong)task->Tile) * PageHash.Prime;
         var summary = task->Summary;
         for (var y = 0; y < Size; y++)
         {
-            var source = stage + y * StageStride + start;
             var target = page + y * Size;
-            var a = Vector256.Load(source);
-            var b = Vector256.Load(source + 8);
-            var c = Vector256.Load(source + 16);
-            var d = Vector256.Load(source + 24);
-            for (var k = 1; k < width; k++)
-            {
-                a += Vector256.Load(source + k);
-                b += Vector256.Load(source + 8 + k);
-                c += Vector256.Load(source + 16 + k);
-                d += Vector256.Load(source + 24 + k);
-            }
-
+            Window(stage + y * StageStride + start, width, out var a, out var b, out var c, out var d);
             var low = SimdOps.PackSaturate(a * scale, b * scale);
             var high = SimdOps.PackSaturate(c * scale, d * scale);
-            if (initial)
+            var priorLow = Vector256.Load(target);
+            var priorHigh = Vector256.Load(target + 16);
+            if (!initial)
             {
-                difference |= (low ^ Vector256.Load(target)) | (high ^ Vector256.Load(target + 16));
-            }
-            else
-            {
-                var priorLow = Vector256.Load(target);
-                var priorHigh = Vector256.Load(target + 16);
                 low += priorLow;
                 high += priorHigh;
-                difference |= (priorLow ^ low) | (priorHigh ^ high);
             }
 
+            difference |= (priorLow ^ low) | (priorHigh ^ high);
             low.Store(target);
             high.Store(target + 16);
             seen |= low | high;
-            var words = (ulong*)target;
-            for (var word = 0; word < 8; word++) hash = (hash ^ words[word]) * PageHash.Prime;
-
-            var (low0, low1) = Vector256.Widen(low);
-            var (high0, high1) = Vector256.Widen(high);
-            summary->RowSums[y] = Vector256.Sum(low0 + low1 + high0 + high1);
-            var peak = Vector256.Max(low, high);
-            var narrow = Vector128.Max(peak.GetLower(), peak.GetUpper());
-            narrow = Vector128.Max(narrow, Vector128.Shuffle(narrow, Vector128.Create(4, 5, 6, 7, 0, 1, 2, 3)));
-            narrow = Vector128.Max(narrow, Vector128.Shuffle(narrow, Vector128.Create(2, 3, 0, 1, 6, 7, 4, 5)));
-            narrow = Vector128.Max(narrow, Vector128.Shuffle(narrow, Vector128.Create(1, 0, 3, 2, 5, 4, 7, 6)));
-            summary->RowMaxima[y] = narrow.ToScalar();
+            summary->RowSums[y] = SimdOps.SumWidened(low, high);
+            summary->RowMaxima[y] = SimdOps.HorizontalMax(Vector256.Max(low, high));
         }
 
-        FinishTile(page, summary, task, tick, hash, !Vector256.EqualsAll(seen, Vector256<short>.Zero), !Vector256.EqualsAll(difference, Vector256<short>.Zero));
+        FinishTile(page, summary, task, tick, !Vector256.EqualsAll(seen, Vector256<short>.Zero),
+            !Vector256.EqualsAll(difference, Vector256<short>.Zero));
+    }
+
+    [MethodImpl(Jit.Inline)]
+    private static void Window(int* source, int width, out Vector256<int> a, out Vector256<int> b,
+        out Vector256<int> c, out Vector256<int> d)
+    {
+        a = Vector256.Load(source);
+        b = Vector256.Load(source + 8);
+        c = Vector256.Load(source + 16);
+        d = Vector256.Load(source + 24);
+        if (width == 4)
+        {
+            a += Vector256.Load(source + 1) + Vector256.Load(source + 2) + Vector256.Load(source + 3);
+            b += Vector256.Load(source + 9) + Vector256.Load(source + 10) + Vector256.Load(source + 11);
+            c += Vector256.Load(source + 17) + Vector256.Load(source + 18) + Vector256.Load(source + 19);
+            d += Vector256.Load(source + 25) + Vector256.Load(source + 26) + Vector256.Load(source + 27);
+            return;
+        }
+
+        for (var k = 1; k < width; k++)
+        {
+            a += Vector256.Load(source + k);
+            b += Vector256.Load(source + 8 + k);
+            c += Vector256.Load(source + 16 + k);
+            d += Vector256.Load(source + 24 + k);
+        }
     }
 
     [MethodImpl(Jit.Hot)]
@@ -519,7 +591,6 @@ internal static unsafe class FusedBox
         var start = Edge - offsetX - width + 1;
         var scale = Vector128.Create(value);
         var seen = Vector128<short>.Zero;
-        var hash = (PageHash.Offset ^ (ulong)task->Tile) * PageHash.Prime;
         var summary = task->Summary;
         var arm = AdvSimd.Arm64.IsSupported;
         for (var y = 0; y < Size; y++)
@@ -573,8 +644,6 @@ internal static unsafe class FusedBox
             s2.Store(target + 16);
             s3.Store(target + 24);
             seen |= (s0 | s1) | (s2 | s3);
-            var words = (ulong*)target;
-            for (var word = 0; word < 8; word++) hash = (hash ^ words[word]) * PageHash.Prime;
 
             var peak = Vector128.Max(Vector128.Max(s0, s1), Vector128.Max(s2, s3));
             if (arm)
@@ -597,7 +666,7 @@ internal static unsafe class FusedBox
             }
         }
 
-        FinishTile(page, summary, task, tick, hash, !Vector128.EqualsAll(seen, Vector128<short>.Zero), !Vector128.EqualsAll(difference, Vector128<short>.Zero));
+        FinishTile(page, summary, task, tick, !Vector128.EqualsAll(seen, Vector128<short>.Zero), !Vector128.EqualsAll(difference, Vector128<short>.Zero));
     }
 #endif
 
@@ -643,7 +712,6 @@ internal static unsafe class FusedBox
     {
         var start = Edge - offsetX - width + 1;
         var any = false;
-        var hash = (PageHash.Offset ^ (ulong)task->Tile) * PageHash.Prime;
         var summary = task->Summary;
         for (var y = 0; y < Size; y++)
         {
@@ -673,7 +741,6 @@ internal static unsafe class FusedBox
                 if (final != 0) any = true;
                 rowSum += final;
                 if (final > best) best = final;
-                if ((x & 3) == 3) hash = (hash ^ *(ulong*)(target + x - 3)) * PageHash.Prime;
                 if (++x == Size) break;
 
                 window += source[x + width - 1] - source[x - 1];
@@ -683,12 +750,12 @@ internal static unsafe class FusedBox
             summary->RowMaxima[y] = best;
         }
 
-        FinishTile(page, summary, task, tick, hash, any, changed);
+        FinishTile(page, summary, task, tick, any, changed);
     }
 
     [MethodImpl(Jit.Hot)]
-    private static void FinishTile(short* page, TileSummary* summary, FusedTile* task, int tick, ulong hash,
-        bool any, bool changed)
+    private static void FinishTile(short* page, TileSummary* summary, FusedTile* task, int tick, bool any,
+        bool changed)
     {
         long total = 0;
         var best = summary->RowMaxima[0];
@@ -710,7 +777,7 @@ internal static unsafe class FusedBox
         summary->ArgMaxX = (short)column;
         summary->ArgMaxY = (short)row;
         if (changed) summary->Epoch = tick;
-        task->Hash = any ? hash : 0;
+        task->Hash = 0;
         task->Max = best;
         task->Outcome = TileBake.Outcome(any, changed);
     }
