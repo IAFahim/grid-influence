@@ -483,6 +483,38 @@ public static unsafe class Stamp
     }
 
     [MethodImpl(Jit.Hot)]
+    public static byte Wall(byte world, ushort length, ushort thickness, ushort fringe, sbyte value, bool oneSided = false)
+    {
+        var width = length + 2 * fringe;
+        var height = thickness + 2 * fringe;
+        if (length == 0 || !ValidationRules.IsAxis(width)) throw new ArgumentOutOfRangeException(nameof(length));
+        if (thickness == 0 || !ValidationRules.IsAxis(height)) throw new ArgumentOutOfRangeException(nameof(thickness));
+        var owner = Owner(world);
+        var samples = (sbyte*)NativeHeap.AlignedAlloc((nuint)(width * height));
+        new Span<sbyte>(samples, width * height).Clear();
+        try
+        {
+            for (var y = 0; y < height; y++)
+            {
+                var dy = y < fringe ? fringe - y : y >= fringe + thickness ? y - fringe - thickness + 1 : 0;
+                if (oneSided && y < fringe) continue;
+                for (var x = 0; x < width; x++)
+                {
+                    var dx = x < fringe ? fringe - x : x >= fringe + length ? x - fringe - length + 1 : 0;
+                    var d = Math.Max(dx, dy);
+                    samples[y * width + x] = (sbyte)(value * (fringe + 1 - d) / (fringe + 1));
+                }
+            }
+
+            return StampCatalog.Bake(owner, samples, (ushort)width, (ushort)height);
+        }
+        finally
+        {
+            NativeHeap.AlignedFree(samples);
+        }
+    }
+
+    [MethodImpl(Jit.Hot)]
     public static byte Box(byte world, ushort width, ushort height, sbyte value)
     {
         return StampCatalog.Box(Owner(world), width, height, value);

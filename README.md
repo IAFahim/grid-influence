@@ -164,6 +164,12 @@ grids. This disc was baked at stamp creation:
   .   .   .   .   .   .   .   .   .   .   .   .   .   .   .
 ```
 
+**`Stamp.Wall(world, length, thickness, fringe, value, oneSided)`** — a straight wall: a
+`length × thickness` core at `value` and a fringe that falls off over `fringe` cells, so steering down
+the gradient pushes agents out. `oneSided: true` keeps the fringe on the left of the wall's direction only
+(after `World.Turn`), which keeps agents inside a counter-clockwise polygon. Stop fast movers from
+tunnelling with `view.Raycast(x, y, vx, vy, speed, value, …)` before each step.
+
 **`Stamp.Disk(world, radius, value, arc)`** — a round plateau with a one-cell anti-aliased rim.
 Areas of effect, auras, zones that should not look square.
 
@@ -342,6 +348,7 @@ if (World.TrySense(world, threat, x, y, exclude: myAura, out short danger))
 
 World.TrySenseArea(world, threat, x, y, reach: 20f, out long nearby);        // world-area total
 World.TrySense(world, crowd, x, y, stamp, gain, out short others);            // transient layer minus my own splat
+World.TrySense(world, ahead, px, py, stamp, gain, ownX, ownY, out short later); // minus my splat made at another point
 World.TrySenseMax(world, food, x, y, reach: 40f,
                    out short best, out float fx, out float fy);              // hunt target
 World.TrySenseGradient(world, food, x, y, out float gx, out float gy);       // per-world-unit
@@ -821,6 +828,8 @@ dotnet run --project tools/stats -c Release -- stats                 # internals
 - `src/Gi.Validation` — optional validation for editors and tools
 - `tests/Gi.Tests` — oracle, crowd, and validation tests
 - `benchmarks` — the 144 receipts and all the numbers above
+- `samples/steering` — field-tier steering: look-ahead splats, window reads, walls, raycast
+  guard, threads with a determinism hash
 - `samples/world` — console walkthrough; `samples/unity-demo` — sheep/wolf ecosystem on
   `TrySense`, with turned vision cones, a derived comfort layer, and fading paint
 - `viz` — static HTML render (round stamps, derived layers, fades) + live WebSocket ecosystem
