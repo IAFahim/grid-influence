@@ -85,9 +85,10 @@ public static unsafe partial class World
         var bytes = Vector256.ShiftLeft(Vector256.Load(b->Windows + l), 1);
         var pair = Vector256.Create(2);
         var rows = Vector256.Create(WindowStride << 1);
-        var centre = WindowTap(window, bytes);
+        var pairLeft = GatherOffsets((int*)window, bytes - pair);
+        var centre = Vector256.ShiftRightArithmetic(pairLeft, 16);
+        var left = Vector256.ShiftRightArithmetic(Vector256.ShiftLeft(pairLeft, 16), 16);
         var right = WindowTap(window, bytes + pair);
-        var left = WindowTap(window, bytes - pair);
         var below = WindowTap(window, bytes + rows);
         var above = WindowTap(window, bytes - rows);
         if (values != null) Vector256.Narrow(centre, centre).GetLower().Store(values + at + l);
@@ -106,6 +107,7 @@ public static unsafe partial class World
     [MethodImpl(Jit.Inline)]
     private static Vector256<int> GatherOffsets(int* words, Vector256<int> byteOffsets)
     {
+        if (Avx2.IsSupported) return Avx2.GatherVector256(words, byteOffsets, 1);
         var bytes = (byte*)words;
         return Vector256.Create(
             *(int*)(bytes + byteOffsets.GetElement(0)),
@@ -121,6 +123,7 @@ public static unsafe partial class World
     [MethodImpl(Jit.Inline)]
     private static Vector256<int> GatherTable(int* table, Vector256<int> lanes)
     {
+        if (Avx2.IsSupported) return Avx2.GatherVector256(table, lanes, 4);
         return Vector256.Create(
             table[lanes.GetElement(0)],
             table[lanes.GetElement(1)],
