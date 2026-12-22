@@ -46,7 +46,7 @@ internal static class FramePieces
     private static void Work()
     {
         var seen = Volatile.Read(ref _generation);
-        while (true)
+        while (Volatile.Read(ref _threads) > 1)
         {
             var spin = new SpinWait();
             while (Volatile.Read(ref _generation) == seen) Spin(ref spin);
