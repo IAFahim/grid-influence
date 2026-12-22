@@ -1,5 +1,8 @@
 ## Unreleased
 
+- `Plugins/Gi/portable/Gi.dll` (IL2CPP players, Burst field jobs) rebuilt with the scalar
+  transient `Process` and `Splat` loops shaped for vectorising compilers (root changelog,
+  Changed); `coreclr/Gi.dll` rebuilt from the same source. Outputs are unchanged.
 - **Breaking:** a Gi Sensor Authoring whose ticked sense has no binding row that writes it,
   or a row that reads another layer, has another Exclude Self, or ignores the sensor's Reach,
   Threshold or found tag, now logs an error naming the row to add or mend, and bakes nothing.
