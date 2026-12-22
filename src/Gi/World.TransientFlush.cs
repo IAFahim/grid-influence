@@ -12,7 +12,7 @@ public static unsafe partial class World
         var hist = ld->Hist;
         var plan = FusedPlanOf(w, g, hist);
         var tasks = hist->FusedTiles.Pointer;
-        for (var t = 0; t < hist->FusedTiles.Length; t++) FusedBox.Run(&plan, tasks + t);
+        FusedBox.RunAll(&plan, tasks, hist->FusedTiles.Length);
         PlanTransientTail(root, g, ld, hist);
     }
 

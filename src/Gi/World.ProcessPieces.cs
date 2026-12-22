@@ -162,12 +162,18 @@ public static unsafe partial class World
     {
         var plan = FusedPlanOf(w, g, hist);
         var tasks = hist->FusedTiles.Pointer;
-        for (var t = start; t < end; t++)
+        var t = start;
+        while (t < end)
         {
-            if (tasks[t].Fallback != FusedPending) continue;
+            if (tasks[t].Fallback != FusedPending)
+            {
+                t++;
+                continue;
+            }
 
-            tasks[t].Fallback = 0;
-            FusedBox.Run(&plan, tasks + t);
+            var first = t;
+            while (t < end && tasks[t].Fallback == FusedPending) tasks[t++].Fallback = 0;
+            FusedBox.RunAll(&plan, tasks + first, t - first);
         }
     }
 
