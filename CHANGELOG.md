@@ -27,6 +27,12 @@
 
 ### Changed
 
+* **Column reads and `Splat` use hardware gathers where AVX2 is present.** The vector read
+  paths gathered taps with eight scalar loads and lane inserts; on AVX2 hosts they now issue
+  `vpgatherdd`, and the window path reads left and centre with one gather. The scalar build,
+  the Vector128 path and hosts without AVX2 keep the portable gather. Outputs are identical:
+  frame checksums and both `--verify` legs are unchanged. Frame C's fused reads drop from
+  about 6.9 to 4.7 ms on a shared Xeon (AVX-512) host.
 * **Explain Cell measures only sources that can reach the cell (#182).** `GiExplain.Cell` skips a
   source whose padded, scaled stamp cannot reach the point before the leave-one-out read, so a
   far source costs one comparison. The answer is the same as measuring every source, as a test
