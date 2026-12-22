@@ -119,7 +119,7 @@ public static unsafe partial class World
     {
         public Vector256<int> Bytes;
         public Vector256<int> Inside;
-        public uint Interior;
+        public uint InteriorLanes;
     }
 
     [MethodImpl(Jit.Inline)]
@@ -141,7 +141,7 @@ public static unsafe partial class World
         {
             Bytes = Vector256.ShiftLeft(index, 1),
             Inside = inside,
-            Interior = Vector256.AndNot(inside, border).AsSingle().ExtractMostSignificantBits()
+            InteriorLanes = Vector256.AndNot(inside, border).AsSingle().ExtractMostSignificantBits()
         };
     }
 
@@ -169,8 +169,8 @@ public static unsafe partial class World
             if (values != null) Vector256.Narrow(centre, centre).GetLower().Store(values + i);
             (Vector256.ConvertToSingle((right - left) & lanes.Inside) * unit).Store(gradientXs + i);
             (Vector256.ConvertToSingle((below - above) & lanes.Inside) * unit).Store(gradientYs + i);
-            if (whole != null) OrBits(whole, i, lanes.Interior);
-            everyLane &= lanes.Interior == 0xFFu;
+            if (whole != null) OrBits(whole, i, lanes.InteriorLanes);
+            everyLane &= lanes.InteriorLanes == 0xFFu;
         }
 
         if (!everyLane) complete = false;
