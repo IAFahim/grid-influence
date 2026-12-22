@@ -229,6 +229,18 @@ thread, including worlds another subsystem created — so nothing silently freez
 because its id never reached your registry; to tick worlds yourself, on different threads,
 enumerate them with `World.CopyWorldIds`.
 
+```csharp
+int pieces = World.BeginProcess(world, 8);  // timers, sweep, plans; up to 8 independent pieces
+Parallel.For(0, pieces, p => World.ProcessPiece(world, p)); // any threads, any order
+World.FinishProcess(world);                 // the serial rest: same bytes as World.Process
+```
+
+The three calls are one `Process` split for a host's job system: pieces publish tiles and run the
+fused transient box filter, each on its own tiles, and `FinishProcess` does everything that must
+stay in order. Gi starts no thread; a piece that never runs is done by `FinishProcess`, so the
+result never depends on the scheduler, only the time does. Nothing else may touch the world
+between `BeginProcess` and `FinishProcess`.
+
 ## Reading cells
 
 ```csharp

@@ -164,6 +164,12 @@ grids. This disc was baked at stamp creation:
   .   .   .   .   .   .   .   .   .   .   .   .   .   .   .
 ```
 
+**`Stamp.Wall(world, length, thickness, fringe, value, oneSided)`** — a straight wall: a
+`length × thickness` core at `value` and a fringe that falls off over `fringe` cells, so steering down
+the gradient pushes agents out. `oneSided: true` keeps the fringe on the left of the wall's direction only
+(after `World.Turn`), which keeps agents inside a counter-clockwise polygon. Stop fast movers from
+tunnelling with `view.Raycast(x, y, vx, vy, speed, value, …)` before each step.
+
 **`Stamp.Disk(world, radius, value, arc)`** — a round plateau with a one-cell anti-aliased rim.
 Areas of effect, auras, zones that should not look square.
 
@@ -342,6 +348,7 @@ if (World.TrySense(world, threat, x, y, exclude: myAura, out short danger))
 
 World.TrySenseArea(world, threat, x, y, reach: 20f, out long nearby);        // world-area total
 World.TrySense(world, crowd, x, y, stamp, gain, out short others);            // transient layer minus my own splat
+World.TrySense(world, ahead, px, py, stamp, gain, ownX, ownY, out short later); // minus my splat made at another point
 World.TrySenseMax(world, food, x, y, reach: 40f,
                    out short best, out float fx, out float fy);              // hunt target
 World.TrySenseGradient(world, food, x, y, out float gx, out float gy);       // per-world-unit
@@ -391,6 +398,12 @@ tap table — then publishes only the touched rectangles. A source whose masked 
 deposits nothing at any precision below `Exact`, and a tile only lands in `Changed` if its
 published page actually differs. Every deposit is an integer add, so the result is bit-identical
 to stepping the same mutations one `Process` at a time — asserted, not hoped.
+
+A host with a job system can split the same call: `World.BeginProcess(world, pieces)` does the
+serial head and returns how many independent pieces there are, `World.ProcessPiece(world, p)` runs
+one on any thread (tile publishes and the fused transient box filter), and
+`World.FinishProcess(world)` does the ordered rest. Gi starts no thread, and the bytes equal
+`Process` whichever pieces run where — see [`docs/examples.md`](docs/examples.md).
 
 The same batching serves agent loops. Kernels can take a Gi column like any other column:
 
@@ -822,6 +835,8 @@ dotnet run --project tools/stats -c Release -- stats                 # internals
 - `src/Gi.Validation` — optional validation for editors and tools
 - `tests/Gi.Tests` — oracle, crowd, and validation tests
 - `benchmarks` — the 144 receipts and all the numbers above
+- `samples/steering` — field-tier steering: look-ahead splats, window reads, walls, raycast
+  guard, threads with a determinism hash
 - `samples/world` — console walkthrough; `samples/unity-demo` — sheep/wolf ecosystem on
   `TrySense`, with turned vision cones, a derived comfort layer, and fading paint
 - `viz` — static HTML render (round stamps, derived layers, fades) + live WebSocket ecosystem

@@ -6,6 +6,7 @@
   </Folder>
   <Folder Name="/samples/">
     <Project Path="samples/crowd/Gi.CrowdSample.csproj" />
+    <Project Path="samples/steering/Gi.SteeringSample.csproj" />
     <Project Path="samples/world/Gi.WorldSample.csproj" />
   </Folder>
   <Folder Name="/tests/">

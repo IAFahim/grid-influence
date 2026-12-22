@@ -129,7 +129,8 @@ internal static class FrameHarness
             .Text("architecture", RuntimeInformation.ProcessArchitecture.ToString())
             .Flag("hw_intrinsics", Vector128.IsHardwareAccelerated)
             .Flag("avx2", Avx2.IsSupported)
-            .Flag("serial_only", true)
+            .Flag("serial_only", FramePieces.Threads == 0)
+            .Integer("piece_threads", FramePieces.Threads)
             .Text("precision", precision)
             .Flag("mirror", options.Mirror)
             .Integer("seed", (long)options.Seed)
@@ -151,7 +152,7 @@ internal static class FrameHarness
         if (args.Length < 2)
         {
             error =
-                "usage: --frames <B1|B1-area64|B2|B4|C|W|all|verify> [--precision exact|cell] [--measure N] [--warmup N] [--entities N] [--seed N] [--jit-ms N] [--state checked] [--mirror on|off]";
+                "usage: --frames <B1|B1-area64|B2|B4|C|W|all|verify> [--precision exact|cell] [--measure N] [--warmup N] [--entities N] [--seed N] [--jit-ms N] [--pieces threads] [--state checked] [--mirror on|off]";
             return false;
         }
 
@@ -193,6 +194,9 @@ internal static class FrameHarness
                     break;
                 case "--seed" when ulong.TryParse(value, NumberStyles.None, CultureInfo.InvariantCulture, out var seed):
                     options.Seed = seed;
+                    break;
+                case "--pieces" when TryInt(value, 1, out var pieces):
+                    FramePieces.Start(pieces);
                     break;
                 case "--state" when value == "checked":
                     options.CheckState = true;

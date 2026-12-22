@@ -37,6 +37,36 @@ public sealed class ApiExamples
     }
 
     [Fact]
+    public void Worlds_ProcessInPieces()
+    {
+        var w = World.New();
+        var twin = World.New();
+        var g = Grid.New(w, 8, 0f, 0f, 256f);
+        Grid.New(twin, 8, 0f, 0f, 256f);
+        var l = Layer.New(w);
+        Layer.New(twin);
+        var dome6 = Dome6(w);
+        Dome6(twin);
+        for (var i = 0; i < 200; i++)
+        {
+            World.Place(w, l, i * 1.25f, i * 0.75f, dome6, 8);
+            World.Place(twin, l, i * 1.25f, i * 0.75f, dome6, 8);
+        }
+
+        var pieces = World.BeginProcess(w, 8);
+        Parallel.For(0, pieces, p => World.ProcessPiece(w, p));
+        World.FinishProcess(w);
+        World.Process(twin);
+
+        Assert.InRange(pieces, 1, 8);
+        Assert.Equal(World.Tick(twin), World.Tick(w));
+        Assert.Equal(World.LayerHash(twin, g, l), World.LayerHash(w, g, l));
+        Assert.NotEqual(0ul, World.LayerHash(w, g, l));
+        Assert.True(World.Free(w));
+        Assert.True(World.Free(twin));
+    }
+
+    [Fact]
     public void Worlds_ProcessAllAndEnumerateIds()
     {
         var before = World.CopyWorldIds(Span<byte>.Empty);
