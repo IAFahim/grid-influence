@@ -77,3 +77,4 @@ jobs:
       - run: dotnet build unity/tests/Gi.Entities.Columns.Tests -c Release -m:1
       - run: dotnet build unity/tests/Gi.Entities.Columns.Compat -c Release -m:1
       - run: dotnet test unity/tests/Gi.Entities.Columns.Tests -c Release --no-build
+      - run: dotnet test unity/tests/Gi.Entities.Jobs.Tests -c Release
