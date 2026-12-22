@@ -1,5 +1,11 @@
 ## Unreleased
 
+- `GiProcessSystem` runs `Process` across job threads: a Burst `BeginJob`, a Burst
+  `IJobParallelForDefer` of `World.ProcessPiece` over the count `World.BeginProcess` returns,
+  and a Burst `FinishJob`. The field, the frame tick, faults and token are byte-identical to the
+  single `ProcessJob`, which still runs with `gi.process.pieces` 1, with no job worker threads, or
+  while the flight recorder is attached. `Gi.Process` marks all three jobs, so its summed time is
+  the total work across threads, not the wall time.
 - **Breaking:** a Gi Sensor Authoring whose ticked sense has no binding row that writes it,
   or a row that reads another layer, has another Exclude Self, or ignores the sensor's Reach,
   Threshold or found tag, now logs an error naming the row to add or mend, and bakes nothing.
