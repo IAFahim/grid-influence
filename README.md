@@ -427,8 +427,9 @@ one mask bit instead.
 `Layer.MirrorReads(world, layer, true)` trades memory for read speed: the layer keeps a dense
 copy, `(Size + 2)² × 2` bytes per grid, that `Process` refreshes from the tiles it changed, and
 column reads on a one-grid world use it in place of the tile pages. Reads give the same bits
-either way; it pays when many agents read a small layer densely each frame, and it costs time
-when few agents read a layer much larger than the L2 cache, because the copy then competes for it.
+either way. The copy is made only for grids of up to 4 MB, about 1448² cells: on larger grids
+it cost time in measurements (frame W's 2048² layer got slower), so a mirrored layer reads its
+large grids from the tile pages as before and spends no memory on them.
 
 ## Speed
 

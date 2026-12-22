@@ -124,6 +124,30 @@ public unsafe class FlatMirrorTests
     }
 
     [Fact]
+    public void MirrorCopiesOnlyGridsSmallEnoughToHelp()
+    {
+        var w = World.New();
+        try
+        {
+            Grid.New(w, 10, 0f, 0f, 1024f);
+            Grid.New(w, 11, 2048f, 0f, 2048f);
+            var layer = Layer.New(w, Layer.Residency.Transient, Layer.Precision.Cell);
+            Assert.True(Layer.MirrorReads(w, layer, true));
+            Assert.True(World.HasFlat(w, layer, 0));
+            Assert.False(World.HasFlat(w, layer, 1));
+            World.Process(w);
+            Assert.True(World.HasFlat(w, layer, 0));
+            Assert.False(World.HasFlat(w, layer, 1));
+            Assert.True(Layer.MirrorReads(w, layer, false));
+            Assert.False(World.HasFlat(w, layer, 0));
+        }
+        finally
+        {
+            World.Free(w);
+        }
+    }
+
+    [Fact]
     public void MirrorRefusesUnknownWorldOrLayer()
     {
         var w = World.New();

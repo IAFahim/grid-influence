@@ -118,7 +118,7 @@ public static unsafe partial class World
     private struct FlatLanes
     {
         public Vector256<int> Bytes;
-        public Vector256<int> Inside;
+        public Vector256<int> InsideLanes;
         public uint InteriorLanes;
     }
 
@@ -140,7 +140,7 @@ public static unsafe partial class World
         return new FlatLanes
         {
             Bytes = Vector256.ShiftLeft(index, 1),
-            Inside = inside,
+            InsideLanes = inside,
             InteriorLanes = Vector256.AndNot(inside, border).AsSingle().ExtractMostSignificantBits()
         };
     }
@@ -161,14 +161,14 @@ public static unsafe partial class World
         {
             var lanes = QuantizeFlat(f, xs, ys, i);
             var pair = GatherOffsets(pairs, lanes.Bytes);
-            var centre = Vector256.ShiftRightArithmetic(pair, 16) & lanes.Inside;
+            var centre = Vector256.ShiftRightArithmetic(pair, 16) & lanes.InsideLanes;
             var left = Vector256.ShiftRightArithmetic(Vector256.ShiftLeft(pair, 16), 16);
             var right = FlatTap(rights, lanes.Bytes);
             var above = FlatTap(aboves, lanes.Bytes);
             var below = FlatTap(belows, lanes.Bytes);
             if (values != null) Vector256.Narrow(centre, centre).GetLower().Store(values + i);
-            (Vector256.ConvertToSingle((right - left) & lanes.Inside) * unit).Store(gradientXs + i);
-            (Vector256.ConvertToSingle((below - above) & lanes.Inside) * unit).Store(gradientYs + i);
+            (Vector256.ConvertToSingle((right - left) & lanes.InsideLanes) * unit).Store(gradientXs + i);
+            (Vector256.ConvertToSingle((below - above) & lanes.InsideLanes) * unit).Store(gradientYs + i);
             if (whole != null) OrBits(whole, i, lanes.InteriorLanes);
             everyLane &= lanes.InteriorLanes == 0xFFu;
         }
@@ -187,9 +187,9 @@ public static unsafe partial class World
         for (; i + 8 <= to; i += 8)
         {
             var lanes = QuantizeFlat(f, xs, ys, i);
-            var centre = FlatTap(words, lanes.Bytes) & lanes.Inside;
+            var centre = FlatTap(words, lanes.Bytes) & lanes.InsideLanes;
             Vector256.Narrow(centre, centre).GetLower().Store(values + i);
-            var accepted = lanes.Inside.AsSingle().ExtractMostSignificantBits();
+            var accepted = lanes.InsideLanes.AsSingle().ExtractMostSignificantBits();
             if (whole != null) OrBits(whole, i, accepted);
             missing += 8 - CountBits(accepted);
         }

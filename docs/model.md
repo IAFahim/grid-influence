@@ -1493,8 +1493,9 @@ every changed cell in its tile, including when other emitters also write into it
   `Process`, `Clear` and `MirrorReads` write it, on the owning thread. *Bounds*: a read lane
   gathers 4 bytes at `±1` cell and `±(Size + 2)` cells from an in-grid cell, all inside the
   block; a rejected lane's index is masked to cell `(0, 0)` and its result to zero. The vector
-  kernel takes byte offsets as `int`, so `MirrorReads` refuses a grid whose block exceeds
-  `int.MaxValue` bytes. *Concurrency*: column reads may run on several threads at once against
+  kernel takes byte offsets as `int`; `MirrorReads` builds the block only for a grid whose
+  block is at most `FlatLimit` (4 MiB), and a grid without a block reads its pages, so the
+  offsets always fit. *Concurrency*: column reads may run on several threads at once against
   a quiet world, as before.
 - **Histogram path**: *Lifetime*: the per-(grid, layer) `HistState` (class table, 4,096 B page slab,
   active-class list, output-tile list, per-tile mark array, the 63-row window with a 71-`int`

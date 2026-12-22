@@ -8,6 +8,7 @@ namespace Gi;
 public static unsafe partial class World
 {
     private const int FlatSlack = 64;
+    internal const long FlatLimit = 4L << 20;
 
     [MethodImpl(Jit.Hot)]
     internal static bool MirrorReads(byte world, byte layer, bool enabled)
@@ -36,19 +37,25 @@ public static unsafe partial class World
             return true;
         }
 
-        for (var gi = 0; gi < w->GridCount; gi++)
-            if (FlatBytes(w->Grids + gi) > int.MaxValue)
-                return false;
-
         w->FlatLayers |= bit;
         for (var gi = 0; gi < w->GridCount; gi++)
         {
             var g = w->Grids + gi;
             var ld = g->Layers + layer;
-            if (ld->Flat == null) BuildFlat(root, g, ld);
+            if (ld->Flat == null && FlatBytes(g) <= FlatLimit) BuildFlat(root, g, ld);
         }
 
         return true;
+    }
+
+    [MethodImpl(Jit.Hot)]
+    internal static bool HasFlat(byte world, byte layer, int grid)
+    {
+        fixed (GiRoot* root = &Runtime.Root)
+        {
+            var w = GetContext(root, world);
+            return w != null && layer < w->LayerCount && grid < w->GridCount && w->Grids[grid].Layers[layer].Flat != null;
+        }
     }
 
     [MethodImpl(Jit.Inline)]
@@ -72,7 +79,7 @@ public static unsafe partial class World
     {
         if (ld->Flat == null)
         {
-            if (FlatBytes(g) <= int.MaxValue) BuildFlat(root, g, ld);
+            if (FlatBytes(g) <= FlatLimit) BuildFlat(root, g, ld);
             return;
         }
 
