@@ -76,6 +76,20 @@ public static unsafe partial class World
     }
 
     [MethodImpl(Jit.Hot)]
+    public static bool TrySense(byte world, byte layer, float x, float y, byte stamp, sbyte gain, float ownX, float ownY,
+        out short value)
+    {
+        return SenseOwn(world, layer, x, y, default, new SplatOwn(stamp, gain, ownX, ownY), out value);
+    }
+
+    [MethodImpl(Jit.Hot)]
+    public static bool TrySenseGradient(byte world, byte layer, float x, float y, byte stamp, sbyte gain, float ownX,
+        float ownY, out float gx, out float gy)
+    {
+        return SenseGradientOwn(world, layer, x, y, default, new SplatOwn(stamp, gain, ownX, ownY), out gx, out gy);
+    }
+
+    [MethodImpl(Jit.Hot)]
     public static bool TrySenseArea(byte world, byte layer, float x, float y, float reach, byte stamp, sbyte gain,
         out long total)
     {

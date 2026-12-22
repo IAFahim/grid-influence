@@ -173,11 +173,17 @@ before reading command payloads, writing
   layers in total, so a derived combo takes one of the same slots as a raw channel and the plan
   is `raw + derived ≤ 32`.
 - **Stamps** (`Stamp.New(sbyte* data, w, h)` / `Stamp.Box(w, h, value)` / `Stamp.Tent(w, h, value)` /
-  `Stamp.Bell(w, h, value)` / `Stamp.Disk`/`Cone`/`Dome(radius, value, arc)`, up to 255 live at
+  `Stamp.Bell(w, h, value)` / `Stamp.Disk`/`Cone`/`Dome(radius, value, arc)` /
+  `Stamp.Wall(length, thickness, fringe, value, oneSided)`, up to 255 live at
   once) are baked
   cell-space content: `w×h` `sbyte` samples, centered on the placement position (origin offset
   `−w/2` cells in Q8). Uniform rasters classify as `ConstantRectangle` and take the
   difference-array path; the rest are `Raster` and deposit with sub-cell bilinear weights.
+  `Stamp.Wall` builds a `Raster`: a `length × thickness` core at `value`, and a fringe of `fringe`
+  cells that falls linearly to `value / (fringe + 1)` at its edge, so the gradient points out of the
+  wall; with `oneSided` the fringe rows on the −y side stay 0, so after `Turn(θ)` the fringe lies on
+  the left of the direction `θ` (inward for a counter-clockwise polygon). It allocates nothing beyond
+  the raster any `Stamp.New` call stores.
   `Tent` and `Bell` are smooth kernels sampled at cell centres: each axis measures the distance
   `d` from a cell's centre to the kernel's true centre (`lead + extent/2` in Q8, so sub-cell
   placement is continuous) and weighs it as `max(0, H − |d|)` (tent, piecewise-linear) or
@@ -654,6 +660,16 @@ its serialized page. Caches are
   `Query` central difference, read from the cached page when the cell is at least one cell from
   the page edge; `view.At(x, y)` and `view.TryCell(x, y, out cx, out cy)` map world floats the
   way `QueryAt` and the column reads do. An invalid handle yields a view of size 0 that reads 0.
+  `view.TryWindow(x, y, reach, out center, out stride)` hands out the published page itself when
+  the square `[x - reach, x + reach]²` lies inside one present page (`center[dy * stride + dx]` is
+  `view[x + dx, y + dy]`), and returns `false` otherwise; `view.Window(x, y, reach, scratch, out
+  stride)` falls back to copying that square into the caller's `(2 reach + 1)²` scratch. Both are
+  opt-in reads: nothing else in the engine calls them, so existing reads keep their cost.
+  `view.Raycast(x, y, dirX, dirY, maxDistance, threshold, out hitX, out hitY, out value)` walks the
+  cells a ray crosses (a DDA in cell units from the world point) and returns the first cell whose
+  value is at least `threshold`, with the world point where the ray enters it; a tile whose summary
+  maximum (0 for an absent tile) is under `threshold` is stepped through without reading its cells,
+  which visits exactly the cells a cell-by-cell march visits and returns the same answer.
   A view is valid until the next `Process`, `Splat`, `Clear`, `Rewind`, `TryRestore` or
   `World.Free` — those can allocate or free pages and directories, and a transient-layer
   `Splat` emits directly into tile sets and can grow the page slab with no `Process` in between,
@@ -1622,7 +1638,12 @@ every changed cell in its tile, including when other emitters also write into it
   aligned and every access is a naturally aligned `int16` load. *Bounds*: every cell read is
   preceded by `(uint)x < size && (uint)y < size`, the tile index is below the grid's tile count,
   and the gradient fast path reads `at ± 1` and `at ± 32` only when the local cell is in
-  `[1, 30]²` of its page, so no load leaves the 32×32 page. *Concurrency*: none beyond the
+  `[1, 30]²` of its page, so no load leaves the 32×32 page. `TryWindow` returns a pointer only when `reach <= lx`,
+  `reach <= ly`, `lx + reach < 32` and `ly + reach < 32` for the local cell `(lx, ly)` of a present
+  page, so every `center[dy * 32 + dx]` with `|dx|, |dy| <= reach` stays in that page; the pointer has
+  the view's lifetime. `Window`'s copy writes exactly `(2 reach + 1)²` `int16`s into the caller's
+  scratch through the bounds-checked indexer. `Raycast` reads a tile summary only for the tile of a cell that passed
+  `(uint)cx < size && (uint)cy < size`, and its cell reads go through the indexer. *Concurrency*: none beyond the
   serial-per-world rule; readers never share a view.
 - **Snapshot**: *Lifetime*: the reader and writer cursors are `ref struct`s over the caller's
   span, alive only inside the call; no engine pointer is stored into the buffer and no buffer
