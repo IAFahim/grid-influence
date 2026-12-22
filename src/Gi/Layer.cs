@@ -37,6 +37,12 @@ public static class Layer
     }
 
     [MethodImpl(Jit.Hot)]
+    public static bool MirrorReads(byte world, byte layer, bool enabled)
+    {
+        return World.MirrorReads(world, layer, enabled);
+    }
+
+    [MethodImpl(Jit.Hot)]
     public static int Count(byte world)
     {
         return World.LayerCount(world);
