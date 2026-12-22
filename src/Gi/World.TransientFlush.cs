@@ -99,7 +99,7 @@ public static unsafe partial class World
             TilesPerSide = tps,
             Tick = w->Tick
         };
-        for (var t = 0; t < hist->FusedTiles.Length; t++) FusedBox.Run(&plan, tasks + t);
+        FusedBox.RunAll(&plan, tasks, hist->FusedTiles.Length);
 
         for (var t = 0; t < hist->FusedTiles.Length; t++)
             if (tasks[t].Fallback != 0)

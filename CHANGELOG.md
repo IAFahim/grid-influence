@@ -50,6 +50,12 @@ timings are unchanged.
 
 ### Changed
 
+* **Transient `Process` does less work per tile.** The fused box publish steps its row pointers
+  instead of recomputing them from the page table on every row, hashes the published pages
+  four tiles at a time after the tile loop instead of in one serial chain inside it, sums and
+  maxes each row with `pmaddwd` and `phminposuw` on x86, and prefetches the next tile's field
+  page. Cell values, tile hashes, layer hashes and frame checksums are unchanged. Frame C's
+  `Process` drops by about a fifth on a shared Xeon (AVX-512) host.
 * **Column reads and `Splat` use hardware gathers where AVX2 is present.** The vector read
   paths gathered taps with eight scalar loads and lane inserts; on AVX2 hosts they now issue
   `vpgatherdd`, and the window path reads left and centre with one gather. The scalar build,
