@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+### Added
+
+* **Process pieces.** `World.BeginProcess(world, pieces)`, `World.ProcessPiece(world, piece)` and
+  `World.FinishProcess(world)` split one `Process` so a host can run tile publishes and fused
+  transient box tiles on its own threads. The result is byte-identical to `Process` (pages,
+  summaries, tile and layer hashes, epochs, changed lists), Gi starts no thread, a skipped piece
+  is finished serially, the window allocates nothing and `WorldCtx` keeps its size. Plain
+  `Process` is unchanged.
+
 ### Changed (breaking)
 
 * **Each world owns its stamp catalog (#179).** Every stamp factory and stamp call now takes
@@ -24,6 +33,29 @@
   `GiBuildStatus.StampLimit` are removed. `GiOrphans` becomes `GiLiveWorlds` (`Count`,
   `Reclaim`), which frees leftover worlds and with them their stamps. The runtime panel's
   "Stamps used" row reads the selected world.
+
+### Added
+
+* **`World.TrySense` and `World.TrySenseGradient` with `ownX, ownY`** read a transient layer minus
+  the reader's own splat made at another point, such as a look-ahead splat at `x + v·τ`. The answer
+  equals splatting without that agent, for Box, Tent, Bell and Disk stamps, as tests check.
+* **`FieldView.TryWindow(x, y, reach, out center, out stride)`** hands out the published page when
+  the square of cells within `reach` of `(x, y)` lies in one present page, and returns false
+  otherwise; **`FieldView.Window(x, y, reach, scratch, out stride)`** copies the square into the
+  caller's scratch when it does not. Reads through the window equal the indexer on every cell.
+* **`FieldView.Raycast(x, y, dirX, dirY, maxDistance, threshold, out hitX, out hitY, out value)`**
+  walks the cells a ray crosses and returns the first at or above `threshold`, stepping through
+  tiles whose summary maximum is below it. Answers equal a cell-by-cell march, as tests check.
+* **`Stamp.Wall(world, length, thickness, fringe, value, oneSided)`** bakes a straight wall: a
+  `length × thickness` core at `value` and a fringe that falls off linearly over `fringe` cells.
+  `oneSided` keeps the fringe on the left of the wall's direction after `World.Turn`.
+* **`samples/steering`** shows field-tier steering on these reads: a look-ahead and a current
+  transient layer, 9 candidate velocities scored per agent on any number of threads, a walled
+  arena, and a raycast guard. It prints the same position hash at 1 and N threads and allocates
+  0 B per warm frame.
+
+None of these are called by existing paths and none add state, so frame checksums and gate
+timings are unchanged.
 
 ### Changed
 

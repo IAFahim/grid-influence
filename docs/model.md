@@ -173,11 +173,17 @@ before reading command payloads, writing
   layers in total, so a derived combo takes one of the same slots as a raw channel and the plan
   is `raw + derived ≤ 32`.
 - **Stamps** (`Stamp.New(sbyte* data, w, h)` / `Stamp.Box(w, h, value)` / `Stamp.Tent(w, h, value)` /
-  `Stamp.Bell(w, h, value)` / `Stamp.Disk`/`Cone`/`Dome(radius, value, arc)`, up to 255 live at
+  `Stamp.Bell(w, h, value)` / `Stamp.Disk`/`Cone`/`Dome(radius, value, arc)` /
+  `Stamp.Wall(length, thickness, fringe, value, oneSided)`, up to 255 live at
   once) are baked
   cell-space content: `w×h` `sbyte` samples, centered on the placement position (origin offset
   `−w/2` cells in Q8). Uniform rasters classify as `ConstantRectangle` and take the
   difference-array path; the rest are `Raster` and deposit with sub-cell bilinear weights.
+  `Stamp.Wall` builds a `Raster`: a `length × thickness` core at `value`, and a fringe of `fringe`
+  cells that falls linearly to `value / (fringe + 1)` at its edge, so the gradient points out of the
+  wall; with `oneSided` the fringe rows on the −y side stay 0, so after `Turn(θ)` the fringe lies on
+  the left of the direction `θ` (inward for a counter-clockwise polygon). It allocates nothing beyond
+  the raster any `Stamp.New` call stores.
   `Tent` and `Bell` are smooth kernels sampled at cell centres: each axis measures the distance
   `d` from a cell's centre to the kernel's true centre (`lead + extent/2` in Q8, so sub-cell
   placement is continuous) and weighs it as `max(0, H − |d|)` (tent, piecewise-linear) or
@@ -446,6 +452,35 @@ before reading command payloads, writing
   changed feed costs nothing for quiet tiles. Each `Process` then rotates every
   (grid, layer) dirty list into its **changed list** — a zero-copy buffer swap, so the tiles the
   call changed stay readable until the next `Process` overwrites them.
+- **Process pieces** split one `Process` into a serial head, independent pieces and a serial tail,
+  so a host can run the per-tile part on its own job system: `World.BeginProcess(world, pieces)`,
+  `World.ProcessPiece(world, piece)` for every `piece` in `[0, count)`, then
+  `World.FinishProcess(world)`. Gi starts no thread. The three calls together advance one tick and
+  leave every published page, summary, tile hash, layer hash, epoch, changed list, stale list and
+  max pyramid byte-identical to one `Process` call. `BeginProcess` runs the timers, the sweep and,
+  per transient (grid, layer), the histogram plan up to its fused box tiles; it then counts the
+  **items**: a transient layer with fused tiles contributes one item per fused tile (a
+  `FusedBox.Run`), and every other deposited layer one item per dirty tile (a `TileBake.Publish`
+  plus, for a tile that publishes changed and non-empty, its page hash). It returns
+  `count = min(max(pieces, 1), items)`, or 0 when there are no items; piece `p` owns the items
+  `[⌊items·p/count⌋, ⌊items·(p+1)/count⌋)` in (grid, layer, list) order. `FinishProcess` runs the rest
+  in the order `Process` uses: per (grid, layer) the fallback replays, class release and stale
+  retirement of a fused layer followed by its serial publish, or the bookkeeping of the pieces'
+  publishes (drop, max pyramid, tile hash, stale list, changed compaction) in dirty-list order,
+  then the transient commit, the derived layers and the epoch stamps. Each item records that it
+  ran, so `ProcessPiece` skips an item that already ran and `FinishProcess` runs every item no
+  piece ran, on the calling thread, before using it: skipping pieces, repeating one, or calling
+  none costs time, never correctness. Two items stay serial by construction: a stale transient
+  tile that holds wide planes (its reset returns units to the store's free list) and every tile
+  of a fused transient layer's publish (its dirty list is final only after the fallback replays).
+  `BeginProcess` on a dead world or while pieces are open returns 0 and does nothing; `ProcessPiece`
+  outside an open window or out of range, and `FinishProcess` with no window open, do nothing;
+  `Clear` and `Free` close an open window. Derived layers recombine in `FinishProcess`, serially.
+  A plain `Process` runs none of this: it calls the same head and tail directly, so its path and
+  cost are unchanged. The window lives in one `int` (`WorldCtx.Pieces`, `count + 1` while open)
+  that sits in the context's existing tail padding, so a world is no larger, and each item's
+  result lives in the dirty tile's existing 16-byte rectangle slot or the fused tile's existing
+  task, so the window allocates nothing.
 - **Derived layers**: `Layer.Sum(world, a, weightA, b, weightB, shift)` reads
   `clamp(round(weightA·A + weightB·B) / 2^shift)` — rounding half away from zero, weights within
   ±32,767 and `shift` 0–15, so the `int32` total `|weightA·A + weightB·B| < 2^31` is exact —
@@ -625,6 +660,16 @@ its serialized page. Caches are
   `Query` central difference, read from the cached page when the cell is at least one cell from
   the page edge; `view.At(x, y)` and `view.TryCell(x, y, out cx, out cy)` map world floats the
   way `QueryAt` and the column reads do. An invalid handle yields a view of size 0 that reads 0.
+  `view.TryWindow(x, y, reach, out center, out stride)` hands out the published page itself when
+  the square `[x - reach, x + reach]²` lies inside one present page (`center[dy * stride + dx]` is
+  `view[x + dx, y + dy]`), and returns `false` otherwise; `view.Window(x, y, reach, scratch, out
+  stride)` falls back to copying that square into the caller's `(2 reach + 1)²` scratch. Both are
+  opt-in reads: nothing else in the engine calls them, so existing reads keep their cost.
+  `view.Raycast(x, y, dirX, dirY, maxDistance, threshold, out hitX, out hitY, out value)` walks the
+  cells a ray crosses (a DDA in cell units from the world point) and returns the first cell whose
+  value is at least `threshold`, with the world point where the ray enters it; a tile whose summary
+  maximum (0 for an absent tile) is under `threshold` is stepped through without reading its cells,
+  which visits exactly the cells a cell-by-cell march visits and returns the same answer.
   A view is valid until the next `Process`, `Splat`, `Clear`, `Rewind`, `TryRestore` or
   `World.Free` — those can allocate or free pages and directories, and a transient-layer
   `Splat` emits directly into tile sets and can grow the page slab with no `Process` in between,
@@ -1261,6 +1306,54 @@ its class already has a page for the tile. Every other point takes `SplatOne`.
 - **Alignment and concurrency.** All accesses are naturally aligned `int` and `short` elements.
   Both run on the world's single writer inside `Process` and `Splat`.
 
+### Process pieces
+
+`ProcessPiece` is the only Gi call that runs concurrently with itself on one world. An item is a
+fused box tile (`FusedBox.Run` on its `FusedTile`) or a dirty tile of a layer whose dirty list is
+final at `BeginProcess` (`TileBake.Publish` on that tile's set, the reset of a stale transient
+tile without wide planes, and `PageHash.Of` on its page).
+
+- **Lifetime.** Every pointer a piece follows — the world context, grid and layer records, the
+  dirty list, rectangle slots, tile directory, set slab, plane store slabs, page index, the
+  histogram page slab, class directories, fused class and task lists — is taken by
+  `BeginProcess` or earlier and is neither freed, grown nor moved until `FinishProcess`, because
+  only `FinishProcess` runs the fallback replays, class release, drops, list resizes and stale
+  appends that can free or move them, and the host must not call anything else on the world in
+  between. A piece takes no unit, gives no unit and calls no allocator, so the store's free lists
+  are untouched by pieces; the one reset that would give units back (a stale tile with wide planes)
+  is left to `FinishProcess`.
+- **Aliasing.** Pieces own disjoint item ranges. A dirty list holds each tile once (`InDirty`), a
+  fused task list holds each output tile once (`OutMark`), a tile's set owns its page, `I`, `T`,
+  `B`, summary and wide units exclusively, and a (grid, layer) owns its lists, so two items never
+  write the same byte: a publish item writes its tile's page, summary, planes (reset only), `Stale`
+  and bound fields and its own rectangle slot; a fused item writes its task and the page and summary
+  that task names. Shared reads — the histogram pages, class directories, fused class table, wide
+  units of the item's own tile, the plane store's slab bases and the world's tick — are not written
+  by any piece. The rectangle slot is reused for the result (`PieceTile`: page hash, then the
+  outcome with bit 16 set); an unpublished rectangle's `X1` is at most 32, so bit 16 tells a result
+  from a rectangle without extra storage, and the fused task's `Fallback` byte holds 2 until its
+  item runs.
+- **Alignment.** The result overlays the 16-byte, 4-byte aligned `TileRect` slot with an 8-byte
+  `ulong` and an `int`; native buffers are allocated with 64-byte alignment and the slot size is a
+  multiple of 8, so the `ulong` is naturally aligned. Every other access is the existing aligned
+  plane, page and summary access of the serial path.
+- **Concurrency.** Gi takes no lock and starts no thread. Results equal `Process` because every
+  item is a pure function of its own tile's state at `BeginProcess` (publish reads only its tile;
+  `FusedBox.Run` reads only histogram pages that nothing writes until class release) and every
+  order-dependent step — unit give-back, the max pyramid, the hash XOR, list order — runs in
+  `FinishProcess` on one thread in the order `Process` uses. The order differs from `Process` in one
+  place only: `BeginProcess` plans every transient layer before any layer publishes, and those
+  steps touch disjoint per-(grid, layer) state, so no observable byte depends on it. The host's job
+  system must order `BeginProcess` before every piece and every piece before `FinishProcess` (a job
+  dependency or thread join provides the needed happens-before); Gi adds no fence of its own. Two
+  threads running the same piece at once is a data race and outside the contract.
+  `ProcessPieceTests` runs random scenes on three grids — persistent Exact and Cell layers,
+  transient Cell layers on the fused and the replay paths, a transient Half layer, a wide-plane
+  hotspot with fused fallbacks, and Sum, Max and Mask layers — through `Process` and through the
+  pieces (shuffled, on four threads, half of them, each twice, none) and compares pages, summaries,
+  tile and layer hashes, epochs, changed and stale lists, maxima and memory every frame, and pins
+  0 B warm.
+
 ### Turned emission windows and the raster tile gate
 
 Turned rectangle, raster, tent and bell emission starts each row at its clipped placement
@@ -1565,7 +1658,12 @@ every changed cell in its tile, including when other emitters also write into it
   aligned and every access is a naturally aligned `int16` load. *Bounds*: every cell read is
   preceded by `(uint)x < size && (uint)y < size`, the tile index is below the grid's tile count,
   and the gradient fast path reads `at ± 1` and `at ± 32` only when the local cell is in
-  `[1, 30]²` of its page, so no load leaves the 32×32 page. *Concurrency*: none beyond the
+  `[1, 30]²` of its page, so no load leaves the 32×32 page. `TryWindow` returns a pointer only when `reach <= lx`,
+  `reach <= ly`, `lx + reach < 32` and `ly + reach < 32` for the local cell `(lx, ly)` of a present
+  page, so every `center[dy * 32 + dx]` with `|dx|, |dy| <= reach` stays in that page; the pointer has
+  the view's lifetime. `Window`'s copy writes exactly `(2 reach + 1)²` `int16`s into the caller's
+  scratch through the bounds-checked indexer. `Raycast` reads a tile summary only for the tile of a cell that passed
+  `(uint)cx < size && (uint)cy < size`, and its cell reads go through the indexer. *Concurrency*: none beyond the
   serial-per-world rule; readers never share a view.
 - **Snapshot**: *Lifetime*: the reader and writer cursors are `ref struct`s over the caller's
   span, alive only inside the call; no engine pointer is stored into the buffer and no buffer
@@ -1670,7 +1768,11 @@ every changed cell in its tile, including when other emitters also write into it
   plane, and a 32-int carry row — is stack-allocated per call and cleared per tile.
 - **Concurrency**: `ApplyBatch`/`Sync`/`SyncTransforms`/`Place`/`Move`/`SetGain`/`Remove`/`Process`/`Record`/`StopRecording`/
   `Rewind` are serial per world; different
-  worlds may run on different threads. `ProcessAll` is that serial-per-world rule walked over
+  worlds may run on different threads. `BeginProcess`, `FinishProcess` and every call above are serial per world
+  as `Process` is, and no write, read, `Process`, `Clear`, `Rewind` or snapshot of that world may run
+  between a `BeginProcess` and its `FinishProcess` except `ProcessPiece`, which is the one call
+  that may run on several threads at once for one world, each thread on a distinct piece (the
+  Process pieces proof under Unsafe proof). `ProcessAll` is that serial-per-world rule walked over
   the allocated ids, ascending, on the calling thread — it adds no parallelism claim, it only
   packages the loop, and freed slots read as absent to it exactly as they do to `Process`.
   World creation, `World.Free`, `World.CopyWorldIds` (which reads the world count and each
