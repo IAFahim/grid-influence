@@ -27,6 +27,12 @@
 
 ### Changed
 
+* **Column reads skip their prefetch when the layer fits in L2.** The read prefetch pays when
+  the field is larger than the cache (frames W and B1) and only costs time when the pages
+  were just published and still sit in L2 (frame C). The runtime reads the L2 size once from
+  CPUID; a layer whose live pages fit in it skips the prefetch. Hosts that report no size keep
+  the prefetch. Outputs are unchanged. Frame C's fused reads drop by about a tenth to a fifth
+  on a shared Xeon (AVX-512) host; frame W is unchanged.
 * **Column reads and `Splat` use hardware gathers where AVX2 is present.** The vector read
   paths gathered taps with eight scalar loads and lane inserts; on AVX2 hosts they now issue
   `vpgatherdd`, and the window path reads left and centre with one gather. The scalar build,
