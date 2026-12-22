@@ -2,6 +2,17 @@
 
 ## Unreleased
 
+### Added
+
+* **`Layer.MirrorReads(world, layer, enabled)`: an opt-in dense copy for column reads.** A
+  mirrored layer keeps one `short` per cell plus a one-cell zero border, `(Size + 2)² × 2` bytes
+  per grid (2.1 MB at 1024²), updated by `Process` from the tiles it changed and cleared by
+  `Clear`. `SenseColumn` and `SenseGradientColumn` on a one-grid world then read it with four
+  gathers per eight agents and no page lookups. Results are bit-identical to the paged reads; a
+  layer that is not mirrored costs nothing extra. Off by default; `enabled: false` frees the
+  copy. Frame C's fused reads drop from about 5.1 to 2.0 ms on a shared Xeon (AVX-512) host,
+  for about 0.2 ms more `Process`.
+
 ### Changed (breaking)
 
 * **Each world owns its stamp catalog (#179).** Every stamp factory and stamp call now takes

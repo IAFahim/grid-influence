@@ -126,7 +126,12 @@ public static unsafe partial class World
         {
             var only = w->Grids;
             if (only->ScaleQ8 != 0)
-                return SenseSingle(FieldOf(only, only->Layers + layer), xs, ys, values, whole, from, to);
+            {
+                var flat = only->Layers[layer].Flat;
+                return flat != null
+                    ? FlatSense(FieldOf(only, only->Layers + layer), flat, xs, ys, values, whole, from, to)
+                    : SenseSingle(FieldOf(only, only->Layers + layer), xs, ys, values, whole, from, to);
+            }
         }
 
         for (var i = from; i < to; i++)

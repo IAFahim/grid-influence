@@ -88,6 +88,9 @@ public static unsafe partial class World
             if (g->ScaleQ8 != 0)
             {
                 var field = FieldOf(g, g->Layers + layer);
+                var flat = g->Layers[layer].Flat;
+                if (flat != null)
+                    return FlatGradient(field, flat, xs, ys, values, gradientXs, gradientYs, whole, from, to);
                 return GradientSingle(field, xs, ys, values, gradientXs, gradientYs, whole, from, to);
             }
         }

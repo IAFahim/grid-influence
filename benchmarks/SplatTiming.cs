@@ -12,6 +12,7 @@ internal static unsafe class SplatTiming
         var phase = int.Parse(Environment.GetEnvironmentVariable("GI_PHASE") ?? "0", CultureInfo.InvariantCulture);
         var layer = Layer.New(world, Layer.Residency.Transient, new Layer.Precision((byte)phase, 0));
         var box = Stamp.Box(world, 4, 4, 8);
+        if (Environment.GetEnvironmentVariable("GI_MIRROR") == "1") Layer.MirrorReads(world, layer, true);
         var cost = Environment.GetEnvironmentVariable("GI_COST");
         if (cost != null) World.ConfigureConvolveCost(world, layer, long.Parse(cost, CultureInfo.InvariantCulture));
         var xs = new float[count];

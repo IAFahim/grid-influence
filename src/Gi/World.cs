@@ -196,6 +196,7 @@ internal unsafe struct LayerData
     public Pyramid<short, ShortMaxOp> Max;
     public Pyramid<int, EpochMaxOp> EpochTree;
     public int* PageIndex;
+    public short* Flat;
 
     [MethodImpl(Jit.Inline)]
     public readonly TilePlanes* SetOf(int tile)
@@ -308,6 +309,7 @@ internal unsafe struct WorldCtx
     public StageTicks Stages;
     public StampVariant* Stamps;
     public int StampCount;
+    public uint FlatLayers;
 }
 
 public static unsafe partial class World
@@ -532,6 +534,8 @@ public static unsafe partial class World
         ld->Rects.Free();
         ld->Max.Reset();
         ld->EpochTree.Reset();
+        NativeHeap.Free(ld->Flat);
+        ld->Flat = null;
     }
 
     [MethodImpl(Jit.Hot)]
@@ -803,6 +807,7 @@ public static unsafe partial class World
                 ld->Max.Reset();
                 ld->Hash = 0;
                 if (ld->TileHashes != null) new Span<ulong>(ld->TileHashes, g->TileCount).Clear();
+                if (ld->Flat != null) new Span<byte>(ld->Flat, (int)FlatBytes(g)).Clear();
             }
         }
     }
@@ -1141,6 +1146,7 @@ public static unsafe partial class World
                 var dirty = ld->Dirty.Pointer;
                 SortSlots(dirty, ld->Dirty.Length);
                 for (var i = 0; i < ld->Dirty.Length; i++) StampEpoch(root, g, ld, dirty[i], w->Tick);
+                if ((w->FlatLayers & (1u << l)) != 0) MirrorTiles(root, g, ld, dirty, ld->Dirty.Length);
                 var changed = ld->Dirty;
                 ld->Dirty = ld->Changed;
                 ld->Dirty.Resize(root, 0);

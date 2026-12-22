@@ -1483,6 +1483,19 @@ every changed cell in its tile, including when other emitters also write into it
   publishes), and the next frame's splats write the zeroed planes through the same emitters as
   persistent deposits (same bounds, alignment and single-thread rules). A tile that is dropped
   (its page publishes to zero) takes its planes with it and never enters the stale list.
+- **Flat read mirror** (`Layer.MirrorReads`): *Lifetime*: `LayerData.Flat` is one native block
+  of `(Size + 2)² × 2 + 64` bytes, allocated zeroed when the layer is mirrored (or, for a grid
+  added later, by the next `Process`), owned by the layer, freed by `MirrorReads(…, false)` and
+  with the layer. *Contents*: cell `(x, y)` sits at `(y + 1)·(Size + 2) + x + 1`; the border row
+  and column stay zero. `Process` copies every tile of the layer's changed list after the
+  epochs are stamped, which is the same list `ChangedTiles` reports, so the copy equals the
+  pages after each `Process`; `Clear` zeroes it. *Aliasing*: reads only read the block; only
+  `Process`, `Clear` and `MirrorReads` write it, on the owning thread. *Bounds*: a read lane
+  gathers 4 bytes at `±1` cell and `±(Size + 2)` cells from an in-grid cell, all inside the
+  block; a rejected lane's index is masked to cell `(0, 0)` and its result to zero. The vector
+  kernel takes byte offsets as `int`, so `MirrorReads` refuses a grid whose block exceeds
+  `int.MaxValue` bytes. *Concurrency*: column reads may run on several threads at once against
+  a quiet world, as before.
 - **Histogram path**: *Lifetime*: the per-(grid, layer) `HistState` (class table, 4,096 B page slab,
   active-class list, output-tile list, per-tile mark array, the 63-row window with a 71-`int`
   row stride and the 63×32 strip scratch) is allocated on the first cell-precision splat, owned by
