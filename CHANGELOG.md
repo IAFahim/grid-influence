@@ -4,6 +4,17 @@
 
 ### Added
 
+* **`Layer.MirrorReads(world, layer, enabled)`: an opt-in dense copy for column reads.** A
+  mirrored layer keeps one `short` per cell plus a one-cell zero border, `(Size + 2)² × 2` bytes
+  per grid (2.1 MB at 1024²), updated by `Process` from the tiles it changed and cleared by
+  `Clear`. `SenseColumn` and `SenseGradientColumn` on a one-grid world then read it with four
+  gathers per eight agents and no page lookups. Results are bit-identical to the paged reads; a
+  layer that is not mirrored costs nothing extra. Off by default; `enabled: false` frees the
+  copy. On a shared Xeon (AVX-512) host, frame C's fused reads drop from about 8.0 to 3.0 ms
+  for about 0.4 ms more `Process` and 2.3 MB more memory. Only grids of up to 4 MB (about
+  1448² cells) get a copy: frame W's 2048² layer got slower with one (reads 3.7 to 5.3 ms,
+  `Process` about 1.7 ms more), so larger grids keep reading the tile pages and cost nothing.
+
 * **Process pieces.** `World.BeginProcess(world, pieces)`, `World.ProcessPiece(world, piece)` and
   `World.FinishProcess(world)` split one `Process` so a host can run tile publishes and fused
   transient box tiles on its own threads. The result is byte-identical to `Process` (pages,

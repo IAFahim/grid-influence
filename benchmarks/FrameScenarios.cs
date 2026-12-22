@@ -483,6 +483,7 @@ internal sealed unsafe class FrameCrowd(int entities, int power, ulong seed, boo
         WorldId = Gi.World.New();
         GridId = Gi.Grid.New(WorldId, Power, 0f, 0f, Size);
         _layer = ReadMode.Transient ? Layer.New(WorldId, Layer.Residency.Transient, LayerPrecision) : NewLayer();
+        if (ReadMode.Mirror) Layer.MirrorReads(WorldId, _layer, true);
         _stamp = Stamp.Box(WorldId, Width, Width, 8);
         _ids = Arena.Alloc<World.SourceId>(Entities);
         _idsNext = Arena.Alloc<World.SourceId>(Entities);
@@ -781,6 +782,7 @@ internal sealed unsafe class FrameWorld(int entities, int power, ulong seed, boo
         _boxes = NewLayer();
         _tents = NewLayer();
         _derived = Layer.Sum(WorldId, _boxes, 1, _tents, 1);
+        if (ReadMode.Mirror) Layer.MirrorReads(WorldId, _derived, true);
         _boxStamp = Stamp.Box(WorldId, 4, 4, 12);
         _tentStamp = Stamp.Tent(WorldId, 6, 6, 12);
         _agentIds = Arena.Alloc<World.SourceId>(Movers);

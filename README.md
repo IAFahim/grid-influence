@@ -437,6 +437,13 @@ consumes the same host-native columns for full poses — 12 B per position-only 
 heading and scale, no flattening into commands, no per-row results — and reports stale rows as
 one mask bit instead.
 
+`Layer.MirrorReads(world, layer, true)` trades memory for read speed: the layer keeps a dense
+copy, `(Size + 2)² × 2` bytes per grid, that `Process` refreshes from the tiles it changed, and
+column reads on a one-grid world use it in place of the tile pages. Reads give the same bits
+either way. The copy is made only for grids of up to 4 MB, about 1448² cells: on larger grids
+it cost time in measurements (frame W's 2048² layer got slower), so a mirrored layer reads its
+large grids from the tile pages as before and spends no memory on them.
+
 ## Speed
 
 i9-14900K, .NET 10, Release, one pinned core (`taskset -c 0`), `DOTNET_TieredCompilation=0`, best of
