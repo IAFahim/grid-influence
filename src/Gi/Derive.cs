@@ -11,7 +11,8 @@ internal enum LayerOp : byte
     Sum,
     Min,
     Max,
-    Mask
+    Mask,
+    Spread
 }
 
 internal struct LayerRecipe
@@ -30,6 +31,8 @@ internal struct LayerRecipe
     public short High;
     public uint Reads;
     public byte Transient;
+    public int WindX;
+    public int WindY;
 }
 
 public static unsafe partial class World
@@ -95,6 +98,12 @@ public static unsafe partial class World
             for (var gi = 0; gi < w->GridCount; gi++)
             {
                 var g = w->Grids + gi;
+                if (r->Op == LayerOp.Spread)
+                {
+                    SpreadGrid(root, g, (byte)d, r);
+                    continue;
+                }
+
                 var la = g->Layers + r->A;
                 var lb = g->Layers + r->B;
                 var own = g->Layers + d;

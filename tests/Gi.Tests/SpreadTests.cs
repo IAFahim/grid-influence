@@ -1,0 +1,235 @@
+using Gi;
+using Xunit;
+
+namespace Gi.Tests;
+
+public sealed class SpreadTests
+{
+    private const int Power = 6;
+    private const int Size = 1 << Power;
+
+    private static Layer.Flow Flow(int neighbours, int share, int decay = 0, int windX = 0, int windY = 0)
+    {
+        Assert.True(Layer.Flow.TryCreate(neighbours, share, decay, windX, windY, out var flow));
+        return flow;
+    }
+
+    private static long Total(byte w, byte layer)
+    {
+        var total = 0L;
+        for (var y = 0; y < Size; y++)
+        for (var x = 0; x < Size; x++)
+            total += World.Query(w, 0, layer, x, y);
+        return total;
+    }
+
+    private static int[,] Reference(int[,] state, int[,] feed, bool[,] open, Layer.Flow flow)
+    {
+        var size = state.GetLength(0);
+        var next = new int[size, size];
+        int S(int x, int y) => x < 0 || y < 0 || x >= size || y >= size || !open[x, y] ? 0 : state[x, y];
+        int O(int x, int y) => x < 0 || y < 0 || x >= size || y >= size || !open[x, y] ? 0 : 1;
+        int Part(int v, int rate) => Math.Sign(v) * (int)((long)Math.Abs(v) * rate / Layer.Flow.One);
+        int Loss(int v, int rate) => Math.Sign(v) * (int)(((long)Math.Abs(v) * rate + Layer.Flow.One - 1) / Layer.Flow.One);
+        var dx = Math.Sign(flow.WindX);
+        var dy = Math.Sign(flow.WindY);
+        for (var x = 0; x < size; x++)
+        for (var y = 0; y < size; y++)
+        {
+            if (O(x, y) == 0) continue;
+            var s = S(x, y);
+            long value = s + feed[x, y] - Loss(s, flow.Decay);
+            for (var ny = -1; ny <= 1; ny++)
+            for (var nx = -1; nx <= 1; nx++)
+            {
+                if (nx == 0 && ny == 0) continue;
+                if (flow.Neighbours == 4 && nx != 0 && ny != 0) continue;
+                value += Part(S(x + nx, y + ny), flow.Share);
+                value -= O(x + nx, y + ny) * Part(s, flow.Share);
+            }
+
+            value += Part(S(x - dx, y), Math.Abs(flow.WindX)) - O(x + dx, y) * Part(s, Math.Abs(flow.WindX));
+            value += Part(S(x, y - dy), Math.Abs(flow.WindY)) - O(x, y + dy) * Part(s, Math.Abs(flow.WindY));
+            next[x, y] = (int)Math.Clamp(value, -short.MaxValue, short.MaxValue);
+        }
+
+        return next;
+    }
+
+    [Fact]
+    public void FlowRejectsLawsThatSendMoreThanACellHolds()
+    {
+        Assert.True(Layer.Flow.TryCreate(4, Layer.Flow.One / 4, 0, 0, 0, out _));
+        Assert.False(Layer.Flow.TryCreate(4, Layer.Flow.One / 4, 1, 0, 0, out _));
+        Assert.False(Layer.Flow.TryCreate(8, Layer.Flow.One / 8, 0, 1, 0, out _));
+        Assert.False(Layer.Flow.TryCreate(6, 100, 0, 0, 0, out _));
+        Assert.False(Layer.Flow.TryCreate(4, -1, 0, 0, 0, out _));
+        Assert.True(Layer.Flow.TryCreate(4, 0, 0, -Layer.Flow.One, 0, out _));
+    }
+
+    [Fact]
+    public void SpreadConservesAPuffExactly()
+    {
+        var w = World.New();
+        try
+        {
+            Grid.New(w, Power, 0f, 0f, Size);
+            var source = Layer.New(w);
+            var fire = Layer.Spread(w, source, Flow(4, Layer.Flow.One / 8));
+            var puff = World.Place(w, source, 32.5f, 32.5f, Stamp.Box(w, 1, 1, 100), 1);
+            World.Process(w);
+            Assert.Equal(100, Total(w, fire));
+            World.Remove(w, puff);
+            for (var tick = 0; tick < 40; tick++)
+            {
+                World.Process(w);
+                Assert.Equal(100, Total(w, fire));
+            }
+
+            Assert.True(World.Query(w, 0, fire, 32, 32) < 100);
+            Assert.True(World.Query(w, 0, fire, 34, 32) > 0);
+        }
+        finally
+        {
+            World.Free(w);
+        }
+    }
+
+    [Fact]
+    public void DecayLosesTheRoundedUpShareAndReachesZero()
+    {
+        var w = World.New();
+        try
+        {
+            Grid.New(w, Power, 0f, 0f, Size);
+            var source = Layer.New(w);
+            var heat = Layer.Spread(w, source, Flow(4, 0, Layer.Flow.One / 4));
+            var puff = World.Place(w, source, 10.5f, 10.5f, Stamp.Box(w, 1, 1, 100), 1);
+            World.Process(w);
+            World.Remove(w, puff);
+            var expected = 100;
+            for (var tick = 0; tick < 30; tick++)
+            {
+                World.Process(w);
+                expected -= (expected + 3) / 4;
+                Assert.Equal(expected, World.Query(w, 0, heat, 10, 10));
+            }
+
+            Assert.Equal(0, Total(w, heat));
+        }
+        finally
+        {
+            World.Free(w);
+        }
+    }
+
+    [Fact]
+    public void WindCarriesMassDownwindAndTheEdgeHoldsIt()
+    {
+        var w = World.New();
+        try
+        {
+            Grid.New(w, Power, 0f, 0f, Size);
+            var source = Layer.New(w);
+            var smoke = Layer.Spread(w, source, Flow(4, 0, 0, Layer.Flow.One));
+            var puff = World.Place(w, source, 3.5f, 7.5f, Stamp.Box(w, 1, 1, 90), 1);
+            World.Process(w);
+            World.Remove(w, puff);
+            for (var tick = 1; tick <= 20; tick++)
+            {
+                World.Process(w);
+                Assert.Equal(90, World.Query(w, 0, smoke, 3 + tick, 7));
+            }
+
+            for (var tick = 0; tick < 60; tick++) World.Process(w);
+            Assert.Equal(90, World.Query(w, 0, smoke, Size - 1, 7));
+            Assert.Equal(90, Total(w, smoke));
+        }
+        finally
+        {
+            World.Free(w);
+        }
+    }
+
+    [Fact]
+    public void MaskedCellsNeitherReceiveNorPass()
+    {
+        var w = World.New();
+        try
+        {
+            Grid.New(w, Power, 0f, 0f, Size);
+            var source = Layer.New(w);
+            var water = Layer.New(w);
+            var fire = Layer.Spread(w, source, Flow(8, Layer.Flow.One / 16), water, 1);
+            var wall = Stamp.Box(w, 1, 64, 50);
+            World.Place(w, water, 20.5f, 32f, wall, 1);
+            World.Place(w, source, 10.5f, 32.5f, Stamp.Box(w, 1, 1, 120), 1);
+            for (var tick = 0; tick < 200; tick++) World.Process(w);
+            for (var y = 0; y < Size; y++)
+            {
+                Assert.Equal(0, World.Query(w, 0, fire, 20, y));
+                for (var x = 21; x < Size; x++) Assert.Equal(0, World.Query(w, 0, fire, x, y));
+            }
+
+            Assert.True(World.Query(w, 0, fire, 19, 32) > 0);
+        }
+        finally
+        {
+            World.Free(w);
+        }
+    }
+
+    [Theory]
+    [InlineData(4, 4000, 300, 9000, -7000, 1)]
+    [InlineData(8, 2000, 0, -30000, 12000, 2)]
+    [InlineData(8, 8192, 0, 0, 0, 3)]
+    [InlineData(4, 1000, 60000, 0, 0, 4)]
+    public void StepMatchesTheReferenceLoopBitForBit(int neighbours, int share, int decay, int windX, int windY, int seed)
+    {
+        var flow = Flow(neighbours, share, decay, windX, windY);
+        var random = new Random(seed);
+        var w = World.New();
+        try
+        {
+            Grid.New(w, Power, 0f, 0f, Size);
+            var source = Layer.New(w);
+            var wall = Layer.New(w);
+            var field = Layer.Spread(w, source, flow, wall, 30);
+            var ids = new List<World.SourceId>();
+            for (var i = 0; i < 6; i++)
+                World.Place(w, wall, random.Next(Size), random.Next(Size), Stamp.Box(w, (ushort)random.Next(1, 9), (ushort)random.Next(1, 9),
+                    (sbyte)random.Next(10, 60)), 1);
+            var state = new int[Size, Size];
+            for (var tick = 0; tick < 120; tick++)
+            {
+                if (tick % 7 == 0 && ids.Count < 12)
+                    ids.Add(World.Place(w, source, random.Next(Size) + 0.5f, random.Next(Size) + 0.5f,
+                        Stamp.Box(w, (ushort)random.Next(1, 4), (ushort)random.Next(1, 4), (sbyte)random.Next(-120, 127)), (sbyte)random.Next(1, 9)));
+                if (tick % 11 == 5 && ids.Count > 0)
+                {
+                    World.Remove(w, ids[0]);
+                    ids.RemoveAt(0);
+                }
+
+                World.Process(w);
+                var feed = new int[Size, Size];
+                var open = new bool[Size, Size];
+                for (var x = 0; x < Size; x++)
+                for (var y = 0; y < Size; y++)
+                {
+                    feed[x, y] = World.Query(w, 0, source, x, y);
+                    open[x, y] = World.Query(w, 0, wall, x, y) < 30;
+                }
+
+                state = Reference(state, feed, open, flow);
+                for (var x = 0; x < Size; x++)
+                for (var y = 0; y < Size; y++)
+                    Assert.Equal(state[x, y], World.Query(w, 0, field, x, y));
+            }
+        }
+        finally
+        {
+            World.Free(w);
+        }
+    }
+}

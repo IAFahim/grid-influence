@@ -193,6 +193,7 @@ internal unsafe struct LayerData
     public NativeBuffer<int> Stale;
     public HistState* Hist;
     public NativeBuffer<TileRect> Rects;
+    public NativeBuffer<short> Next;
     public Pyramid<short, ShortMaxOp> Max;
     public Pyramid<int, EpochMaxOp> EpochTree;
     public int* PageIndex;
@@ -533,6 +534,7 @@ public static unsafe partial class World
         ld->Changed.Free();
         ld->Stale.Free();
         ld->Rects.Free();
+        ld->Next.Free();
         ld->Max.Reset();
         ld->EpochTree.Reset();
         if (ld->Flat != null) NativeHeap.Free(ld->Flat);

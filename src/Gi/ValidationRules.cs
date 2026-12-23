@@ -25,6 +25,16 @@ internal static class ValidationRules
     internal const int MaxFootprint = 512;
     internal const int MaxReachCells = 4096;
     internal const float MaxCellQ8 = 1073741824f;
+    internal const int FlowOne = 1 << 16;
+
+    [MethodImpl(Jit.Hot)]
+    internal static bool IsFlow(int neighbours, int share, int decay, int windX, int windY)
+    {
+        if (neighbours != 4 && neighbours != 8) return false;
+        if (share < 0 || decay < 0 || windX < -FlowOne || windX > FlowOne) return false;
+        if (windY < -FlowOne || windY > FlowOne) return false;
+        return (long)neighbours * share + Math.Abs(windX) + Math.Abs(windY) + decay <= FlowOne;
+    }
 
     [MethodImpl(Jit.Hot)]
     internal static bool IsAxis(int axis)

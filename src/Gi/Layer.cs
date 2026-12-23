@@ -9,7 +9,8 @@ public static class Layer
         Sum,
         Min,
         Max,
-        Mask
+        Mask,
+        Spread
     }
 
     public enum Residency : byte
@@ -82,7 +83,7 @@ public static class Layer
     [MethodImpl(Jit.Inline)]
     public static short Combine(in Recipe recipe, int first, int second)
     {
-        if (recipe.Op == Derivation.Base) return (short)Math.Clamp(first, short.MinValue, short.MaxValue);
+        if (recipe.Op is Derivation.Base or Derivation.Spread) return (short)Math.Clamp(first, short.MinValue, short.MaxValue);
         return World.CombineValue((LayerOp)recipe.Op, recipe.FirstWeight, recipe.SecondWeight, recipe.Shift, recipe.MaskLow,
             recipe.MaskHigh, first, second);
     }
@@ -117,6 +118,59 @@ public static class Layer
     {
         if (min > max) throw new ArgumentOutOfRangeException(nameof(min));
         return World.AddDerived(world, LayerOp.Mask, a, b, 0, 0, 0, min, max);
+    }
+
+    [MethodImpl(Jit.Hot)]
+    public static byte Spread(byte world, byte source, in Flow flow)
+    {
+        return World.AddSpread(world, source, source, 0, flow);
+    }
+
+    [MethodImpl(Jit.Hot)]
+    public static byte Spread(byte world, byte source, in Flow flow, byte mask, short blocking)
+    {
+        if (blocking < 1) throw new ArgumentOutOfRangeException(nameof(blocking));
+        return World.AddSpread(world, source, mask, blocking, flow);
+    }
+
+    [MethodImpl(Jit.Hot)]
+    public static bool TryGetFlow(byte world, byte layer, out Flow flow)
+    {
+        return World.TryGetFlow(world, layer, out flow, out _, out _, out _);
+    }
+
+    public readonly struct Flow
+    {
+        public const int One = 1 << 16;
+
+        public readonly byte Neighbours;
+        public readonly int Share;
+        public readonly int Decay;
+        public readonly int WindX;
+        public readonly int WindY;
+
+        [MethodImpl(Jit.Hot)]
+        internal Flow(byte neighbours, int share, int decay, int windX, int windY)
+        {
+            Neighbours = neighbours;
+            Share = share;
+            Decay = decay;
+            WindX = windX;
+            WindY = windY;
+        }
+
+        [MethodImpl(Jit.Hot)]
+        public static bool TryCreate(int neighbours, int share, int decay, int windX, int windY, out Flow flow)
+        {
+            if (!ValidationRules.IsFlow(neighbours, share, decay, windX, windY))
+            {
+                flow = default;
+                return false;
+            }
+
+            flow = new Flow((byte)neighbours, share, decay, windX, windY);
+            return true;
+        }
     }
 
     public readonly struct Precision
