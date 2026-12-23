@@ -236,6 +236,7 @@ public static unsafe partial class World
     private const ushort SnapshotVersion = 5;
     private const int SnapshotHeaderBytes = 32;
     private const int SnapshotRecipeBytes = 32;
+    private const int SnapshotFlowBytes = 8;
     private const int SnapshotGridBytes = 13;
     private const int SnapshotStampBytes = 19;
     private const int SnapshotSlotBytes = 35;
@@ -263,6 +264,9 @@ public static unsafe partial class World
         var epochBaseline = EpochFillAt(w->Tick, w->EpochZeroUsed);
         var size = (long)SnapshotHeaderBytes + (epochBaseline != 0 ? 1 : 0);
         size += (long)SnapshotRecipeBytes * w->LayerCount;
+        for (var l = 0; l < w->LayerCount; l++)
+            if (w->Recipes[l].Op == LayerOp.Spread)
+                size += SnapshotFlowBytes;
         size += (long)SnapshotGridBytes * w->GridCount;
         size += 1 + SnapshotCatalogBytes(w);
         var s = &w->Sources;
@@ -510,6 +514,9 @@ public static unsafe partial class World
             writer.I32(r->WeightA);
             writer.I32(r->WeightB);
             writer.U32(r->Reads);
+            if (r->Op != LayerOp.Spread) continue;
+            writer.I32(r->WindX);
+            writer.I32(r->WindY);
         }
 
         for (var gi = 0; gi < w->GridCount; gi++)
@@ -720,7 +727,7 @@ public static unsafe partial class World
         var reads = stackalloc uint[WorldCtx.MaxLayers];
         for (var l = 0; l < layerCount; l++)
         {
-            if (!reader.Byte(out var op) || op > (byte)LayerOp.Mask) return false;
+            if (!reader.Byte(out var op) || op > (byte)LayerOp.Spread) return false;
             if (!reader.Byte(out var a)) return false;
             if (!reader.Byte(out var b)) return false;
             if (!reader.Byte(out var shift) || !ValidationRules.IsShift(shift)) return false;
@@ -732,8 +739,19 @@ public static unsafe partial class World
                 !reader.I16(out var high)) return false;
             if (!reader.U16(out _)) return false;
             if (!reader.I32(out _) || !reader.I32(out var weightA) || !reader.I32(out var weightB)) return false;
-            if (!ValidationRules.IsWeight(weightA) || !ValidationRules.IsWeight(weightB)) return false;
             if (!reader.U32(out var readMask)) return false;
+            if (op == (byte)LayerOp.Spread)
+            {
+                if (!reader.I32(out var windX) || !reader.I32(out var windY)) return false;
+                if (!ValidationRules.IsFlow(shift, weightA, weightB, windX, windY)) return false;
+                if (a >= l || b >= l || residency != 0 || low < 0 || readMask != 1u << l) return false;
+                transient[l] = 0;
+                derivedLayers[l] = 1;
+                reads[l] = readMask;
+                continue;
+            }
+
+            if (!ValidationRules.IsWeight(weightA) || !ValidationRules.IsWeight(weightB)) return false;
 
             transient[l] = residency;
             derivedLayers[l] = (byte)(op == (byte)LayerOp.Base ? 0 : 1);
@@ -943,6 +961,14 @@ public static unsafe partial class World
             reader.I32(out var weightA);
             reader.I32(out var weightB);
             reader.U32(out var reads);
+            var windX = 0;
+            var windY = 0;
+            if (op == (byte)LayerOp.Spread)
+            {
+                reader.I32(out windX);
+                reader.I32(out windY);
+            }
+
             recipes[l] = new LayerRecipe
             {
                 Op = (LayerOp)op,
@@ -958,7 +984,9 @@ public static unsafe partial class World
                 Low = low,
                 High = high,
                 Reads = reads,
-                Transient = residency
+                Transient = residency,
+                WindX = windX,
+                WindY = windY
             };
         }
 

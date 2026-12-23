@@ -232,4 +232,42 @@ public sealed class SpreadTests
             World.Free(w);
         }
     }
+    [Fact]
+    public void SnapshotMidBurnResumesLikeATwin()
+    {
+        var a = World.New();
+        var b = World.New();
+        try
+        {
+            Grid.New(a, Power, 0f, 0f, Size);
+            var source = Layer.New(a);
+            var water = Layer.New(a);
+            var fire = Layer.Spread(a, source, Flow(8, 4000, 200, 3000, -2000), water, 1);
+            World.Place(a, water, 40f, 32f, Stamp.Box(a, 2, 64, 9), 1);
+            var ember = World.Place(a, source, 12.5f, 30.5f, Stamp.Box(a, 2, 2, 120), 4);
+            for (var tick = 0; tick < 25; tick++) World.Process(a);
+            var bytes = new byte[World.SnapshotSize(a)];
+            Assert.True(World.TrySnapshot(a, bytes, out var written));
+            Assert.True(World.TryRestore(b, bytes.AsSpan(0, written)));
+            Assert.True(Layer.TryGetFlow(b, fire, out var flow));
+            Assert.Equal(4000, flow.Share);
+            Assert.Equal(-2000, flow.WindY);
+            Assert.Equal(World.LayerHash(a, 0, fire), World.LayerHash(b, 0, fire));
+            World.Remove(a, ember);
+            World.Remove(b, ember);
+            for (var tick = 0; tick < 40; tick++)
+            {
+                World.Process(a);
+                World.Process(b);
+                Assert.Equal(World.LayerHash(a, 0, fire), World.LayerHash(b, 0, fire));
+            }
+
+            Assert.NotEqual(0UL, World.LayerHash(a, 0, fire));
+        }
+        finally
+        {
+            World.Free(a);
+            World.Free(b);
+        }
+    }
 }
