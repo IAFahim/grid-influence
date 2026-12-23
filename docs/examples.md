@@ -116,13 +116,33 @@ var draft = new Layer.Recipe(Layer.Derivation.Mask, 0, 1, 0, 0, 0, short.MinValu
 short kept = Layer.Combine(draft, 90, 41);                             // 0: threat 41 is outside the mask
 ```
 
-A derived layer's cells always equal the formula over its inputs — maintained by `Process`
+A pointwise derived layer's cells always equal the formula over its inputs — maintained by `Process`
 on the tiles whose inputs changed, readable by every query. Derived layers draw from the
 same 32-layer budget as deposited ones (`World.MaxLayers`). `Layer.Count` and
 `Layer.CopyIds` enumerate them exactly like the grid calls — dense ids `0..count-1`.
 `Layer.Combine` is the engine's own cell formula (rounding, clamping, mask bounds) for a recipe
 read back with `Layer.TryGetRecipe` or built before any world exists, so an editor explaining a
 cell cannot drift from what `Process` writes.
+
+## Spread, decay and wind
+
+```csharp
+byte sparks = Layer.New(world);
+byte water = Layer.New(world);
+if (!Layer.Flow.TryCreate(4, 8192, 1024, 16384, 0, out var flow))
+    throw new InvalidOperationException();
+byte fire = Layer.Spread(world, sparks, flow, water, blocking: 1);
+byte smoke = Layer.Spread(world, sparks, flow);
+Layer.TryGetFlow(world, fire, out var settings);
+Layer.TryGetRecipe(world, fire, out var inputs);
+```
+
+`settings` holds the neighbour count and Q16 rates. For `Layer.Derivation.Spread`,
+`inputs.FirstLayer` is the source, `SecondLayer` the mask and `MaskLow` the blocking threshold.
+Without a mask, `MaskLow` is zero and both ids name the source. Stamp the source and read
+the output after `Process`. `Layer.Combine` passes the first cell through for this operator.
+Only `Process` has the neighbours and history needed to advance it. See the
+[fire example and cell dump](../README.md#fire-spreads-across-a-field-and-stops-at-water).
 
 ## Sources
 

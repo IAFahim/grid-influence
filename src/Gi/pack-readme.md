@@ -2,7 +2,7 @@
 
 Sparse tiled integer influence fields for .NET: box, tent, bell, raster, disk, cone, and dome
 stamps with sub-cell Q8 placement, per-source turn and scale, derived layers maintained per
-changed tile, scheduled fades and expiry, multi-resolution grids, and independent layers per
+changed tile, optional spread with decay, wind and barriers, scheduled fades and expiry, multi-resolution grids, and independent layers per
 world. Zero dependencies, unmanaged data path, 0 B allocation on warm Process/Query.
 
 Targets `net10.0` (with SSE2/AVX2/Neon paths) and `netstandard2.1` for engines such as Unity —

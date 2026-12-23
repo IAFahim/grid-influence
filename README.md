@@ -282,7 +282,7 @@ is one stamp that turns with its owner. `Stamp.Dome(world, 7, 90, arc: 120)` tur
 ## Layers that combine
 
 Influence-map AI combines channels — "food minus twice the threat", "contested where both sides
-are present", "food, but only where it is safe". A derived layer is an ordinary layer handle
+are present", "food, but only where it is safe". A pointwise derived layer is an ordinary layer handle
 whose cells always equal a formula over other layers, maintained by `Process` only on the tiles
 whose inputs changed:
 
@@ -297,7 +297,7 @@ short best = World.QueryMax(world, grid, safety, out int x, out int y);
 World.TrySenseMax(world, grazing, sheepX, sheepY, 30f, out _, out float gx, out float gy);
 ```
 
-- A derived cell reads exactly `f(Query(a), Query(b))`, saturated — what you would compute from
+- A pointwise derived cell reads exactly `f(Query(a), Query(b))`, saturated — what you would compute from
   the inputs yourself. Every operator maps zero inputs to zero, so derived layers are as sparse
   as their inputs.
 - Every query works on them: `QueryMax`, region sums, `TrySense*`, gradients, nearest,
@@ -310,7 +310,7 @@ World.TrySenseMax(world, grazing, sheepX, sheepY, 30f, out _, out float gx, out 
   deposited channels, so plan `raw + derived ≤ 32`. The cap is structural — recipes use 32-bit
   layer masks — not a memory knob.
 
-## Time without decay passes
+## Source timers without decay passes
 
 `World.Fade(world, id, gain, ticks)` ramps a source's gain to a target over the next `ticks`
 `Process` calls; `World.Expire(world, id, ticks)` removes it on the last. A tick is one
@@ -333,6 +333,49 @@ nothing steps costs nothing. 2,000 crumbs fading over 600–900 ticks cost 31 µ
 average and 0 µs on quiet ticks. Scheduled steps are ordinary queued mutations, so they journal
 and rewind: `Rewind` restores schedules changed inside the window and resumes pending ones with
 exactly the time they had left.
+
+## Fire spreads across a field and stops at water
+
+Place emitters on a source layer. A spread layer keeps its own history. Each `Process` moves
+the previous tick’s fire, subtracts decay, then adds the current sparks. A persistent emitter
+feeds every tick. Use a transient source and `World.Splat` for a single pulse.
+
+```csharp
+using Gi;
+
+var world = World.New();
+var grid = Grid.New(world, 5, 0, 0, 32);
+var sparks = Layer.New(world);
+var water = Layer.New(world);
+if (!Layer.Flow.TryCreate(4, 8192, 1024, 16384, 0, out var flow))
+    throw new InvalidOperationException();
+var fire = Layer.Spread(world, sparks, flow, water, blocking: 1);
+World.Place(world, water, 18.5f, 16, Stamp.Box(world, 1, 32, 1), 1);
+World.Place(world, sparks, 12.5f, 16.5f, Stamp.Box(world, 1, 1, 100), 8);
+for (var tick = 1; tick <= 16; tick++) World.Process(world);
+short bank = World.Query(world, grid, fire, 17, 16);
+World.Free(world);
+```
+
+The rate unit is `Layer.Flow.One` (65,536). Here each open neighbour gets 1/8, the east wind
+moves another 1/4, and 1/64 decays each tick. Shares round toward zero and decay rounds away
+from zero. Pick 4 or 8 neighbours. `TryCreate` rejects a total over one, counting the share
+once per neighbour and both absolute wind rates. A mask value at or above `blocking` clears
+that cell. Transfers into water or off the grid stay at home. Omit the last two arguments for
+an unmasked layer.
+
+The [world sample](samples/world/Program.cs) prints row 16. The river occupies column 18.
+
+```text
+    x     10   11   12   13   14   15   16   17   18   19   20   21
+tick  1    0    0  800    0    0    0    0    0    0    0    0    0
+tick  4   22  187 1213  559  191   42    0    0    0    0    0    0
+tick  8   49  265 1378  795  437  212   85   30    0    0    0    0
+tick 16   66  314 1473  950  636  429  303  321    0    0    0    0
+```
+
+Use `World.Record` and `World.Rewind` to replay from saved pages or take a snapshot between
+ticks. A world without spread layers keeps its original storage and snapshot format.
 
 ## Sense the world, not the grids
 
@@ -689,6 +732,9 @@ a full 512² region scan, and the 600-tick loop allocates 0 B.
 - **Derived layers recombine changed tiles.** After the publish, each derived layer, in creation
   order, marks the union of its inputs' dirty tiles and recombines them in one vectorized pass
   per tile, bit-identical to the scalar loop.
+- **Spread layers advance once per tick.** In the same creation order, `Layer.Spread` reads
+  current inputs and the old field, then commits all updated tiles together. Source exclusion
+  leaves accumulated history intact.
 - **Schedules are a dense list of due ticks.** Fades and expiries fire only when an integer gain
   steps or a removal is due, as ordinary marked mutations applied in ascending slot order.
 - **Queries never scan.** Region sums add one `int64` per fully covered tile; `QueryMax`
@@ -824,6 +870,7 @@ DOTNET_EnableHWIntrinsic=0 dotnet run --project benchmarks -c Release --no-build
 dotnet run --project benchmarks -c Release --no-build -- --timing    # every number above
 dotnet run --project benchmarks -c Release --no-build -- --compare   # Gi vs the naive grid
 dotnet run --project benchmarks -c Release --no-build -- --crowd     # Process under 25–100% movers
+dotnet run --project benchmarks -c Release --no-build -- --spread    # dense ticks, 256² and 1024²
 dotnet run --project benchmarks -c Release --no-build -- --daily     # the day-to-day tick loop
 dotnet run --project benchmarks -c Release --no-build -- --batch     # sealed batch ingestion
 dotnet run --project benchmarks -c Release --no-build -- --stages    # prep/apply/resolve per Process

@@ -4,6 +4,11 @@
 
 ### Added
 
+* `Layer.Spread` advances a field from a source layer on every tick. `Layer.Flow.TryCreate`
+  sets four- or eight-way spread, decay and wind in Q16. An optional mask blocks transfers.
+  `Layer.TryGetFlow` reads the settings back. History participates in snapshots, hashes
+  and rewind. Worlds without spread layers keep their existing memory and snapshot sizes.
+
 * **`Layer.MirrorReads(world, layer, enabled)`: an opt-in dense copy for column reads.** A
   mirrored layer keeps one `short` per cell plus a one-cell zero border, `(Size + 2)² × 2` bytes
   per grid (2.1 MB at 1024²), updated by `Process` from the tiles it changed and cleared by

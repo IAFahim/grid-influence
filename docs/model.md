@@ -22,7 +22,8 @@ The rest of this file derives from seven statements.
 4. **Time.** `Process` advances one tick. Fades step only when the integer gain changes, expiries free
    slots in ascending slot order, and a sweep over the dense list of timed slots costs O(timed).
 5. **Recipes.** A derived layer (`Sum`, `Min`, `Max`, `Mask`) is a per-cell function of two other layers,
-   recombined over the tiles its inputs changed; an exclusion recurses through the recipes.
+   recombined over the tiles its inputs changed. A spread recipe also reads its own last
+   published pages. An exclusion recurses through pointwise recipes and stops at history.
 6. **Change.** A tile has changed when its published `int16` bytes differ from those of the previous
    `Process`, whichever path produced them, and its epoch is written only then.
 7. **Determinism.** Published pages, summaries, epochs and read results are identical across runs,
@@ -140,8 +141,8 @@ before reading command payloads, writing
   changed and stamp, gain, scale, layer, and liveness are unchanged, the new floats/angle are
   stored in the source columns without enqueuing a deposit mutation. Precision lives in the
   world's `LayerRecipe` table and survives `Clear`. A layer either
-  receives deposits (`Layer.New`) or is **derived** (`Layer.Sum`/`Min`/`Max`/
-  `Mask`): its cells are a pure function of other layers' cells, maintained by `Process` (below).
+  receives deposits (`Layer.New`) or is **derived**. The pointwise operators are
+  `Layer.Sum`, `Min`, `Max` and `Mask`. The stateful operator is `Layer.Spread`.
   A deposited layer is **persistent** (its sources stay until removed) or **transient**
   (`Layer.New(world, Layer.Residency.Transient, precision)`): a transient layer has no sources,
   only **splats** — `World.Splat(world, layer, xs, ys, stamp, gain)`, the per-element overload
@@ -481,7 +482,7 @@ before reading command payloads, writing
   that sits in the context's existing tail padding, so a world is no larger, and each item's
   result lives in the dirty tile's existing 16-byte rectangle slot or the fused tile's existing
   task, so the window allocates nothing.
-- **Derived layers**: `Layer.Sum(world, a, weightA, b, weightB, shift)` reads
+- **Pointwise derived layers**: `Layer.Sum(world, a, weightA, b, weightB, shift)` reads
   `clamp(round(weightA·A + weightB·B) / 2^shift)` — rounding half away from zero, weights within
   ±32,767 and `shift` 0–15, so the `int32` total `|weightA·A + weightB·B| < 2^31` is exact —
   and `Layer.Sum(world, a, weight, shift)` is its one-input form; `Layer.Min`/`Layer.Max(world,
@@ -509,6 +510,33 @@ before reading command payloads, writing
   through `Rewind` and `Clear`. A derived layer created while its inputs already hold pages
   marks every live input tile, so the next `Process` fills it completely; publish skips derived
   layers, whose dirty lists only recombination drains.
+- **Spread layers**. `Layer.Spread(world, source, flow[, mask, blocking])` takes a derived
+  slot. Its source and optional mask must have lower ids. After base and transient publish,
+  `Process` (or `FinishProcess`) steps it once in recipe order, before change epochs and
+  mirrors. Later recipes see its new page. A persistent input adds its whole published value
+  each tick, a transient one adds the current splats. Removal stops future input. A source
+  exclusion leaves the accumulated field unchanged. The recipe reads its own bit for this
+  purpose. A mask cell at or above the positive threshold erases any old value there, blocks
+  all transfers to and from it, and ignores the input. Grid edges block transfers too.
+  Each grid evolves independently at its own cell scale.
+
+  `Layer.Flow.TryCreate(k, share, decay, windX, windY, out flow)` uses Q16 rates with unit
+  U = 65536. Choose the four axial neighbours or all eight surrounding cells. Nonnegative
+  share and decay must satisfy `k·share + |windX| + |windY| + decay ≤ U`.
+  For an open cell with old value s, send `sign(s)·floor(|s|·share/U)` to each open neighbour
+  and the analogous amount for each absolute wind rate one cell along its signed axis. Keep
+  shares directed at walls. Subtract `sign(s)·ceil(|s|·decay/U)` from the same old value.
+  The sum of outgoing magnitudes plus this rounded loss cannot exceed |s| because the other
+  terms round down and |s| is integral. Add incoming transfers and this tick's source cell,
+  then clamp once to ±32767. With no inputs, clipping, newly blocked cells or decay, every
+  transfer cancels in the signed grid total. Positive decay removes the last unit too.
+  `SpreadTests.Reference` computes the law on a dense grid with 64-bit products.
+
+  The published page is all the history. Ordinary page hashes therefore cover it. A spread
+  snapshot recipe uses the neighbour count in Shift, share and decay in the two weights,
+  threshold in Low (zero disables masking), then two extra little-endian signed 32-bit winds
+  after Reads. Other recipes and the snapshot header stay byte-identical. Validation checks
+  the rate budget, input order, residency and self bit before any restore allocation.
 - **Time**: `World.Tick(world)` counts the world's `Process` calls (it advances at the start of
   each one and wraps at 2^32; every tick comparison is wrap-safe within 2^31 ticks). Change
   epochs stay inside a sliding window so they never span that far: each time the tick reaches a
@@ -581,8 +609,13 @@ before reading command payloads, writing
   exactly like ordinary mutations. The free-slot ring cannot be replayed positionally (journal
   order is first-mutation order, not free-event order), so `Rewind` rebuilds it canonically —
   every dead slot pushed in ascending index order, smallest slot at the head — a deterministic
-  pure function of the restored columns. A rewind costs the same as the window it undoes —
-  O(changes), never O(field). `StopRecording` discards the journal without restoring; `Record`
+  pure function of the restored columns. The source journal costs O(changes). For spread
+  layers, `Record` additionally indexes and copies live pages. After `Rewind` the next tick
+  uses this checkpoint as its old state and still compares against the last published bytes.
+  It visits abandoned tiles too so they can disappear from sums, hashes, mirrors and maxima.
+  Snapshot capture waits until that tick has committed. Re-recording replaces the checkpoint,
+  and `StopRecording` discards it unless a rewind is awaiting publication. `Clear` drops it
+  and zeros the history. `StopRecording` discards the journal without restoring; `Record`
   again re-anchors the checkpoint; `Clear` resets both. With no journal there is no checkpoint
   and `Rewind` only cancels pending mutations, which is why `Pending` snapshots are taken
   whether or not the world is recording (`PendingSnapshotTests` pins both cases).
@@ -1285,6 +1318,31 @@ J24 rewrite set (ISA namers): rows 9, 14, 19-22, 24, 41 (`PairSums` only), 43, 5
 alongside the vector rewrite, not just a class swap.
 
 ## Unsafe proof
+
+### Spread pages and scratch storage
+
+- **Lifetime and ownership.** The first spread recipe allocates one zeroed `SpreadState`
+  owned by its world. Two flags fit beside `DerivedCount` so its pointer fits the existing
+  world size. Layer and recipe tables keep their original sizes. The world reuses a native
+  output buffer across all grids and layers. Recording owns a separate page copy and tile
+  index for each saved grid and layer. Their buffers can be reused after replay.
+  `StopRecording` and `Clear` release discarded checkpoints. `Free` releases all those
+  buffers, scratch and the state. Snapshot restore recreates only the winds and pages.
+- **Bounds and alignment.** The maximum grid has 262144 tiles of 1024 cells, so every
+  packed page offset and scratch length fits an int. The saved slot is layer × 32 + grid.
+  Absent entries read zero. The three 34×34 stack arrays hold a tile and one cell of border
+  on all sides, including the corners. Eight-lane stencil loads reach at most that border.
+  Sixteen-lane row loads stay within a 32-cell page row and the share pass handles its last
+  four cells scalarly. Stack arrays use natural int alignment, pages and scratch are
+  64-byte aligned, and vector loads and stores accept unaligned offsets. At most
+  `32767·65536 + 65535 = 2147483647` enters a rate shift. Signed incoming sums, the feed
+  and the 1024-cell reduction fit int32.
+- **Aliasing and concurrency.** Only the exclusive world owner records, clears, rewinds or
+  grows buffers. All pieces have joined before this serial pass. The gather reads only old
+  pages and earlier layers. It finishes all output tiles before any page allocation, move
+  or drop in the destination store. Each marked tile owns one distinct scratch slice.
+  No pointer into a growable store survives growth. Commit compacts the unique dirty list
+  in place behind its read cursor. Readers resume after the ordinary publish fence.
 
 ### Scalar fused box rows and the splat tail
 

@@ -15,6 +15,34 @@ public sealed class ApiExamples
     private static byte Bell12(byte world) => Stamp.Bell(world, 12, 12, 40);
 
     [Fact]
+    public void FireSpreadsUntilItReachesWater()
+    {
+        var world = World.New();
+        var grid = Grid.New(world, 5, 0, 0, 32);
+        var sparks = Layer.New(world);
+        var water = Layer.New(world);
+        if (!Layer.Flow.TryCreate(4, 8192, 1024, 16384, 0, out var flow))
+            throw new InvalidOperationException();
+        var fire = Layer.Spread(world, sparks, flow, water, blocking: 1);
+        World.Place(world, water, 18.5f, 16, Stamp.Box(world, 1, 32, 1), 1);
+        World.Place(world, sparks, 12.5f, 16.5f, Stamp.Box(world, 1, 1, 100), 8);
+        var smoke = Layer.Spread(world, sparks, flow);
+        for (var tick = 1; tick <= 16; tick++) World.Process(world);
+
+        Assert.True(Layer.TryGetFlow(world, fire, out var settings));
+        Assert.Equal(Layer.Flow.One / 4, settings.WindX);
+        Assert.True(Layer.TryGetRecipe(world, fire, out var recipe));
+        Assert.Equal(Layer.Derivation.Spread, recipe.Op);
+        Assert.Equal(sparks, recipe.FirstLayer);
+        Assert.Equal(water, recipe.SecondLayer);
+        Assert.Equal(1, recipe.MaskLow);
+        Assert.Equal(321, World.Query(world, grid, fire, 17, 16));
+        Assert.Equal(0, World.Query(world, grid, fire, 18, 0, 14, 32));
+        Assert.True(World.Query(world, grid, smoke, 19, 16) > 0);
+        Assert.True(World.Free(world));
+    }
+
+    [Fact]
     public void Worlds_ClearFreeAndLayerBudget()
     {
         var w = World.New();

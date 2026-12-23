@@ -6,6 +6,7 @@ RasterStamp();
 BestSpot();
 VisionCone();
 ScentTrail();
+FireAtWater();
 NearestFood();
 Rollback();
 return 0;
@@ -135,6 +136,35 @@ void ScentTrail()
 
     Console.WriteLine($"tick {World.Tick(w)}: scent {World.QueryAt(w, g, scent, 10f, 64f)} where it started, " +
                       $"{World.QueryAt(w, g, scent, 60f, 64f)} midway, {World.QueryAt(w, g, scent, 107.5f, 64f)} at the head");
+}
+
+void FireAtWater()
+{
+    Console.WriteLine("== fire at water, row 16 from x=10 to x=21 ==");
+    var world = World.New();
+    var grid = Grid.New(world, 5, 0, 0, 32);
+    var sparks = Layer.New(world);
+    var water = Layer.New(world);
+    if (!Layer.Flow.TryCreate(4, 8192, 1024, 16384, 0, out var flow))
+        throw new InvalidOperationException();
+    var fire = Layer.Spread(world, sparks, flow, water, blocking: 1);
+    World.Place(world, water, 18.5f, 16, Stamp.Box(world, 1, 32, 1), 1);
+    World.Place(world, sparks, 12.5f, 16.5f, Stamp.Box(world, 1, 1, 100), 8);
+    for (var tick = 1; tick <= 16; tick++)
+    {
+        World.Process(world);
+        if (tick is not (1 or 4 or 8 or 16)) continue;
+        Console.Write(FormattableString.Invariant($"tick {tick,2}"));
+        for (var x = 10; x <= 21; x++)
+        {
+            var value = World.Query(world, grid, fire, x, 16);
+            Console.Write(FormattableString.Invariant($" {value,4}"));
+        }
+
+        Console.WriteLine();
+    }
+
+    World.Free(world);
 }
 
 void NearestFood()
