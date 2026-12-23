@@ -31,8 +31,6 @@ internal struct LayerRecipe
     public short High;
     public uint Reads;
     public byte Transient;
-    public int WindX;
-    public int WindY;
 }
 
 public static unsafe partial class World
@@ -95,15 +93,15 @@ public static unsafe partial class World
         {
             var r = w->Recipes + d;
             if (r->Op == LayerOp.Base) continue;
+            if (r->Op == LayerOp.Spread)
+            {
+                for (var gi = 0; gi < w->GridCount; gi++) SpreadGrid(root, w, gi, (byte)d, r);
+                continue;
+            }
+
             for (var gi = 0; gi < w->GridCount; gi++)
             {
                 var g = w->Grids + gi;
-                if (r->Op == LayerOp.Spread)
-                {
-                    SpreadGrid(root, g, (byte)d, r);
-                    continue;
-                }
-
                 var la = g->Layers + r->A;
                 var lb = g->Layers + r->B;
                 var own = g->Layers + d;
@@ -154,8 +152,11 @@ public static unsafe partial class World
                 ld->Dirty.Resize(root, kept);
                 ld->Rects.Resize(root, 0);
             }
+        }
+
+        if (w->Spread != null) w->Spread->Rewinding = false;
     }
-    }
+
     [MethodImpl(Jit.Hot)]
     private static ResolveOutcome Combine(GiRoot* root, LayerRecipe* r, short* inputA, short* inputB, short* output, long* pageSum, short* pageMax)
     {

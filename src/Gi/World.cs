@@ -193,7 +193,6 @@ internal unsafe struct LayerData
     public NativeBuffer<int> Stale;
     public HistState* Hist;
     public NativeBuffer<TileRect> Rects;
-    public NativeBuffer<short> Next;
     public Pyramid<short, ShortMaxOp> Max;
     public Pyramid<int, EpochMaxOp> EpochTree;
     public int* PageIndex;
@@ -293,6 +292,8 @@ internal unsafe struct WorldCtx
     public long FoldLimitQ40;
     public LayerRecipe* Recipes;
     public int DerivedCount;
+    public bool EpochZeroUsed;
+    public byte Recording;
     public SourceColumns Sources;
     public NativeBuffer<int> Changed;
     public NativeBuffer<JournalEntry> Pending;
@@ -301,17 +302,16 @@ internal unsafe struct WorldCtx
     public NativeBuffer<TimedEntry> TimedList;
     public NativeBuffer<int> TimedDue;
     public int Tick;
-    public bool EpochZeroUsed;
     public int MarkEpoch;
     public int RecordEpoch;
     public int RecordTick;
-    public byte Recording;
     public KernelCache Kernels;
     public StageTicks Stages;
     public StampVariant* Stamps;
     public int StampCount;
     public uint FlatLayers;
     public int Pieces;
+    public SpreadState* Spread;
 }
 
 public static unsafe partial class World
@@ -322,7 +322,7 @@ public static unsafe partial class World
     private const int MaxGain = ValidationRules.MaxGain;
     private const ushort UnitScale = 256;
     internal const int MaxSourceSlots = 1 << 24;
-    private const int Cells = TileBake.TileSize * TileBake.TileSize;
+    internal const int Cells = TileBake.TileSize * TileBake.TileSize;
     internal const int PageBytes = Cells * sizeof(short);
     internal const int PageShift = 11;
 
@@ -374,6 +374,12 @@ public static unsafe partial class World
         for (var gi = 0; gi < w->GridCount; gi++) FreeGrid(w->Grids + gi, w->LayerCount);
         NativeHeap.Free(w->Grids);
         NativeHeap.Free(w->Recipes);
+        if (w->Spread != null)
+        {
+            w->Spread->Discard();
+            w->Spread->Next.Free();
+            NativeHeap.Free(w->Spread);
+        }
         w->Sources.Release();
         w->Changed.Free();
         w->Pending.Free();
@@ -534,7 +540,6 @@ public static unsafe partial class World
         ld->Changed.Free();
         ld->Stale.Free();
         ld->Rects.Free();
-        ld->Next.Free();
         ld->Max.Reset();
         ld->EpochTree.Reset();
         if (ld->Flat != null) NativeHeap.Free(ld->Flat);
@@ -781,6 +786,7 @@ public static unsafe partial class World
         w->TimedList.Resize(0);
         w->Recording = 0;
         w->Pieces = 0;
+        if (w->Spread != null) w->Spread->Discard();
         AdvanceMarkEpoch(w);
 
         for (var gi = 0; gi < w->GridCount; gi++)
@@ -826,6 +832,7 @@ public static unsafe partial class World
         w->ScheduleJournal.Resize(0);
         w->RecordTick = w->Tick;
         w->Recording = 1;
+        if (w->Spread != null) w->Spread->Record(w);
         var s = &w->Sources;
         var pending = w->Pending.Pointer;
         for (var i = 0; i < w->Pending.Length; i++)
@@ -845,6 +852,7 @@ public static unsafe partial class World
         w->Journal.Resize(0);
         w->ScheduleJournal.Resize(0);
         w->Recording = 0;
+        if (w->Spread != null && !w->Spread->Rewinding) w->Spread->Discard();
     }
 
     [MethodImpl(Jit.Hot)]
@@ -855,6 +863,7 @@ public static unsafe partial class World
         Runtime.WorldRevisions[world]++;
         var s = &w->Sources;
         var recording = w->Recording != 0;
+        if (recording && w->Spread != null) w->Spread->Rewinding = true;
         w->Recording = 0;
 
         var pending = w->Pending.Pointer;

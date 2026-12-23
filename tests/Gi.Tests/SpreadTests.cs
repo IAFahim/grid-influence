@@ -232,6 +232,7 @@ public sealed class SpreadTests
             World.Free(w);
         }
     }
+
     [Fact]
     public void SnapshotMidBurnResumesLikeATwin()
     {
@@ -268,6 +269,121 @@ public sealed class SpreadTests
         {
             World.Free(a);
             World.Free(b);
+        }
+    }
+
+    [Fact]
+    public void RewindReplaysSeveralGridsAndChainedLayersExactlyOnce()
+    {
+        var a = World.New();
+        var b = World.New();
+        try
+        {
+            Grid.New(a, Power, 0, 0, Size);
+            Grid.New(a, Power - 1, 0, 0, Size);
+            var source = Layer.New(a);
+            var fire = Layer.Spread(a, source, Flow(8, 3200, 300, -7000, 9000));
+            var smoke = Layer.Spread(a, fire, Flow(4, 0, 0, Layer.Flow.One));
+            var sum = Layer.Sum(a, fire, 1, smoke, -1);
+            var id = World.Place(a, source, 30.5f, 31.5f, Stamp.Box(a, 3, 3, 120), 8);
+            World.Fade(a, id, 0, 30);
+            for (var i = 0; i < 8; i++) World.Process(a);
+            var checkpoint = new byte[World.SnapshotSize(a)];
+            Assert.True(World.TrySnapshot(a, checkpoint, out _));
+            Assert.True(World.TryRestore(b, checkpoint));
+
+            World.Record(a);
+            World.Move(a, id, 60f, 2f);
+            for (var i = 0; i < 55; i++) World.Process(a);
+            Assert.NotEqual(World.LayerHash(a, 0, smoke), World.LayerHash(b, 0, smoke));
+            World.Rewind(a);
+            for (var i = 0; i < 35; i++)
+            {
+                var pieces = World.BeginProcess(a, 4);
+                for (var piece = pieces - 1; piece >= 0; piece--) World.ProcessPiece(a, piece);
+                World.FinishProcess(a);
+                World.Process(b);
+                for (byte g = 0; g < 2; g++)
+                for (var layer = source; layer <= sum; layer++)
+                    Assert.Equal(World.LayerHash(b, g, layer), World.LayerHash(a, g, layer));
+            }
+        }
+        finally
+        {
+            World.Free(a);
+            World.Free(b);
+        }
+    }
+
+    [Fact]
+    public unsafe void RewindRestoresDroppedTilesAndReportsAbandonedTilesAsChanged()
+    {
+        var w = World.New();
+        try
+        {
+            var g = Grid.New(w, Power, 0, 0, Size);
+            var source = Layer.New(w);
+            var smoke = Layer.Spread(w, source, Flow(4, 0, 0, Layer.Flow.One));
+            var id = World.Place(w, source, 27.5f, 1.5f, Stamp.Box(w, 1, 1, 50), 1);
+            World.Process(w);
+            World.Remove(w, id);
+            World.Process(w);
+            World.Record(w);
+            for (var i = 0; i < 8; i++) World.Process(w);
+            Assert.Equal(50, World.Query(w, g, smoke, 36, 1));
+            World.Rewind(w);
+            Assert.Equal(0, World.SnapshotSize(w));
+            World.Process(w);
+            Assert.Equal(50, World.Query(w, g, smoke, 29, 1));
+            Assert.Equal(0, World.Query(w, g, smoke, 36, 1));
+            Assert.Equal(2, World.ChangedTiles(w, g, smoke, null));
+            World.Record(w);
+            World.Process(w);
+            World.StopRecording(w);
+            World.Rewind(w);
+            World.Process(w);
+            Assert.Equal(50, World.Query(w, g, smoke, 31, 1));
+            World.Record(w);
+            World.Process(w);
+            World.Clear(w);
+            World.Rewind(w);
+            World.Process(w);
+            Assert.Equal(0UL, World.LayerHash(w, g, smoke));
+        }
+        finally
+        {
+            World.Free(w);
+        }
+    }
+
+    [Fact]
+    public void WarmProcessAndQueryAllocateNothing()
+    {
+        var w = World.New();
+        try
+        {
+            var g = Grid.New(w, Power, 0, 0, Size);
+            var source = Layer.New(w);
+            var heat = Layer.Spread(w, source, Flow(8, 3000, 512, 100, -900));
+            World.Place(w, source, 32, 32, Stamp.Box(w, 16, 16, 120), 4);
+            for (var i = 0; i < 50; i++) World.Process(w);
+            var native = NativeHeap.Calls;
+            var managed = GC.GetAllocatedBytesForCurrentThread();
+            long sum = 0;
+            for (var i = 0; i < 100; i++)
+            {
+                World.Process(w);
+                sum += World.Query(w, g, heat, 32, 32);
+            }
+
+            var bytes = GC.GetAllocatedBytesForCurrentThread() - managed;
+            Assert.Equal(0, bytes);
+            Assert.Equal(native, NativeHeap.Calls);
+            Assert.True(sum > 0);
+        }
+        finally
+        {
+            World.Free(w);
         }
     }
 }

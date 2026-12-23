@@ -136,7 +136,7 @@ public static class Layer
     [MethodImpl(Jit.Hot)]
     public static bool TryGetFlow(byte world, byte layer, out Flow flow)
     {
-        return World.TryGetFlow(world, layer, out flow, out _, out _, out _);
+        return World.TryGetFlow(world, layer, out flow);
     }
 
     public readonly struct Flow

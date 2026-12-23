@@ -311,6 +311,7 @@ public static unsafe partial class World
     private static bool SnapshotQuiescent(WorldCtx* w)
     {
         if (w == null || w->Pending.Length != 0 || w->Changed.Length != 0 || w->Recording != 0) return false;
+        if (w->Spread != null && w->Spread->Rewinding) return false;
         for (var gi = 0; gi < w->GridCount; gi++)
         {
             var g = w->Grids + gi;
@@ -515,8 +516,8 @@ public static unsafe partial class World
             writer.I32(r->WeightB);
             writer.U32(r->Reads);
             if (r->Op != LayerOp.Spread) continue;
-            writer.I32(r->WindX);
-            writer.I32(r->WindY);
+            writer.I32(w->Spread->WindX[l]);
+            writer.I32(w->Spread->WindY[l]);
         }
 
         for (var gi = 0; gi < w->GridCount; gi++)
@@ -961,12 +962,11 @@ public static unsafe partial class World
             reader.I32(out var weightA);
             reader.I32(out var weightB);
             reader.U32(out var reads);
-            var windX = 0;
-            var windY = 0;
             if (op == (byte)LayerOp.Spread)
             {
-                reader.I32(out windX);
-                reader.I32(out windY);
+                reader.I32(out var windX);
+                reader.I32(out var windY);
+                SetWind(w, l, windX, windY);
             }
 
             recipes[l] = new LayerRecipe
@@ -984,9 +984,7 @@ public static unsafe partial class World
                 Low = low,
                 High = high,
                 Reads = reads,
-                Transient = residency,
-                WindX = windX,
-                WindY = windY
+                Transient = residency
             };
         }
 

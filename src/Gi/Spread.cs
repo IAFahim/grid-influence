@@ -30,80 +30,82 @@ public static unsafe partial class World
             Shift = flow.Neighbours,
             WeightA = flow.Share,
             WeightB = flow.Decay,
-            WindX = flow.WindX,
-            WindY = flow.WindY,
             Low = blocking,
             Reads = 1u << id
         };
+        SetWind(w, id, flow.WindX, flow.WindY);
         w->DerivedCount++;
         return id;
     }
 
     [MethodImpl(Jit.Hot)]
-    internal static bool TryGetFlow(byte world, byte layer, out Layer.Flow flow, out byte source, out byte mask, out short blocking)
+    private static void SetWind(WorldCtx* w, int layer, int x, int y)
+    {
+        if (w->Spread == null) w->Spread = (SpreadState*)NativeHeap.AllocZeroed((nuint)sizeof(SpreadState));
+        w->Spread->WindX[layer] = x;
+        w->Spread->WindY[layer] = y;
+    }
+
+    [MethodImpl(Jit.Hot)]
+    internal static bool TryGetFlow(byte world, byte layer, out Layer.Flow flow)
     {
         flow = default;
-        source = 0;
-        mask = 0;
-        blocking = 0;
         var w = GetContext(world);
         if (w == null || layer >= w->LayerCount || w->Recipes[layer].Op != LayerOp.Spread) return false;
 
         var r = w->Recipes + layer;
-        flow = new Layer.Flow(r->Shift, r->WeightA, r->WeightB, r->WindX, r->WindY);
-        source = r->A;
-        mask = r->B;
-        blocking = r->Low;
+        flow = new Layer.Flow(r->Shift, r->WeightA, r->WeightB, w->Spread->WindX[layer], w->Spread->WindY[layer]);
         return true;
     }
 
     [MethodImpl(Jit.Hot)]
-    private static void SpreadGrid(GiRoot* root, GridCtx* g, byte layer, LayerRecipe* r)
+    private static void SpreadGrid(GiRoot* root, WorldCtx* w, int gi, byte layer, LayerRecipe* r)
     {
+        var g = w->Grids + gi;
+        var spread = w->Spread;
         var own = g->Layers + layer;
         var input = g->Layers + r->A;
-        if (own->LivePages == 0 && input->LivePages == 0) return;
-
-        var ld = EnsureDirty(root, g, layer);
-        var side = g->TilesPerSide;
-        if (input->LivePages != 0)
+        var index = own->LivePages == 0 ? null : own->PageIndex;
+        var pages = (short*)own->Store.Pages.Region;
+        if (spread->Rewinding)
         {
-            var directory = input->Directory;
-            for (var tile = 0; tile < g->TileCount; tile++)
-                if (directory[tile] >= 0)
-                    MarkDirty(root, g, ld, tile);
+            var slot = layer * MaxGrids + gi;
+            var saved = slot < spread->Saved.Length ? spread->Saved.Pointer[slot] : default;
+            index = saved.Index.Length == 0 ? null : saved.Index.Pointer;
+            pages = saved.Pages.Pointer;
         }
 
-        if (ld->LivePages != 0)
+        if (own->LivePages == 0 && input->LivePages == 0 && index == null) return;
+        var ld = EnsureDirty(root, g, layer);
+        var side = g->TilesPerSide;
+        for (var tile = 0; tile < g->TileCount; tile++)
         {
-            var directory = ld->Directory;
-            for (var tile = 0; tile < g->TileCount; tile++)
-            {
-                if (directory[tile] < 0) continue;
-                var tx = tile % side;
-                var ty = tile / side;
-                var y0 = Math.Max(ty - 1, 0);
-                var y1 = Math.Min(ty + 1, side - 1);
-                var x0 = Math.Max(tx - 1, 0);
-                var x1 = Math.Min(tx + 1, side - 1);
-                for (var y = y0; y <= y1; y++)
-                for (var x = x0; x <= x1; x++)
-                    MarkDirty(root, g, ld, y * side + x);
-            }
+            if (input->PageOf(tile) != null || (spread->Rewinding && own->PageOf(tile) != null))
+                MarkDirty(root, g, ld, tile);
+            if (index == null || index[tile] < 0) continue;
+            var tx = tile % side;
+            var ty = tile / side;
+            var y0 = Math.Max(ty - 1, 0);
+            var y1 = Math.Min(ty + 1, side - 1);
+            var x0 = Math.Max(tx - 1, 0);
+            var x1 = Math.Min(tx + 1, side - 1);
+            for (var y = y0; y <= y1; y++)
+            for (var x = x0; x <= x1; x++)
+                MarkDirty(root, g, ld, y * side + x);
         }
 
         var count = ld->Dirty.Length;
-        ld->Next.ResizeUninitialized(root, count * Cells);
-        var next = ld->Next.Pointer;
+        spread->Next.ResizeUninitialized(root, count * Cells);
+        var next = spread->Next.Pointer;
         var state = stackalloc int[SpreadCells];
         var open = stackalloc int[SpreadCells];
         var dirty = ld->Dirty.Pointer;
         for (var i = 0; i < count; i++)
         {
             var tile = dirty[i];
-            Gather(root, g, ld, g->Layers + r->B, r->Low, tile, state, open);
+            Gather(g, index, pages, g->Layers + r->B, r->Low, tile, state, open);
             var feed = input->PageOf(tile);
-            StepTile(r, state, open, feed == null ? (short*)root->ZeroDense : feed, next + (long)i * Cells);
+            StepTile(r, spread->WindX[layer], spread->WindY[layer], state, open, feed == null ? (short*)root->ZeroDense : feed, next + (long)i * Cells);
         }
 
         var kept = 0;
@@ -119,7 +121,7 @@ public static unsafe partial class World
     }
 
     [MethodImpl(Jit.Hot)]
-    private static void Gather(GiRoot* root, GridCtx* g, LayerData* own, LayerData* mask, short blocking, int tile,
+    private static void Gather(GridCtx* g, int* pageIndex, short* pages, LayerData* mask, short blocking, int tile,
         int* state, int* open)
     {
         var side = g->TilesPerSide;
@@ -143,7 +145,7 @@ public static unsafe partial class World
 
                 var index = (cy >> TileBake.TileBits) * side + (cx >> TileBake.TileBits);
                 var cell = (cy & (TileBake.TileSize - 1)) * TileBake.TileSize + (cx & (TileBake.TileSize - 1));
-                var page = own->PageOf(index);
+                var page = pageIndex == null || pageIndex[index] < 0 ? null : pages + pageIndex[index] * Cells;
                 var value = page == null ? 0 : Math.Max((int)page[cell], -SpreadLimit);
                 var pass = 1;
                 if (blocking > 0)
@@ -177,13 +179,11 @@ public static unsafe partial class World
     }
 
     [MethodImpl(Jit.Hot)]
-    private static void StepTile(LayerRecipe* r, int* state, int* open, short* feed, short* output)
+    private static void StepTile(LayerRecipe* r, int windX, int windY, int* state, int* open, short* feed, short* output)
     {
         var share = r->WeightA;
         var decay = r->WeightB;
         var eight = r->Shift == 8;
-        var windX = r->WindX;
-        var windY = r->WindY;
         var rateX = Math.Abs(windX);
         var rateY = Math.Abs(windY);
         var dx = Math.Sign(windX);
