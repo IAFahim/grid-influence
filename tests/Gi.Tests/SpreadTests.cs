@@ -357,6 +357,71 @@ public sealed class SpreadTests
     }
 
     [Fact]
+    public unsafe void TransientFeedSaturatesAndNewWallsEraseHistory()
+    {
+        var w = World.New();
+        try
+        {
+            var source = Layer.New(w, Layer.Residency.Transient, Layer.Precision.Exact);
+            var wall = Layer.New(w);
+            var fire = Layer.Spread(w, source, Flow(4, 0, 0, 0, -Layer.Flow.One), wall, 1);
+            var g = Grid.New(w, Power, 0, 0, Size);
+            var stamp = Stamp.Box(w, 1, 1, 120);
+            var xs = Enumerable.Repeat(31.5f, 18).ToArray();
+            var ys = Enumerable.Repeat(32.5f, 18).ToArray();
+            Assert.Equal(xs.Length, World.Splat(w, source, xs, ys, stamp, -16));
+            World.Process(w);
+            Assert.Equal(-32767, World.Query(w, g, fire, 31, 32));
+            World.Process(w);
+            Assert.Equal(-32767, World.Query(w, g, fire, 31, 31));
+            Assert.Equal(-32767, Total(w, fire));
+            World.Place(w, wall, 31.5f, 31.5f, stamp, 1);
+            World.Process(w);
+            Assert.Equal(0UL, World.LayerHash(w, g, fire));
+            Assert.Equal(1, World.ChangedTiles(w, g, fire, null));
+            World.Process(w);
+            Assert.Equal(0, World.ChangedTiles(w, g, fire, null));
+        }
+        finally
+        {
+            World.Free(w);
+        }
+    }
+
+    [Fact]
+    public void InvalidFlowAndCorruptWindLeaveLayerTableUntouched()
+    {
+        var w = World.New();
+        var copy = World.New();
+        try
+        {
+            var source = Layer.New(w);
+            var flow = Flow(4, 0, Layer.Flow.One);
+            Assert.Throws<ArgumentOutOfRangeException>(() => Layer.Spread(w, source, default));
+            Assert.Throws<ArgumentOutOfRangeException>(() => Layer.Spread(w, source, flow, source, 0));
+            Assert.Throws<ArgumentOutOfRangeException>(() => Layer.Spread(w, source, flow, 1, 1));
+            Assert.Equal(1, Layer.Count(w));
+            Assert.False(Layer.TryGetFlow(w, source, out _));
+            var layer = Layer.Spread(w, source, flow);
+            var bytes = new byte[World.SnapshotSize(w)];
+            Assert.True(World.TrySnapshot(w, bytes, out _));
+            const int windOffset = 32 + 2 * 32;
+            bytes[windOffset] = 1;
+            Assert.False(World.TryRestore(copy, bytes));
+            Assert.Equal(0, Layer.Count(copy));
+            bytes[windOffset] = 0;
+            Assert.True(World.TryRestore(copy, bytes));
+            Assert.True(Layer.TryGetFlow(copy, layer, out var restored));
+            Assert.Equal(flow.Decay, restored.Decay);
+        }
+        finally
+        {
+            World.Free(w);
+            World.Free(copy);
+        }
+    }
+
+    [Fact]
     public void WarmProcessAndQueryAllocateNothing()
     {
         var w = World.New();

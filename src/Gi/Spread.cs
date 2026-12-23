@@ -1,4 +1,7 @@
 using System.Runtime.CompilerServices;
+#if NET
+using System.Runtime.Intrinsics;
+#endif
 
 namespace Gi;
 
@@ -99,13 +102,15 @@ public static unsafe partial class World
         var next = spread->Next.Pointer;
         var state = stackalloc int[SpreadCells];
         var open = stackalloc int[SpreadCells];
+        var shares = stackalloc int[SpreadCells];
+        var flow = new Layer.Flow(r->Shift, r->WeightA, r->WeightB, spread->WindX[layer], spread->WindY[layer]);
         var dirty = ld->Dirty.Pointer;
         for (var i = 0; i < count; i++)
         {
             var tile = dirty[i];
             Gather(g, index, pages, g->Layers + r->B, r->Low, tile, state, open);
             var feed = input->PageOf(tile);
-            StepTile(r, spread->WindX[layer], spread->WindY[layer], state, open, feed == null ? (short*)root->ZeroDense : feed, next + (long)i * Cells);
+            StepTile(flow, state, open, shares, feed == null ? (short*)root->ZeroDense : feed, next + i * Cells);
         }
 
         var kept = 0;
@@ -113,7 +118,7 @@ public static unsafe partial class World
         {
             var tile = dirty[i];
             ld->InDirty[tile] = 0;
-            if (Commit(root, g, ld, tile, next + (long)i * Cells)) dirty[kept++] = tile;
+            if (CommitSpread(root, g, ld, tile, next + i * Cells)) dirty[kept++] = tile;
         }
 
         ld->Dirty.Resize(root, kept);
@@ -127,101 +132,89 @@ public static unsafe partial class World
         var side = g->TilesPerSide;
         var tx = tile % side;
         var ty = tile / side;
-        for (var wy = 0; wy < SpreadSide; wy++)
+        const int width = TileBake.TileSize;
+        for (var oy = -1; oy <= 1; oy++)
+        for (var ox = -1; ox <= 1; ox++)
         {
-            var cy = (ty << TileBake.TileBits) + wy - 1;
-            var row = wy * SpreadSide;
-            for (var wx = 0; wx < SpreadSide; wx++)
+            var inside = (uint)(tx + ox) < (uint)side && (uint)(ty + oy) < (uint)side;
+            var index = tile + oy * side + ox;
+            var page = inside && pageIndex != null && pageIndex[index] >= 0 ? pages + pageIndex[index] * Cells : null;
+            var wall = inside && blocking > 0 ? mask->PageOf(index) : null;
+            var start = (oy < 0 ? width - 1 : 0) * width + (ox < 0 ? width - 1 : 0);
+            var row = (oy < 0 ? 0 : oy == 0 ? 1 : width + 1) * SpreadSide + (ox < 0 ? 0 : ox == 0 ? 1 : width + 1);
+            var rows = oy == 0 ? width : 1;
+            var columns = ox == 0 ? width : 1;
+            for (var y = 0; y < rows; y++, row += SpreadSide, start += width)
             {
-                var cx = (tx << TileBake.TileBits) + wx - 1;
-                var inside = (uint)cx < (uint)g->Size && (uint)cy < (uint)g->Size;
-                var at = row + wx;
-                if (!inside)
+#if NET
+                if (Vector256.IsHardwareAccelerated && columns == width)
                 {
-                    state[at] = 0;
-                    open[at] = 0;
+                    GatherRow256(page, wall, blocking, inside, start, state + row, open + row);
                     continue;
                 }
-
-                var index = (cy >> TileBake.TileBits) * side + (cx >> TileBake.TileBits);
-                var cell = (cy & (TileBake.TileSize - 1)) * TileBake.TileSize + (cx & (TileBake.TileSize - 1));
-                var page = pageIndex == null || pageIndex[index] < 0 ? null : pages + pageIndex[index] * Cells;
-                var value = page == null ? 0 : Math.Max((int)page[cell], -SpreadLimit);
-                var pass = 1;
-                if (blocking > 0)
+#endif
+                for (var x = 0; x < columns; x++)
                 {
-                    var wall = mask->PageOf(index);
-                    pass = wall != null && wall[cell] >= blocking ? 0 : 1;
+                    var pass = inside && (wall == null || wall[start + x] < blocking) ? 1 : 0;
+                    open[row + x] = pass;
+                    state[row + x] = page == null ? 0 : Math.Max((int)page[start + x], -SpreadLimit) * pass;
                 }
-
-                open[at] = pass;
-                state[at] = value * pass;
             }
         }
     }
 
     [MethodImpl(Jit.Inline)]
-    internal static int FlowPart(int value, int rate)
+    private static int FlowPart(int value, int rate, int bias = 0)
     {
         var sign = value >> 31;
         var magnitude = (value ^ sign) - sign;
-        var part = (magnitude * rate) >> 16;
+        var part = (magnitude * rate + bias) >> 16;
         return (part ^ sign) - sign;
     }
 
     [MethodImpl(Jit.Inline)]
-    internal static int FlowLoss(int value, int rate)
+    private static int NeighbourSum(int* p, bool eight)
     {
-        var sign = value >> 31;
-        var magnitude = (value ^ sign) - sign;
-        var part = (magnitude * rate + (FlowOne - 1)) >> 16;
-        return (part ^ sign) - sign;
+        var sum = p[-SpreadSide] + p[SpreadSide] + p[-1] + p[1];
+        if (eight) sum += p[-SpreadSide - 1] + p[-SpreadSide + 1] + p[SpreadSide - 1] + p[SpreadSide + 1];
+        return sum;
     }
 
     [MethodImpl(Jit.Hot)]
-    private static void StepTile(LayerRecipe* r, int windX, int windY, int* state, int* open, short* feed, short* output)
+    private static void StepTile(in Layer.Flow flow, int* state, int* open, int* shares, short* feed, short* output)
     {
-        var share = r->WeightA;
-        var decay = r->WeightB;
-        var eight = r->Shift == 8;
-        var rateX = Math.Abs(windX);
-        var rateY = Math.Abs(windY);
-        var dx = Math.Sign(windX);
-        var dy = Math.Sign(windY) * SpreadSide;
-        for (var y = 0; y < TileBake.TileSize; y++)
+#if NET
+        if (Vector256.IsHardwareAccelerated)
         {
-            var row = (y + 1) * SpreadSide + 1;
-            for (var x = 0; x < TileBake.TileSize; x++)
-            {
-                var c = row + x;
-                var s = state[c];
-                var n = open[c - SpreadSide] + open[c + SpreadSide] + open[c - 1] + open[c + 1];
-                var gain = FlowPart(state[c - SpreadSide], share) + FlowPart(state[c + SpreadSide], share) +
-                           FlowPart(state[c - 1], share) + FlowPart(state[c + 1], share);
-                if (eight)
-                {
-                    n += open[c - SpreadSide - 1] + open[c - SpreadSide + 1] + open[c + SpreadSide - 1] + open[c + SpreadSide + 1];
-                    gain += FlowPart(state[c - SpreadSide - 1], share) + FlowPart(state[c - SpreadSide + 1], share) +
-                            FlowPart(state[c + SpreadSide - 1], share) + FlowPart(state[c + SpreadSide + 1], share);
-                }
-
-                var lose = n * FlowPart(s, share) + open[c + dx] * FlowPart(s, rateX) + open[c + dy] * FlowPart(s, rateY) +
-                           FlowLoss(s, decay);
-                gain += FlowPart(state[c - dx], rateX) + FlowPart(state[c - dy], rateY);
-                var value = s - lose + gain + feed[y * TileBake.TileSize + x];
-                value = Math.Clamp(value, -SpreadLimit, SpreadLimit);
-                output[y * TileBake.TileSize + x] = (short)(value * open[c]);
-            }
+            StepTile256(flow, state, open, shares, feed, output);
+            return;
+        }
+#endif
+        for (var i = 0; i < SpreadCells; i++) shares[i] = FlowPart(state[i], flow.Share);
+        var eight = flow.Neighbours == 8;
+        var rateX = Math.Abs(flow.WindX);
+        var rateY = Math.Abs(flow.WindY);
+        var dx = Math.Sign(flow.WindX);
+        var dy = Math.Sign(flow.WindY) * SpreadSide;
+        for (var y = 0; y < TileBake.TileSize; y++)
+        for (var x = 0; x < TileBake.TileSize; x++)
+        {
+            var c = (y + 1) * SpreadSide + 1 + x;
+            var i = y * TileBake.TileSize + x;
+            var s = state[c];
+            var loss = NeighbourSum(open + c, eight) * shares[c] + open[c + dx] * FlowPart(s, rateX) +
+                       open[c + dy] * FlowPart(s, rateY) + FlowPart(s, flow.Decay, FlowOne - 1);
+            var gain = NeighbourSum(shares + c, eight) + FlowPart(state[c - dx], rateX) + FlowPart(state[c - dy], rateY);
+            var value = Math.Clamp(s - loss + gain + feed[i], -SpreadLimit, SpreadLimit);
+            output[i] = (short)(value * open[c]);
         }
     }
 
     [MethodImpl(Jit.Hot)]
-    private static bool Commit(GiRoot* root, GridCtx* g, LayerData* ld, int tile, short* next)
+    private static bool CommitSpread(GiRoot* root, GridCtx* g, LayerData* ld, int tile, short* next)
     {
-        var any = false;
-        for (var i = 0; i < Cells; i++) any |= next[i] != 0;
         var set = ld->SetOf(tile);
-        if (!any)
+        if (!TileBake.PageAny(next))
         {
             if (set == null) return false;
             var changed = TileBake.PageAny(ld->Store.Cells(*set).Page);
@@ -233,7 +226,18 @@ public static unsafe partial class World
 
         if (set == null) set = EnsureSet(root, g, ld, tile);
         var cells = ld->Store.Cells(*set);
-        var page = cells.Page;
+        var differ = PublishSpread(next, cells.Page, cells.Summary);
+        ld->Max.Update(root, g->TilesPerSide, tile, cells.Summary->Max);
+        if (differ) RefreshTileHash(root, g, ld, tile);
+        return differ;
+    }
+
+    [MethodImpl(Jit.Hot)]
+    private static bool PublishSpread(short* next, short* page, TileSummary* summary)
+    {
+#if NET
+        if (Vector256.IsHardwareAccelerated) return PublishSpread256(next, page, summary);
+#endif
         var differ = false;
         var sum = 0L;
         var max = short.MinValue;
@@ -246,10 +250,8 @@ public static unsafe partial class World
             if (v > max) max = v;
         }
 
-        cells.Summary->Sum = sum;
-        cells.Summary->Max = max;
-        ld->Max.Update(root, g->TilesPerSide, tile, max);
-        if (differ) RefreshTileHash(root, g, ld, tile);
+        summary->Sum = sum;
+        summary->Max = max;
         return differ;
     }
 }
