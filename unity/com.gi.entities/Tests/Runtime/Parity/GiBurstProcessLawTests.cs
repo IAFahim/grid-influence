@@ -55,6 +55,7 @@ namespace Gi.Entities.Tests
             public readonly byte Lowest;
             public readonly byte Difference;
             public readonly byte Band;
+            public readonly byte Smoke;
             public readonly byte[] Layers;
             private readonly byte[] _sourceLayers;
             private readonly byte[] _sourceStamps;
@@ -74,7 +75,9 @@ namespace Gi.Entities.Tests
                 Lowest = Gi.Layer.Min(World, Moving, Covering);
                 Difference = Gi.Layer.Sum(World, Moving, 1, Covering, -1);
                 Band = Gi.Layer.Mask(World, Moving, Covering, 1, 60);
-                Layers = new[] { Moving, Covering, Highest, Lowest, Difference, Band };
+                Assert.That(Gi.Layer.Flow.TryCreate(8, 4096, 512, 8192, -4096, out var flow), Is.True);
+                Smoke = Gi.Layer.Spread(World, Moving, flow, Covering, 50);
+                Layers = new[] { Moving, Covering, Highest, Lowest, Difference, Band, Smoke };
                 _sourceLayers = new[] { Covering, Moving, Moving, Moving, Covering, Moving, Covering };
                 _sourceStamps = new[] { stamps.Cover, stamps.Tent, stamps.Tent, stamps.Bell, stamps.Disk, stamps.Tent, stamps.Bell };
                 _sourceGains = new sbyte[] { 1, 1, 1, 2, 3, -1, 1 };
@@ -268,6 +271,9 @@ namespace Gi.Entities.Tests
             if (run != ProcessRun.Burst)
                 failures.Add(frame + ": GiProcessSystem.ProcessJob " + (run == ProcessRun.Managed ? "ran as managed code" : "did not process the world") +
                              ", so this frame proves nothing about Burst: " + burstProcess.Describe());
+            var history = GiWorld.LayerHash(managed.World, managed.Grid, managed.Smoke);
+            if (history == 0 || history != GiWorld.LayerHash(burst.World, burst.Grid, burst.Smoke))
+                failures.Add(frame + ": expected nonempty, identical smoke pages");
             var expected = DescribeChangeFeedsAndTileSums(managed, managedTickBefore);
             var actual = DescribeChangeFeedsAndTileSums(burst, burstTickBefore);
             if (actual != expected) failures.Add(frame + ": Burst Process differs from managed Process\nmanaged:\n" + expected + "Burst:\n" + actual);

@@ -1,5 +1,8 @@
 ## Unreleased
 
+- Both Gi plugins include `Layer.Spread` for deterministic spread, decay and drift with
+  optional barriers. The Burst process comparison checks smoke pages against the managed
+  simulation on every frame.
 - `Plugins/Gi/portable/Gi.dll` (IL2CPP players, Burst field jobs) rebuilt with the scalar
   transient `Process` and `Splat` loops shaped for vectorising compilers (root changelog,
   Changed); `coreclr/Gi.dll` rebuilt from the same source. Outputs are unchanged.
