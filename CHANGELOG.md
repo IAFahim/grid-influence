@@ -9,6 +9,13 @@
   `Layer.TryGetFlow` reads the settings back. History participates in snapshots, hashes
   and rewind. Worlds without spread layers keep their existing memory and snapshot sizes.
 
+### Fixed
+
+* A spread layer now rewinds to the same tick as its sources. A `Record` made while a rewind
+  was waiting for its next `Process` kept the older pages, and a `Rewind` without a journal
+  left the replay pending. In both cases a later tick paired the older field with newer
+  sources.
+
 * **`Layer.MirrorReads(world, layer, enabled)`: an opt-in dense copy for column reads.** A
   mirrored layer keeps one `short` per cell plus a one-cell zero border, `(Size + 2)² × 2` bytes
   per grid (2.1 MB at 1024²), updated by `Process` from the tiles it changed and cleared by

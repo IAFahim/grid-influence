@@ -1,5 +1,6 @@
 ## Unreleased
 
+- Both Gi plugins rebuilt with the spread rewind fix (root changelog, Fixed).
 - Both Gi plugins include `Layer.Spread` for deterministic spread, decay and drift with
   optional barriers. The Burst process comparison checks smoke pages against the managed
   simulation on every frame.

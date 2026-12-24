@@ -30,12 +30,12 @@ internal unsafe struct SpreadState
     public fixed int WindY[World.MaxLayers];
     public NativeBuffer<short> Next;
     public NativeBuffer<SpreadCheckpoint> Saved;
+    public NativeBuffer<SpreadCheckpoint> Replay;
     public bool Rewinding;
 
     [MethodImpl(Jit.Hot)]
     public void Record(WorldCtx* w)
     {
-        if (Rewinding) return;
         Saved.Resize(w->LayerCount * World.MaxGrids);
         for (var l = 0; l < w->LayerCount; l++)
         {
@@ -49,15 +49,39 @@ internal unsafe struct SpreadState
     }
 
     [MethodImpl(Jit.Hot)]
+    public void Rewind(bool recording)
+    {
+        Rewinding = recording;
+        if (!recording) return;
+
+        var replay = Replay;
+        Replay = Saved;
+        Saved = replay;
+    }
+
+    [MethodImpl(Jit.Hot)]
     public void Discard()
     {
-        for (var i = 0; i < Saved.Length; i++)
+        Free(ref Saved);
+    }
+
+    [MethodImpl(Jit.Hot)]
+    public void Release()
+    {
+        Free(ref Saved);
+        Free(ref Replay);
+        Rewinding = false;
+    }
+
+    [MethodImpl(Jit.Hot)]
+    private static void Free(ref NativeBuffer<SpreadCheckpoint> set)
+    {
+        for (var i = 0; i < set.Length; i++)
         {
-            Saved.Pointer[i].Index.Free();
-            Saved.Pointer[i].Pages.Free();
+            set.Pointer[i].Index.Free();
+            set.Pointer[i].Pages.Free();
         }
 
-        Saved.Free();
-        Rewinding = false;
+        set.Free();
     }
 }

@@ -610,12 +610,15 @@ before reading command payloads, writing
   order is first-mutation order, not free-event order), so `Rewind` rebuilds it canonically —
   every dead slot pushed in ascending index order, smallest slot at the head — a deterministic
   pure function of the restored columns. The source journal costs O(changes). For spread
-  layers, `Record` additionally indexes and copies live pages. After `Rewind` the next tick
-  uses this checkpoint as its old state and still compares against the last published bytes.
+  layers, `Record` additionally indexes and copies the published pages. Like the journal it
+  anchors at the last `Process`, so a `Record` made while a rewind awaits publication copies
+  the pages that rewind is replacing. `Rewind` moves the checkpoint to a replay slot, and the
+  next tick uses it as its old state and still compares against the last published bytes.
   It visits abandoned tiles too so they can disappear from sums, hashes, mirrors and maxima.
-  Snapshot capture waits until that tick has committed. Re-recording replaces the checkpoint,
-  and `StopRecording` discards it unless a rewind is awaiting publication. `Clear` drops it
-  and zeros the history. `StopRecording` discards the journal without restoring; `Record`
+  Snapshot capture waits until that tick has committed. A `Rewind` with no journal cancels a
+  pending replay along with the other pending mutations. `StopRecording` discards the
+  recording checkpoint but not a pending replay. `Clear` drops both and zeros the history.
+  `StopRecording` discards the journal without restoring; `Record`
   again re-anchors the checkpoint; `Clear` resets both. With no journal there is no checkpoint
   and `Rewind` only cancels pending mutations, which is why `Pending` snapshots are taken
   whether or not the world is recording (`PendingSnapshotTests` pins both cases).
@@ -1325,9 +1328,11 @@ alongside the vector rewrite, not just a class swap.
   owned by its world. Two flags fit beside `DerivedCount` so its pointer fits the existing
   world size. Layer and recipe tables keep their original sizes. The world reuses a native
   output buffer across all grids and layers. Recording owns a separate page copy and tile
-  index for each saved grid and layer. Their buffers can be reused after replay.
-  `StopRecording` and `Clear` release discarded checkpoints. `Free` releases all those
-  buffers, scratch and the state. Snapshot restore recreates only the winds and pages.
+  index for each saved grid and layer. `Rewind` swaps that set with a second replay set, so
+  nothing is copied and both sets keep their buffers for reuse. The replay tick reads only
+  the replay set and a later `Record` writes only the recording set. `StopRecording` releases
+  the recording set. `Clear` and `Free` release both, and `Free` also releases the scratch
+  and the state. Snapshot restore recreates only the winds and pages.
 - **Bounds and alignment.** The maximum grid has 262144 tiles of 1024 cells, so every
   packed page offset and scratch length fits an int. The saved slot is layer × 32 + grid.
   Absent entries read zero. The three 34×34 stack arrays hold a tile and one cell of border

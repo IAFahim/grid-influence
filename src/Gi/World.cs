@@ -376,7 +376,7 @@ public static unsafe partial class World
         NativeHeap.Free(w->Recipes);
         if (w->Spread != null)
         {
-            w->Spread->Discard();
+            w->Spread->Release();
             w->Spread->Next.Free();
             NativeHeap.Free(w->Spread);
         }
@@ -786,7 +786,7 @@ public static unsafe partial class World
         w->TimedList.Resize(0);
         w->Recording = 0;
         w->Pieces = 0;
-        if (w->Spread != null) w->Spread->Discard();
+        if (w->Spread != null) w->Spread->Release();
         AdvanceMarkEpoch(w);
 
         for (var gi = 0; gi < w->GridCount; gi++)
@@ -852,7 +852,7 @@ public static unsafe partial class World
         w->Journal.Resize(0);
         w->ScheduleJournal.Resize(0);
         w->Recording = 0;
-        if (w->Spread != null && !w->Spread->Rewinding) w->Spread->Discard();
+        if (w->Spread != null) w->Spread->Discard();
     }
 
     [MethodImpl(Jit.Hot)]
@@ -863,7 +863,7 @@ public static unsafe partial class World
         Runtime.WorldRevisions[world]++;
         var s = &w->Sources;
         var recording = w->Recording != 0;
-        if (recording && w->Spread != null) w->Spread->Rewinding = true;
+        if (w->Spread != null) w->Spread->Rewind(recording);
         w->Recording = 0;
 
         var pending = w->Pending.Pointer;

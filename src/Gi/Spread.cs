@@ -73,7 +73,7 @@ public static unsafe partial class World
         if (spread->Rewinding)
         {
             var slot = layer * MaxGrids + gi;
-            var saved = slot < spread->Saved.Length ? spread->Saved.Pointer[slot] : default;
+            var saved = slot < spread->Replay.Length ? spread->Replay.Pointer[slot] : default;
             index = saved.Index.Length == 0 ? null : saved.Index.Pointer;
             pages = saved.Pages.Pointer;
         }

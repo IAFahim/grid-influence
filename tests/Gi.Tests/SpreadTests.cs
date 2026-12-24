@@ -387,6 +387,63 @@ public sealed class SpreadTests
         }
     }
 
+    [Theory]
+    [InlineData(0)]
+    [InlineData(1)]
+    [InlineData(2)]
+    public void SecondRewindReturnsSpreadAndSourcesToTheSamePublishedTick(int path)
+    {
+        var worlds = new[] { World.New(), World.New(), World.New() };
+        try
+        {
+            byte source = 0;
+            byte fire = 0;
+            var ids = new World.SourceId[3];
+            for (var k = 0; k < 3; k++)
+            {
+                Grid.New(worlds[k], Power, 0, 0, Size);
+                source = Layer.New(worlds[k]);
+                fire = Layer.Spread(worlds[k], source, Flow(8, 3000, 200, 6000, -4000));
+                ids[k] = World.Place(worlds[k], source, 20.5f, 30.5f, Stamp.Box(worlds[k], 2, 2, 90), 4);
+                for (var i = 0; i < 8; i++) World.Process(worlds[k]);
+            }
+
+            var (a, b, c) = (worlds[0], worlds[1], worlds[2]);
+            World.Record(a);
+            World.Move(a, ids[0], 44f, 12f);
+            World.Move(b, ids[1], 44f, 12f);
+            for (var i = 0; i < 10; i++)
+            {
+                World.Process(a);
+                World.Process(b);
+            }
+
+            World.Rewind(a);
+            if (path != 2) World.Record(a);
+            if (path == 1)
+                for (var i = 0; i < 5; i++)
+                {
+                    World.Process(a);
+                    World.Process(c);
+                    Assert.Equal(World.LayerHash(c, 0, source), World.LayerHash(a, 0, source));
+                    Assert.Equal(World.LayerHash(c, 0, fire), World.LayerHash(a, 0, fire));
+                }
+
+            World.Rewind(a);
+            for (var i = 0; i < 12; i++)
+            {
+                World.Process(a);
+                World.Process(b);
+                Assert.Equal(World.LayerHash(b, 0, source), World.LayerHash(a, 0, source));
+                Assert.Equal(World.LayerHash(b, 0, fire), World.LayerHash(a, 0, fire));
+            }
+        }
+        finally
+        {
+            foreach (var w in worlds) World.Free(w);
+        }
+    }
+
     [Fact]
     public void InvalidFlowAndCorruptWindLeaveLayerTableUntouched()
     {
