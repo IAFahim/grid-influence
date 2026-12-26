@@ -4,6 +4,7 @@
     "references": [
         "BovineLabs.Core",
         "BovineLabs.Quill",
+        "Gi",
         "Gi.Entities",
         "Gi.Entities.Presentation",
         "Unity.Burst",
@@ -16,9 +17,7 @@
     "excludePlatforms": [],
     "allowUnsafeCode": true,
     "overrideReferences": true,
-    "precompiledReferences": [
-        "Gi.dll"
-    ],
+    "precompiledReferences": [],
     "autoReferenced": true,
     "defineConstraints": [
         "GI_QUILL"

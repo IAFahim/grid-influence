@@ -1,0 +1,10 @@
+{
+    "name": "Gi",
+    "references": [],
+    "allowUnsafeCode": true,
+    "overrideReferences": true,
+    "precompiledReferences": [],
+    "autoReferenced": true,
+    "defineConstraints": [],
+    "noEngineReferences": true
+}

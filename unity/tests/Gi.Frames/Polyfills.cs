@@ -1,3 +1,4 @@
+#if !NET
 using System.Runtime.InteropServices;
 
 namespace System.Runtime.InteropServices
@@ -62,6 +63,8 @@ namespace System.Diagnostics.CodeAnalysis
     {
     }
 }
+
+#endif
 
 internal static class GiStopwatch
 {

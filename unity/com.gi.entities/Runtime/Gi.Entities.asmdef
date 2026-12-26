@@ -3,6 +3,8 @@
     "rootNamespace": "Gi.Entities",
     "references": [
         "BovineLabs.Core",
+        "Gi",
+        "Gi.Validation",
         "Unity.Burst",
         "Unity.Collections",
         "Unity.Entities",
@@ -14,10 +16,7 @@
     "excludePlatforms": [],
     "allowUnsafeCode": true,
     "overrideReferences": true,
-    "precompiledReferences": [
-        "Gi.dll",
-        "Gi.Validation.dll"
-    ],
+    "precompiledReferences": [],
     "autoReferenced": false,
     "defineConstraints": [],
     "versionDefines": [

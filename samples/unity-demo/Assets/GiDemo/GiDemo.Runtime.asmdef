@@ -1,7 +1,7 @@
 {
     "name": "GiDemo.Runtime",
     "rootNamespace": "GiDemo",
-    "references": [],
+    "references": ["Gi", "Gi.Entities"],
     "includePlatforms": [],
     "excludePlatforms": [],
     "allowUnsafeCode": true,

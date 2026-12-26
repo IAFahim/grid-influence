@@ -8,7 +8,7 @@ internal sealed class GiWolf
     public Transform Body;
     public Vector2 Pos;
     public Vector2 Vel;
-    public int Source;
+    public Gi.World.SourceId Source;
     public Vector2 Hunt;
     public bool Hunting;
     public float RetryClock;

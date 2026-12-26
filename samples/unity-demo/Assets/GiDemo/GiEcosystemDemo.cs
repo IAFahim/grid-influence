@@ -30,7 +30,7 @@ public sealed class GiEcosystemDemo : MonoBehaviour
     private readonly GiMinimap _minimap = new();
     private Camera _camera;
     private Plane _ground = new(Vector3.up, Vector3.zero);
-    private int _fearSource = -1;
+    private World.SourceId _fearSource;
     private Vector2 _lastPaint;
     private Vector2 _guiMouse;
     private bool _mouseValid;
@@ -56,6 +56,7 @@ public sealed class GiEcosystemDemo : MonoBehaviour
     {
         if (WorldId < 0)
         {
+            Gi.Entities.GiHostMemory.InstallBeforeGiIsTouched();
             var id = World.New();
             WorldId = id;
             GridOne = Grid.New(id, 8, 0f, 0f, WorldUnits);
@@ -63,6 +64,7 @@ public sealed class GiEcosystemDemo : MonoBehaviour
             Food = Layer.New(id);
             Threat = Layer.New(id);
             Herd = Layer.New(id);
+            GiDemoStamps.Create(id);
             Calm = Layer.Sum(id, Food, 1, Threat, -2);
         }
         else
@@ -70,7 +72,6 @@ public sealed class GiEcosystemDemo : MonoBehaviour
             World.Clear((byte)WorldId);
         }
 
-        _ = GiDemoStamps.WolfAura;
         _gcMark = UnityEngine.Profiling.Profiler.GetMonoUsedSizeLong();
         BuildScene();
         SpawnFood();
@@ -95,14 +96,14 @@ public sealed class GiEcosystemDemo : MonoBehaviour
         return value;
     }
 
-    internal static Vector2 Gradient(byte layer, Vector2 p, int exclude)
+    internal static Vector2 Gradient(byte layer, Vector2 p, World.SourceId exclude)
     {
         Queries++;
         World.TrySenseGradient((byte)WorldId, layer, p.x, p.y, exclude, out var gx, out var gy);
         return new Vector2(gx, gy);
     }
 
-    internal static long Crowd(Vector2 p, int self)
+    internal static long Crowd(Vector2 p, World.SourceId self)
     {
         Queries++;
         World.TrySenseArea((byte)WorldId, Herd, p.x, p.y, CrowdReach, self, out var crowd);
@@ -274,10 +275,10 @@ public sealed class GiEcosystemDemo : MonoBehaviour
             if (_wolves[i].Pos.sqrMagnitude < 0.01f) _wolves[i].Pos = new Vector2(24f + (float)_rng.NextDouble() * 208f, 24f + (float)_rng.NextDouble() * 208f);
         }
 
-        if (_fearSource >= 0)
+        if (_fearSource != default)
         {
             World.Remove((byte)WorldId, _fearSource);
-            _fearSource = -1;
+            _fearSource = default;
         }
     }
 
@@ -360,15 +361,15 @@ public sealed class GiEcosystemDemo : MonoBehaviour
 
         if (_leftDown)
         {
-            if (_fearSource < 0)
+            if (_fearSource == default)
                 _fearSource = World.Place((byte)WorldId, Threat, x, y, GiDemoStamps.FearBrush, 11);
             else
                 World.Move((byte)WorldId, _fearSource, x, y);
         }
-        else if (_fearSource >= 0)
+        else if (_fearSource != default)
         {
             World.Remove((byte)WorldId, _fearSource);
-            _fearSource = -1;
+            _fearSource = default;
         }
 
         if (_rightDown)

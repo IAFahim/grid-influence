@@ -18,10 +18,9 @@ cp -- "$root/unity/quickstart/QuickStartCheck.cs" "$work/Assets/Editor/"
 cat >"$work/Assets/Editor/QuickStartCheck.asmdef" <<'JSON'
 {
     "name": "QuickStartCheck",
-    "references": ["Gi.Entities", "Gi.Entities.Authoring", "Unity.Entities", "Unity.Entities.Hybrid", "Unity.Collections", "Unity.Mathematics"],
+    "references": ["Gi", "Gi.Entities", "Gi.Entities.Authoring", "Unity.Entities", "Unity.Entities.Hybrid", "Unity.Collections", "Unity.Mathematics"],
     "includePlatforms": ["Editor"],
     "overrideReferences": true,
-    "precompiledReferences": ["Gi.dll"],
     "autoReferenced": false
 }
 JSON

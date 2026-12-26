@@ -6,12 +6,20 @@ namespace GiDemo
 
 internal static class GiDemoStamps
 {
-    internal static readonly byte FoodCrumb = Stamp.Box(3, 3, 40);
-    internal static readonly byte WolfAura = Stamp.Cone(20, 110, arc: 100);
-    internal static readonly byte FearBrush = Gaussian(15, 140);
-    internal static readonly byte HerdPing = Stamp.Tent(9, 9, 60);
+    internal static byte FoodCrumb;
+    internal static byte WolfAura;
+    internal static byte FearBrush;
+    internal static byte HerdPing;
 
-    private static unsafe byte Gaussian(int size, int peak)
+    internal static void Create(byte world)
+    {
+        FoodCrumb = Stamp.Box(world, 3, 3, 40);
+        WolfAura = Stamp.Cone(world, 20, 110, arc: 100);
+        FearBrush = Gaussian(world, 15, 140);
+        HerdPing = Stamp.Tent(world, 9, 9, 60);
+    }
+
+    private static unsafe byte Gaussian(byte world, int size, int peak)
     {
         var samples = new sbyte[size * size];
         double c = (size - 1) / 2.0, sigma = size / 5.0;
@@ -22,7 +30,7 @@ internal static class GiDemoStamps
             var v = peak * Math.Exp(-(dx * dx + dy * dy) / (2 * sigma * sigma));
             samples[y * size + x] = (sbyte)Math.Clamp((int)Math.Round(v), -128, 127);
         }
-        fixed (sbyte* p = samples) return Stamp.New(p, (ushort)size, (ushort)size);
+        fixed (sbyte* p = samples) return Stamp.New(world, p, (ushort)size, (ushort)size);
     }
 }
 }

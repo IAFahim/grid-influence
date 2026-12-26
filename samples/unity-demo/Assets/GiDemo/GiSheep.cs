@@ -10,7 +10,7 @@ internal sealed class GiSheep
     public Vector2 Pos;
     public Vector2 Vel;
     public float Phase;
-    public int Source;
+    public World.SourceId Source;
 
     public void Update(float t)
     {
@@ -18,10 +18,10 @@ internal sealed class GiSheep
         var food = GiEcosystemDemo.Sense(GiEcosystemDemo.Food, Pos);
 
         var escape = Vector2.zero;
-        if (threat > 60) escape = -GiEcosystemDemo.Gradient(GiEcosystemDemo.Threat, Pos, -1) * 0.28f;
+        if (threat > 60) escape = -GiEcosystemDemo.Gradient(GiEcosystemDemo.Threat, Pos, default) * 0.28f;
 
         var seek = Vector2.zero;
-        if (food > 40 && threat < 400) seek = GiEcosystemDemo.Gradient(GiEcosystemDemo.Food, Pos, -1) * 0.08f;
+        if (food > 40 && threat < 400) seek = GiEcosystemDemo.Gradient(GiEcosystemDemo.Food, Pos, default) * 0.08f;
 
         var space = Vector2.zero;
         if (GiEcosystemDemo.Crowd(Pos, Source) > GiEcosystemDemo.Crowded)

@@ -5,11 +5,10 @@ stamps with sub-cell Q8 placement, per-source turn and scale, derived layers mai
 changed tile, optional spread with decay, wind and barriers, scheduled fades and expiry, multi-resolution grids, and independent layers per
 world. Zero dependencies, unmanaged data path, 0 B allocation on warm Process/Query.
 
-Targets `net10.0` (with SSE2/AVX2/Neon paths) and `netstandard2.1` for engines such as Unity —
-the netstandard build compiles the same scalar paths that the intrinsics-off verification run
-exercises. Unity can record source inputs in Burst jobs, then call Gi from non-Burst code after
-the producer/read dependencies complete. Mutable Gi statics in a precompiled DLL are not a
-Burst-compatible API.
+The NuGet package targets `net10.0` with SSE2/AVX2/Neon paths and `netstandard2.1` with
+the scalar paths. For Unity, install `com.gi.entities` from the repository's
+`unity/com.gi.entities` folder. It compiles the shared sources and supplies the host allocator
+and Burst jobs that process the field. Use its frame and job fences for ECS access.
 
 ```csharp
 byte world  = World.New();

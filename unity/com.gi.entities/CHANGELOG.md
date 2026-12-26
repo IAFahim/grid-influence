@@ -1,12 +1,11 @@
 ## Unreleased
 
-- Both Gi plugins rebuilt with the spread rewind fix (root changelog, Fixed).
-- Both Gi plugins include `Layer.Spread` for deterministic spread, decay and drift with
+- Unity compiles Gi, Gi.Validation, Gi.Corpus and GiBenchmarks from the shared sources.
+  Reference Gi and Gi.Validation by assembly name in asmdefs.
+- Gi includes the spread rewind fix and `Layer.Spread` for deterministic spread, decay and drift with
   optional barriers. The Burst process comparison checks smoke pages against the managed
   simulation on every frame.
-- `Plugins/Gi/portable/Gi.dll` (IL2CPP players, Burst field jobs) rebuilt with the scalar
-  transient `Process` and `Splat` loops shaped for vectorising compilers (root changelog,
-  Changed); `coreclr/Gi.dll` rebuilt from the same source. Outputs are unchanged.
+- IL2CPP uses the scalar transient `Process` and `Splat` loops shaped for vectorising compilers.
 - `GiProcessSystem` runs `Process` across job threads: a Burst `BeginJob`, a Burst
   `IJobParallelForDefer` of `World.ProcessPiece` over the count `World.BeginProcess` returns,
   and a Burst `FinishJob`. The field, the frame tick, faults and token are byte-identical to the

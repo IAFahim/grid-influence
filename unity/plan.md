@@ -67,7 +67,7 @@ Everything else in this plan derives from these. A design that breaks one is wro
    - Order-sensitive state (a source's gain, layer and stamp) has exactly one writer.
 10. **CoreCLR first, never CoreCLR only.**
     - One adapter source serves every backend.
-    - Which Gi build loads (`net` with intrinsics, or scalar `netstandard2.1`) is chosen by a plugin define, not by a code fork.
+    - Unity compiles intrinsic paths when both `ENABLE_CORECLR` and `NET` are defined.
 11. **Tooling is made of runtime parts.**
     - Windows and overlays use the same read window, GPU mirror and recorder that the game uses.
     - Deleting the editor assembly leaves the runtime compiling and behaving exactly the same. The same holds for the netcode and presentation assemblies.
@@ -83,13 +83,13 @@ Everything else in this plan derives from these. A design that breaks one is wro
 | "Why is this cell 87?" | explain-cell: each source's contribution is the value minus the value excluding that source |
 | A bug seen in play becomes a Gi regression test | the flight recorder exports Gi's corpus stream format |
 | Fog of war, minimaps and heatmaps whose cost follows change, not area | a GPU mirror fed by `ChangedTiles` |
-| A CoreCLR speed-up on day 0 with no code change | the `net` Gi plugin behind a define constraint |
+| A CoreCLR speed-up on day 0 with no code change | the shared Gi sources with intrinsics enabled |
 
 ## 3. Targets
 
-| Backend | Gi plugin | SIMD | Where Gi runs | Role |
+| Backend | Gi compilation | SIMD | Where Gi runs | Role |
 |---|---|---|---|---|
-| CoreCLR (editor and desktop players) | the `net` TFM that Unity's runtime loads (G-0) | AVX2, AVX-512, AdvSimd | managed jobs, RyuJIT | primary from day 0 |
+| CoreCLR (editor and desktop players) | `ENABLE_CORECLR` and `NET` | AVX2, AVX-512, AdvSimd | managed jobs, RyuJIT | primary from day 0 |
 | Mono (today's editor and players) | `netstandard2.1` | scalar | managed jobs | fallback, measured by V-3 |
 | IL2CPP (consoles, mobile, WebGL) | `netstandard2.1` | scalar, autovectorised by the C++ compiler | managed jobs, AOT | fallback, measured by V-3 |
 
@@ -119,7 +119,7 @@ Non-goals:
 
 | ID | Decision |
 |---|---|
-| D-U1 | The package is `unity/com.gi.entities`, in this repository. It consumes Gi as precompiled plugins that `unity/build-plugins.sh` builds from `src/Gi`. Gi references nothing from Unity. |
+| D-U1 | The package is `unity/com.gi.entities`, in this repository. It compiles the sources that `tools/sync-unity.sh` mirrors from `src/Gi`. Gi references nothing from Unity. |
 | D-U2 | Dependencies: Entities (with Transforms), Collections, Burst, Mathematics and BovineLabs.Core. From BovineLabs.Core the package uses singleton collections, ConfigVars, chunk extensions, logging, the sparse uploader and the theme. Netcode is optional, under `UNITY_NETCODE`. |
 | D-U3 | Gi is called only from non-Burst code: managed jobs, or a non-Burst `ISystem.OnUpdate` for bootstrap. Calling Gi from Burst through `[UnmanagedCallersOnly]` entry points was considered and deferred. On CoreCLR, managed jobs already run Gi at full speed, so this is revisited only if V-3 shows overhead from system updates. |
 | D-U4 | Positions come from the `LocalTransform` of root entities, projected through the profile's plane (XZ by default, XY as an option). A profile can name a `float2` component field instead. The package has no position component of its own. |
@@ -150,12 +150,11 @@ Each has a default that agents use until the owner decides.
 ```text
 unity/
   plan.md
-  build-plugins.sh             deterministic build of Gi and Gi.Validation per plugin TFM, copied into Plugins/
   validate.sh                  Unity batchmode: EditMode, PlayMode, IL2CPP player tests, perf smoke
   com.gi.entities/
     package.json
-    Plugins/Gi/netstandard2.1/   Gi.dll, Gi.Validation.dll    define constraint: not CoreCLR
-    Plugins/Gi/coreclr/          Gi.dll, Gi.Validation.dll    define constraint: the CoreCLR symbol (V-0)
+    Runtime/Gi/             Gi             hosted engine
+    Runtime/Gi.Validation/  Gi.Validation  numeric validation
     Runtime/       Gi.Entities               frame, reconcile, sync, splat, process, sense, pulses
     Presentation/  Gi.Entities.Presentation  GPU mirror, heatmap draw
     Authoring/     Gi.Entities.Authoring     assets, authoring components, bakers, builders
@@ -165,11 +164,9 @@ unity/
     Samples~/      Crowd, Territory, Stealth
 ```
 
-How the two plugin folders work:
-- Both folders carry `.meta` files with fixed GUIDs.
-- Their define constraints are complementary, so exactly one `Gi.dll` is active in any configuration.
-- The adapter compiles against whichever one is active. The public API is the same for every TFM, because the `#if NET` code is internal.
-- Until V-0 names Unity's CoreCLR define, only the `netstandard2.1` folder is active.
+The generated assemblies have deterministic metadata. Run `tools/sync-unity.sh --check`
+to verify the package against the repository. Unity selects the vector paths on CoreCLR
+and the scalar paths on IL2CPP through compilation symbols.
 
 ### 5.2 Names
 
@@ -463,7 +460,7 @@ How tools reach Gi and draw:
 
 | Tool | What it does | Made of |
 |---|---|---|
-| **Field window** | Pickers for the ECS world, grid and layer.<br>A heatmap with a diverging colour map, isolines and gradient glyphs.<br>A hover probe for value, gradient, area, max and nearest, with a reach slider. Pinned probes show sparklines over ticks.<br>Overlays for tile occupancy and for tiles changed this tick.<br>A runtime panel showing the backend, Gi plugin, ISA paths in use (`Avx2.IsSupported` and the rest), Gi version, live worlds, and stamps used out of 255. | mirror, probes, G-3 |
+| **Field window** | Pickers for the ECS world, grid and layer.<br>A heatmap with a diverging colour map, isolines and gradient glyphs.<br>A hover probe for value, gradient, area, max and nearest, with a reach slider. Pinned probes show sparklines over ticks.<br>Overlays for tile occupancy and for tiles changed this tick.<br>A runtime panel showing the backend, Gi assembly, ISA paths in use (`Avx2.IsSupported` and the rest), Gi version, live worlds, and stamps used out of 255. | mirror, probes, G-3 |
 | **Scene overlay** | The heatmap on the ground plane, with isolines and gradient glyphs.<br>Stamp footprints for selected emitters, rotated and scaled.<br>Reach discs for bindings.<br>Grid bounds, and which grid is finest at the cursor. | mirror, gizmos |
 | **Live edit** | `GiSystemGroup` also runs in the Editor world, so dragging an emitter in an open subscene updates the field in edit mode. | live baking |
 | **Stamp Studio** | Edit a stamp and see Gi render it in a scratch world.<br>Sliders for sub-cell phase, angle and scale.<br>Exact and Cell precision side by side.<br>The footprint after scaling, live validation messages, and texture import for raster stamps.<br>Editing during play flushes kernel caches, so expect a hitch. | scratch world, at most one temporary stamp |
@@ -472,7 +469,7 @@ How tools reach Gi and draw:
 | **Entity inspector** | For `GiEmitter` and `GiSource`: desired against applied state, the live `TryGetSourceSpec`, fault status, and the field value and gradient at the entity for each layer. | `PropertyInspector<T>` |
 | **Profiler module** | Counters for sources, pulses, splats, changed tiles, commands, faults, impure reads and Gi bytes (G-3).<br>Markers for each system and Gi call. | `ProfilerCounterValue`, `ProfilerMarker` |
 | **ConfigVars** | `gi.sense.batch`, `gi.mirror.budget`, `gi.draw.heatmap`, `gi.guard`, `gi.record`, `gi.record.ticks`, `gi.runtime.reclaim` | BovineLabs ConfigVars |
-| **Validator** | The menu item `Gi ▸ Validate` and a build preprocessor. They check profiles, bindings, the plugin variant against the backend, and the stamp budget across profiles, and warn on Mono above 100k sensors. | `IPreprocessBuildWithReport` |
+| **Validator** | The menu item `Gi ▸ Validate` and a build preprocessor. They check profiles, bindings, the Gi code path against the backend, and the stamp budget across profiles, and warn on Mono above 100k sensors. | `IPreprocessBuildWithReport` |
 | **Flight recorder** | A ring buffer of inputs per tick (batches, sync columns, and splat columns compressed with LZ4 through `CodecService`), with periodic keyframes.<br>Scrub and replay into a scratch world, asserting per-tick hashes.<br>Export any range as a Gi test stream. | E-7 |
 
 **GPU mirror (P-1).** It keeps a `GraphicsBuffer` copy of chosen (grid, layer) pairs, as a page table with one int per tile plus a pool of 2 KB tiles. Each frame:
@@ -540,17 +537,17 @@ Each card lists what it **Needs** (cards that must land first), what to **Do**, 
 
 ### Runtime
 
-**U-0 · Package skeleton and plugins.** Needs: nothing.
+**U-0 · Package skeleton and source assemblies.** Needs: nothing.
 
 Do:
-- Write `build-plugins.sh`. It builds Gi and Gi.Validation for each plugin TFM with `Deterministic=true` and `ContinuousIntegrationBuild=true`, then copies the DLLs into `Plugins/` next to fixed `.meta` GUIDs.
-- Add `package.json` and the asmdefs, with unsafe code allowed only in `Gi.Entities`.
+- Generate the source mirrors, asmdefs and stable GUIDs with `tools/sync-unity.sh`.
+- Add `package.json` and the asmdefs, with unsafe code enabled in the engine and adapter assemblies.
 - Write `validate.sh`.
 
 Done when:
 - An empty project imports the package with no warnings.
 - An EditMode test creates and frees a Gi world.
-- Two plugin builds are byte-identical, by sha256.
+- Two source synchronizations are byte-identical.
 - `dotnet build Gi.slnx` is untouched.
 
 **U-1 · Frame and bootstrap.** Needs: U-0.
@@ -663,7 +660,7 @@ Done when:
 
 Do:
 - Work through Appendix A on any preview as early as one exists, and again on release.
-- Enable `Plugins/Gi/coreclr`.
+- Confirm both `NET` and `ENABLE_CORECLR` in the Gi compiler response file.
 - Record the define and the TFM in this file.
 
 Done when:
@@ -916,7 +913,7 @@ V-0 answers each question on a real build and records the answer here.
 9. **Parity.** Run V-1 and V-2 on CoreCLR, including with `DOTNET_EnableHWIntrinsic=0`.
 10. **Numbers.** Run V-3's frames and fill L1–L3.
 11. **Flip.**
-    1. Enable `Plugins/Gi/coreclr`.
+    1. Confirm both `NET` and `ENABLE_CORECLR` in the Gi compiler response file.
     2. Rerun steps 9 and 10.
     3. Record the define and TFM in §5.1.
 

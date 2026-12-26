@@ -2,6 +2,7 @@
     "name": "Gi.Entities.Samples.Territory",
     "rootNamespace": "Gi.Entities.Samples.Territory",
     "references": [
+        "Gi",
         "Gi.Entities",
         "Gi.Entities.Authoring",
         "Unity.Collections",

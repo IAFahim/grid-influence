@@ -14,6 +14,18 @@ dotnet add package Gi.Influence
 
 Editor and tooling integrations can use the separate [Gi.Validation](src/Gi.Validation/README.md) package for numeric validation. It shares Gi's constraints without referencing the runtime assembly.
 
+## Unity source package
+
+Install [com.gi.entities](unity/com.gi.entities/README.md) from Git or a local checkout.
+Unity compiles the same tiled field and validation logic as .NET. CoreCLR uses the hardware
+intrinsics paths and IL2CPP uses the scalar paths. The adapter supplies Unity allocation and jobs.
+
+Edit `src/Gi` and `src/Gi.Validation`, then run `tools/sync-unity.sh` and commit the generated
+folders under `Runtime` and `Tests` with the change. The tool follows the project links for
+validation and corpus inputs and shares the frame harness preparation with Gi.Frames.
+`tools/sync-unity.sh --check` compares sources, assembly definitions, compiler flags and metadata
+without writing the package. Run it from the checkout with Bash, Python 3 and sed.
+
 ## The whole API in one screen
 
 ```csharp
@@ -610,7 +622,7 @@ right residency is the 4.5× between the persistent and transient C rows; what i
 precision is the 2–5× between the columns. The remaining gap is reads (gather-bound) and the splat,
 not the engine's bookkeeping.
 
-**`netstandard2.1` (Unity).** The `netstandard2.1` build compiles only the scalar paths (`#if NET` guards
+**`netstandard2.1` (scalar baseline).** The `netstandard2.1` build compiles only the scalar paths (`#if NET` guards
 every hardware-intrinsic path), so it runs the same engine with the same answers — the test suite
 (1,322 tests, golden corpus included) and `benchmarks --verify` (144 PASS, 0 FAIL) pass against the
 `netstandard2.1` `Gi.dll`, and all eight frame checksums of the gate equal the `net10.0` ones — but slower. Rows
@@ -878,7 +890,7 @@ dotnet run --project viz -c Release --no-build -- live               # http://12
 dotnet run --project tools/stats -c Release -- stats                 # internals as JSON
 ```
 
-- `src/Gi` — the package (`net10.0` + `netstandard2.1`; Unity calls use non-Burst code)
+- `src/Gi` — the package (`net10.0` + `netstandard2.1`; Unity compiles the hosted sources)
 - `src/Gi.Validation` — optional validation for editors and tools
 - `tests/Gi.Tests` — oracle, crowd, and validation tests
 - `benchmarks` — the 144 receipts and all the numbers above

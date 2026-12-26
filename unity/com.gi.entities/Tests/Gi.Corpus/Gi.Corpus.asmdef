@@ -1,0 +1,14 @@
+{
+    "name": "Gi.Corpus",
+    "references": [
+        "Gi"
+    ],
+    "allowUnsafeCode": true,
+    "overrideReferences": true,
+    "precompiledReferences": [],
+    "autoReferenced": false,
+    "defineConstraints": [
+        "UNITY_INCLUDE_TESTS"
+    ],
+    "noEngineReferences": true
+}

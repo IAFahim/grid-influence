@@ -1,0 +1,3 @@
+-langversion:latest
+-nullable:enable
+-define:GI_HOSTED

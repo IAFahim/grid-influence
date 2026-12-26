@@ -15,7 +15,7 @@ Rules that never change (`AGENTS.md`): Gi stays standalone and gains no Unity de
 - **Player builds are dropped.** The owner said "we don't care of build" (2026-10-18): do not run `unity/validate.sh coreclr` or `il2cpp`. The rows that need a player (L5, the player perf columns, "samples on IL2CPP") are closed as dropped.
 - The `unity` CLI has no connected editor (the host project has no Pipeline package), so `unity recompile` and `unity status` do not work; `compile.sh` launches the editor itself.
 - Pinned editor: **7000.0.0a22** (`dbac4d68c4de`), the newest installed (owner rule 2). BovineLabs packages are no longer dependencies (cc6b8f3); builtin `com.unity.modules.audio` 1.0.0 stays in the host manifest.
-- The Unity plugins are hosted builds (`build-plugins.sh` passes `-p:GiHosted=true`): Gi calls no BCL native code and takes its memory from `GiHostMemory`, Burst function pointers over `UnsafeUtility.Malloc` (Persistent) installed at code load and in `GiBootstrapSystem.OnCreate`. Without that, Burst disabled every Gi job in the Linux Editor (#159). Never write a vector `!=` or `~` in `src/Gi`: Burst compiles them to constants (#162, IAFahim/sv#131); `tests/Gi.Tests/BurstTrapTests` fails the build if one appears, and `GiBurstVectorOpTests` diffs every vector op Gi uses between Burst and the JIT.
+- Unity compiles the hosted sources (`Runtime/Gi/csc.rsp` defines `GI_HOSTED`): Gi calls no BCL native code and takes its memory from `GiHostMemory`, Burst function pointers over `UnsafeUtility.Malloc` (Persistent) installed at code load and in `GiBootstrapSystem.OnCreate`. Without that, Burst disabled every Gi job in the Linux Editor (#159). Never write a vector `!=` or `~` in `src/Gi`: Burst compiles them to constants (#162, IAFahim/sv#131); `tests/Gi.Tests/BurstTrapTests` fails the build if one appears, and `GiBurstVectorOpTests` diffs every vector op Gi uses between Burst and the JIT.
 
 ## 3. State of the repository
 
@@ -62,7 +62,7 @@ Done or in review: every card (including A-3 #122, E-9 #123 and E-8 #124 from th
 - E-7: a recorder started mid-run cannot know pulses in flight or the transient layers' contents, and says so; the export cannot hold raster stamps or single-input `Sum` layers.
 - S-1: the Savanna save system is not in the pinned BovineLabs Core (only its attributes); the tests copy the saved components by hand. `GiSave.Prepare` and `Release` bracket the game's save.
 - E-8 (#124): `com.bovinelabs.quill`/`anchor` resolve through the public vex-studio tertle-monorepo mirror (`eb83b43`) — the only anonymously resolvable source and the same one the owner's own test project uses, but the published manifest now depends on a third-party mirror of subscriber software; supply-chain, availability and licensing are the owner's to bless before this package ships publicly. Quill's `QuillSettings` asset must be included in players or Quill crashes `Object.Instantiate(null)` — add it to the final player pass. One allocation test was flaky once under an interactive graphics session (background GC); green in all batch runs.
-- The Gi plugin Unity loads in the editor is the `coreclr` variant (vector): `build-plugins.sh` (J01) retargets the net10.0 bytes to netstandard 2.1 references, shipped beside the scalar `portable` variant (`!ENABLE_CORECLR`). The a12 editor runs it with `errors: 0`; frame medians are in `unity/perf.md` (J03, coreclr variant row, ≤ 1.10x the dotnet net10 row on the same host and run where met, otherwise the miss is printed in the ledger). The net10 API level stays disabled and no longer gates the vector build (V-0/G-0, `unity/ROADMAP.md` Appendix B item 11).
+- The Gi asmdef builds vector code on CoreCLR and scalar code on IL2CPP. Run `tools/sync-unity.sh` from the root after changes to the core or linked test sources.
 - The samples' `.meta` files ship inside `Samples~` so scene-to-script references survive import; regenerate scenes only through an editor.
 
 ## 6. Traps (each cost time; most were found by actually running the tests)
@@ -101,7 +101,7 @@ Done or in review: every card (including A-3 #122, E-9 #123 and E-8 #124 from th
 unity/lint.sh                                                   # lint: ok
 dotnet test unity/tests/Gi.Entities.Columns.Tests -c Release    # Unity-free tests
 dotnet build unity/tests/Gi.Entities.Columns.Compat -c Release  # C# 9 / netstandard2.1 compile check
-unity/build-plugins.sh --check                                  # plugin DLLs, Gi.Corpus.dll, GiBenchmarks.dll match their sources
+tools/sync-unity.sh --check                                   # source, assembly and metadata parity
 unity/compile.sh                                                # errors: 0
 unity/validate.sh editmode                                      # then playmode, perf
 unity/quickstart.sh                                             # README quick start from a clean project

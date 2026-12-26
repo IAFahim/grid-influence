@@ -54,8 +54,7 @@ The rest of this file derives from seven statements.
   restores the default allocator under the same rule. An install survives teardowns — it is
   restored only by an explicit two-null call — and the root call counter (read as `NativeHeap.Calls`)
   counts hook calls like default calls, so the teardown receipt (calls back to zero) holds under a hook too.
-  A hosted build (`-p:GiHosted=true`, which defines `GI_HOSTED`; `unity/build-plugins.sh` builds both
-  Unity plugins this way) has no default allocator and no stage clock, so it calls no BCL native code
+  A hosted build (`-p:GiHosted=true` in .NET or `-define:GI_HOSTED` in the Unity assembly) has no default allocator and no stage clock, so it calls no BCL native code
   (`NativeMemory`, `Marshal`, `Stopwatch`) and code compiled from it, Burst included, needs no
   `libSystem.Native` symbol. Its host installs the pair before the first world, stamp or token:
   until then `World.New`, every `Stamp` constructor and `World.Capture` throw
@@ -2147,9 +2146,10 @@ serializer reflection is disabled in the tool project.
 ## Unity boundary
 
 Gi stays a standalone .NET library; the Unity adapter (`unity/com.gi.entities`) is a consumer, not
-a fork. Its compiled surface ships as committed plugin DLLs (`Plugins/Gi`, provenance-checked by
-`unity/build-plugins.sh`), and today that is the scalar netstandard2.1 build, because Unity's
-script assemblies cannot yet reference the net10 TFM the vector build targets. Every hand-off of
+a fork. `tools/sync-unity.sh` mirrors the sources into the package. The assembly response
+file selects hosted allocation. Unity defines `NET` even in IL2CPP player builds, so the mirror
+gates intrinsic code on both `NET` and `ENABLE_CORECLR`. Scalar code remains available on
+every backend. Every hand-off of
 unmanaged memory between the two sides lives in the adapter code named below; each heading states
 its lifetime, aliasing, alignment and concurrency in this section's voice, following the proof
 template of "Unsafe proof" above. Two adapter-wide rules frame them: all Gi calls from ECS run in

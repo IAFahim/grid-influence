@@ -2,6 +2,7 @@
     "name": "Gi.Entities.Netcode",
     "rootNamespace": "Gi.Entities.Netcode",
     "references": [
+        "Gi",
         "Gi.Entities",
         "Unity.Burst",
         "Unity.Collections",
@@ -16,9 +17,7 @@
     "excludePlatforms": [],
     "allowUnsafeCode": false,
     "overrideReferences": true,
-    "precompiledReferences": [
-        "Gi.dll"
-    ],
+    "precompiledReferences": [],
     "autoReferenced": true,
     "defineConstraints": [
         "UNITY_NETCODE"

@@ -2,6 +2,7 @@
     "name": "Gi.Entities.Netcode.Tests",
     "rootNamespace": "Gi.Entities.Netcode.Tests",
     "references": [
+        "Gi",
         "Gi.Entities",
         "Gi.Entities.Netcode",
         "Gi.Entities.Tests.Ecs",
@@ -16,8 +17,8 @@
         "Unity.NetCode.TestsUtils.Runtime.Tests",
         "Unity.Networking.Transport",
         "Unity.Transforms",
-        "UnityEngine.TestRunner",
-        "UnityEditor.TestRunner"
+        "UnityEditor.TestRunner",
+        "UnityEngine.TestRunner"
     ],
     "includePlatforms": [
         "Editor"
@@ -26,7 +27,6 @@
     "allowUnsafeCode": true,
     "overrideReferences": true,
     "precompiledReferences": [
-        "Gi.dll",
         "nunit.framework.dll"
     ],
     "autoReferenced": false,
