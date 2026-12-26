@@ -11,6 +11,10 @@
 
 ### Fixed
 
+* A box narrower than one cell, placed between cell corners with both edges in the same
+  cell, was weighted as `1 + its size` of a cell instead of its size. Reads, hashes and
+  snapshots of worlds that hold such a box change (#229).
+
 * A spread layer now rewinds to the same tick as its sources. A `Record` made while a rewind
   was waiting for its next `Process` kept the older pages, and a `Rewind` without a journal
   left the replay pending. In both cases a later tick paired the older field with newer
