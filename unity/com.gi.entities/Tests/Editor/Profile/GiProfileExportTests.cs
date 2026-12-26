@@ -71,6 +71,34 @@ namespace Gi.Entities.Editor.Tests
         }
 
         [Test]
+        public void StudioEntryRechecksSelectionAndWritesTheSameProfileOnce()
+        {
+            var previous = Selection.objects;
+            var directory = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(directory);
+            var output = Path.Combine(directory, "gi.json");
+            try
+            {
+                Selection.activeObject = _profile;
+                Assert.That(GiProfileExport.CanExport, Is.True);
+                GiProfileExport.Save(_path, _profile);
+                GiProfileExport.Write(directory);
+                Assert.That(File.ReadAllBytes(output), Is.EqualTo(File.ReadAllBytes(_path)));
+                Assert.Throws<IOException>(() => GiProfileExport.Write(directory));
+                Selection.activeObject = _stamp;
+                Assert.That(GiProfileExport.CanExport, Is.False);
+                Assert.Throws<InvalidOperationException>(() => GiProfileExport.Write(directory));
+                Assert.That(File.ReadAllBytes(output), Is.EqualTo(File.ReadAllBytes(_path)));
+            }
+            finally
+            {
+                Selection.objects = previous;
+                File.Delete(output);
+                Directory.Delete(directory);
+            }
+        }
+
+        [Test]
         public void SceneMatchesTheColumnsFixtureAndRepeatsExactly()
         {
             GiProfileExport.Save(_path, _profile, _world);

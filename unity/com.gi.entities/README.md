@@ -107,6 +107,10 @@ and pick a .json file. Scene export scans that scene, including siblings of the 
 object. Use one profile, enable the Gi objects and components, and give each actor a
 unique hierarchy name such as `Town/Beacon`. Renaming or reparenting changes its ID.
 
+With Studio Editor tools installed (`com.iafahim.studio.editor` 0.1.0 or later),
+the same selection also appears as **Gi influence field** (`com.gi.entities`).
+Studio chooses the output folder and Gi writes `gi.json` there.
+
 [Beacon.json](Tests/Editor/Profile/Beacon.json) shows version 1. Plane, Grids, Layers,
 Stamps and signed raster Cells follow the Gi.Columns specs. Layer and stamp keys are
 zero-based slots in authored order. Names label those slots. Layer input 255 means

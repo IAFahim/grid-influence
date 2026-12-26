@@ -11,15 +11,39 @@ namespace Gi.Entities.Editor
 {
     public static class GiProfileExport
     {
+        public static bool CanExport => Current(out _, out _);
+
+        private static bool Current(out GiProfile profile, out GiProfileAuthoring world)
+        {
+            profile = Selection.activeObject as GiProfile;
+            world = null;
+            if (EditorApplication.isPlayingOrWillChangePlaymode) return false;
+            if (profile != null) return true;
+            var selected = Selection.activeGameObject;
+            if (selected == null || !selected.scene.IsValid() || !selected.scene.isLoaded) return false;
+            world = selected.GetComponent<GiProfileAuthoring>();
+            if (world == null || !world.isActiveAndEnabled) return false;
+            profile = world.Profile;
+            return profile != null;
+        }
+
+        public static void Write(string directory)
+        {
+            if (!Current(out var profile, out var world))
+                throw new InvalidOperationException("In Edit Mode select a Gi profile asset or an enabled Gi Profile Authoring with a profile in an open scene.");
+            if (string.IsNullOrWhiteSpace(directory) || !Path.IsPathFullyQualified(directory) || !Directory.Exists(directory))
+                throw new DirectoryNotFoundException("Supply an existing absolute directory for Gi export.");
+            if (Directory.EnumerateFileSystemEntries(directory).Any())
+                throw new IOException("Choose an empty directory for Gi export.");
+            Save(Path.Combine(directory, "gi.json"), profile, world, false);
+        }
+
         [MenuItem("Gi/Export JSON")]
         private static void Export()
         {
-            var profile = Selection.activeObject as GiProfile;
-            var selected = Selection.activeGameObject;
-            var world = selected == null ? null : selected.GetComponent<GiProfileAuthoring>();
-            if (profile == null && world == null)
+            if (!Current(out var profile, out var world))
             {
-                EditorUtility.DisplayDialog("Gi export", "Select a Gi profile asset or a scene object with Gi Profile Authoring.", "OK");
+                EditorUtility.DisplayDialog("Gi export", "In Edit Mode select a Gi profile asset or an enabled Gi Profile Authoring with a profile in an open scene.", "OK");
                 return;
             }
 
@@ -27,8 +51,7 @@ namespace Gi.Entities.Editor
             if (string.IsNullOrEmpty(path)) return;
             try
             {
-                if (world != null) Save(path, world.Profile, world);
-                else Save(path, profile);
+                Save(path, profile, world);
             }
             catch (Exception error)
             {
@@ -36,7 +59,7 @@ namespace Gi.Entities.Editor
             }
         }
 
-        public static void Save(string path, GiProfile profile, GiProfileAuthoring world = null)
+        public static void Save(string path, GiProfile profile, GiProfileAuthoring world = null, bool replace = true)
         {
             if (string.IsNullOrEmpty(path)) return;
             if (!string.Equals(Path.GetExtension(path), ".json", StringComparison.OrdinalIgnoreCase))
@@ -61,7 +84,7 @@ namespace Gi.Entities.Editor
             };
             if (world != null) document.Actors = Actors(world, profile);
             var bytes = document.Encode();
-            GiRecorderModel.WriteFile(path, bytes, File.Exists(path));
+            GiRecorderModel.WriteFile(path, bytes, replace);
         }
 
         private static Binding Row(GiProfile profile, GiBindingEntry row)
