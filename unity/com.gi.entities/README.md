@@ -111,6 +111,34 @@ With Studio Editor tools installed (`com.iafahim.studio.editor` 0.1.0 or later),
 the same selection also appears as **Gi influence field** (`com.gi.entities`).
 Studio chooses the output folder and Gi writes `gi.json` there.
 
+### Sample scene settings
+
+For the imported Gi samples, select the **Gi Profile Authoring** GameObject in the
+open authoring scene. Choose **Gi > Export JSON Folder** and an empty folder, or
+use the same selection in Studio. Both write `gi.json` and add `samples.json`
+when the scene contains supported sample components. Profile assets and scenes
+without these components produce just `gi.json`. **Gi > Export JSON** saves the
+single core file. Keep both folder files together when moving a sample.
+
+In version 1, match each row's hierarchy `Id` to its actor where applicable.
+Rows are sorted by Id within each list. Position, XYZW Rotation and Scale are
+world transforms. Enable the sample objects, use unique paths and select layer
+and stamp assets from the scene profile. Slots index that export's `Layers` and
+`Stamps` starting at zero.
+
+* `Territory` contains banner Count, Seed and Radius. `Read` adds Speed.
+  `Crowd` also includes Layer, Stamp and Gain. The example systems spawn in
+  an XZ disk around the world origin and treat a zero seed as one. Read senses
+  layer zero. The file preserves the authored pose and raw seed.
+* Stealth `Guards` carry Hearing and signed SweepRate in degrees per second.
+  `Players` carry Speed, Layer, Step and Clash stamp slots, StepGain, RunGain
+  and RunEveryTicks. A zero interval bakes to one tick. Supply movement and
+  run input in the host. Generated agents, live alerts and HUD state stay local.
+
+[Beacon.samples.json](Tests/Editor/Profile/Beacon.samples.json) pairs with
+Beacon.json below. The .NET test uses the player's position, slots and gains
+to deposit footsteps and run noise in a Gi world.
+
 [Beacon.json](Tests/Editor/Profile/Beacon.json) shows version 1. Plane, Grids, Layers,
 Stamps and signed raster Cells follow the Gi.Columns specs. Layer and stamp keys are
 zero-based slots in authored order. Names label those slots. Layer input 255 means

@@ -35,7 +35,37 @@ namespace Gi.Entities.Editor
                 throw new DirectoryNotFoundException("Supply an existing absolute directory for Gi export.");
             if (Directory.EnumerateFileSystemEntries(directory).Any())
                 throw new IOException("Choose an empty directory for Gi export.");
-            Save(Path.Combine(directory, "gi.json"), profile, world, false);
+            var samples = world == null ? null : GiSampleExport.Encode(world);
+            var path = Path.Combine(directory, "gi.json");
+            Save(path, profile, world, false);
+            if (samples == null) return;
+            try
+            {
+                GiRecorderModel.WriteFile(Path.Combine(directory, "samples.json"), samples, false);
+            }
+            catch
+            {
+                File.Delete(path);
+                throw;
+            }
+        }
+
+        [MenuItem("Gi/Export JSON Folder", true)]
+        private static bool CanExportFolder() => CanExport;
+
+        [MenuItem("Gi/Export JSON Folder")]
+        private static void ExportFolder()
+        {
+            var directory = EditorUtility.OpenFolderPanel("Export Gi JSON to an empty folder", "", "");
+            if (string.IsNullOrEmpty(directory)) return;
+            try
+            {
+                Write(directory);
+            }
+            catch (Exception error)
+            {
+                EditorUtility.DisplayDialog("Gi export failed", error.Message, "OK");
+            }
         }
 
         [MenuItem("Gi/Export JSON")]
@@ -161,7 +191,7 @@ namespace Gi.Entities.Editor
             return actors.Values.ToArray();
         }
 
-        private static string Id(Transform current)
+        internal static string Id(Transform current)
         {
             var names = new Stack<string>();
             while (current != null)

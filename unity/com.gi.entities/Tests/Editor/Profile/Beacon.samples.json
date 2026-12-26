@@ -1,0 +1,22 @@
+{
+  "Version": 1,
+  "Territory": [],
+  "Crowd": [],
+  "Read": [],
+  "Guards": [],
+  "Players": [
+    {
+      "Id": "Beacon",
+      "Position": [110.5, 0, 220.5],
+      "Rotation": [0, 0, 0, 1],
+      "Scale": [1, 1, 1],
+      "Layer": 0,
+      "Step": 0,
+      "Clash": 0,
+      "Speed": 8.5,
+      "StepGain": 4,
+      "RunGain": 11,
+      "RunEveryTicks": 7
+    }
+  ]
+}
