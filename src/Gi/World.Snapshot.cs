@@ -233,7 +233,9 @@ public static unsafe partial class World
 {
     private const uint SnapshotMagic = 0x4E534947u;
     private const ushort SnapshotLegacyVersion = 4;
-    private const ushort SnapshotVersion = 5;
+    private const ushort SnapshotEpochVersion = 5;
+    private const ushort SnapshotBoxVersion = 6;
+    private const ushort SnapshotBoxEpochVersion = 7;
     private const int SnapshotHeaderBytes = 32;
     private const int SnapshotRecipeBytes = 32;
     private const int SnapshotFlowBytes = 8;
@@ -368,7 +370,7 @@ public static unsafe partial class World
     }
 
     [MethodImpl(Jit.Hot)]
-    private static bool SnapshotCatalogValidates(WorldCtx* w, ref SnapshotReader reader, byte* usage)
+    private static bool SnapshotCatalogValidates(WorldCtx* w, ref SnapshotReader reader, byte* usage, (ushort Width, ushort Height)* boxes)
     {
         new Span<byte>(usage, StampCatalog.MaxStamps).Clear();
         if (!reader.Byte(out var count)) return false;
@@ -380,6 +382,7 @@ public static unsafe partial class World
             if (!reader.I8(out var value) || !reader.I32(out var arc) || !reader.U64(out var fingerprint)) return false;
             if (!SnapshotStampValidates(ref reader, (StampKind)kind, width, height, value, arc, fingerprint)) return false;
             if (StampCatalog.Valid(w, id) && StampCatalog.Fingerprint(w, id) != fingerprint) return false;
+            boxes[id] = (StampKind)kind == StampKind.ConstantRectangle && value != 0 ? (width, height) : default;
             usage[id] = 1;
         }
 
@@ -480,6 +483,28 @@ public static unsafe partial class World
     }
 
     [MethodImpl(Jit.Hot)]
+    private static bool NeedsBoxVersion(WorldCtx* w, GridCtx* grid, in DepositRecord record)
+    {
+        if (record.Alive == 0 || record.Gain == 0 || record.Angle != 0) return false;
+        var stamp = StampCatalog.Get(w, record.Stamp);
+        return stamp->Kind == StampKind.ConstantRectangle && stamp->Constant != 0 &&
+               NeedsBoxVersion(grid->Size, grid->ScaleQ8, stamp->Width, stamp->Height, record.Scale, record.Ax, record.Ay);
+    }
+
+    [MethodImpl(Jit.Hot)]
+    private static bool NeedsBoxVersion(int size, int scaleQ8, int width, int height, int scale, int ax, int ay)
+    {
+        var sampling = (int)Math.Min(((long)scaleQ8 * scale) >> 8, int.MaxValue);
+        if (sampling == 0 || sampling >= 256) return false;
+        TileBake.SpanAnchored(ax, -128 * width, width, sampling, size, true, TileBake.MaxExtent,
+            out var x, out var fx, out var ex, out _, out var endX);
+        TileBake.SpanAnchored(ay, -128 * height, height, sampling, size, true, TileBake.MaxExtent,
+            out var y, out var fy, out var ey, out _, out var endY);
+        if (x >= size || y >= size || endX <= 0 || endY <= 0) return false;
+        return (fx != 0 && fx + ex < 256) || (fy != 0 && fy + ey < 256);
+    }
+
+    [MethodImpl(Jit.Hot)]
     private static void WriteSnapshot(WorldCtx* w, Span<byte> destination)
     {
         var writer = new SnapshotWriter(destination);
@@ -487,7 +512,9 @@ public static unsafe partial class World
         var epochBaseline = EpochFillAt(w->Tick, w->EpochZeroUsed);
 
         writer.U32(SnapshotMagic);
-        writer.U16(epochBaseline != 0 ? SnapshotVersion : SnapshotLegacyVersion);
+        var versionHeader = writer;
+        var needsBoxVersion = false;
+        writer.U16(epochBaseline != 0 ? SnapshotEpochVersion : SnapshotLegacyVersion);
         writer.Byte((byte)w->LayerCount);
         writer.Byte((byte)w->GridCount);
         writer.I32(w->Tick);
@@ -571,6 +598,7 @@ public static unsafe partial class World
             writer.I32(s->Count);
             for (var i = 0; i < s->Count; i++)
             {
+                needsBoxVersion = needsBoxVersion || NeedsBoxVersion(w, g, in records[i]);
                 writer.Byte(records[i].Layer);
                 writer.Byte(records[i].Stamp);
                 writer.I8(records[i].Gain);
@@ -581,6 +609,8 @@ public static unsafe partial class World
                 writer.I32(records[i].Ay);
             }
         }
+
+        if (needsBoxVersion) versionHeader.U16(epochBaseline != 0 ? SnapshotBoxEpochVersion : SnapshotBoxVersion);
 
         for (var gi = 0; gi < w->GridCount; gi++)
         {
@@ -714,13 +744,13 @@ public static unsafe partial class World
     {
         var reader = new SnapshotReader(data);
         if (!reader.U32(out var magic) || magic != SnapshotMagic) return false;
-        if (!reader.U16(out var version) || (version != SnapshotLegacyVersion && version != SnapshotVersion)) return false;
+        if (!reader.U16(out var version) || version < SnapshotLegacyVersion || version > SnapshotBoxEpochVersion) return false;
         if (!reader.Byte(out var layerCount) || layerCount > WorldCtx.MaxLayers) return false;
         if (!reader.Byte(out var gridCount) || gridCount > MaxGrids) return false;
         if (!reader.I32(out _) || !reader.I32(out var markEpoch) || markEpoch == 0) return false;
         if (!reader.I64(out var foldI) || !reader.I64(out var foldQ40)) return false;
         if (foldI < 0 || foldI > int.MaxValue || foldQ40 < 0 || foldQ40 > 1L << 62) return false;
-        if (version == SnapshotVersion && (!reader.Byte(out var worldFlags) || worldFlags > SnapshotEpochZeroUsed))
+        if (HasSnapshotEpochFlags(version) && (!reader.Byte(out var worldFlags) || worldFlags > SnapshotEpochZeroUsed))
             return false;
 
         var transient = stackalloc byte[WorldCtx.MaxLayers];
@@ -769,20 +799,21 @@ public static unsafe partial class World
             reads[l] = readMask;
         }
 
-        var tileCounts = stackalloc int[MaxGrids];
+        var sizes = stackalloc int[MaxGrids];
+        var scales = stackalloc int[MaxGrids];
         for (var gi = 0; gi < gridCount; gi++)
         {
             if (!reader.Byte(out var power) || !ValidationRules.IsPower(power)) return false;
             if (!reader.F32(out var x) || !float.IsFinite(x)) return false;
             if (!reader.F32(out var y) || !float.IsFinite(y)) return false;
             if (!reader.F32(out var size) || !ValidationRules.IsGridSize(size)) return false;
-            if (!ValidationRules.TryGridScaleQ8(power, size, out _)) return false;
-            var side = (1 << power) >> TileBake.TileBits;
-            tileCounts[gi] = side * side;
+            if (!ValidationRules.TryGridScaleQ8(power, size, out scales[gi])) return false;
+            sizes[gi] = 1 << power;
         }
 
         var usage = stackalloc byte[StampCatalog.MaxStamps];
-        if (!SnapshotCatalogValidates(w, ref reader, usage)) return false;
+        var boxes = stackalloc (ushort Width, ushort Height)[StampCatalog.MaxStamps];
+        if (!SnapshotCatalogValidates(w, ref reader, usage, boxes)) return false;
 
         if (!reader.I32(out var slots) || slots < 0 || slots > MaxSourceSlots) return false;
         var slotStates = (byte*)NativeHeap.AllocZeroed((nuint)Math.Max(slots, 1));
@@ -809,6 +840,8 @@ public static unsafe partial class World
 
                 if (!ValidationRules.IsGain(recordGain) || usage[stamp] == 0) return false;
                 if (transient[layer] != 0 || derivedLayers[layer] != 0) return false;
+                if (version < SnapshotBoxVersion && recordGain != 0 && angle == 0 && boxes[stamp].Width != 0 &&
+                    NeedsBoxVersion(sizes[gi], scales[gi], boxes[stamp].Width, boxes[stamp].Height, scale, ax, ay)) return false;
             }
         }
 
@@ -816,7 +849,8 @@ public static unsafe partial class World
         var page = stackalloc byte[PlaneStore.PageUnit];
         for (var gi = 0; gi < gridCount; gi++)
         {
-            var tileCount = tileCounts[gi];
+            var side = sizes[gi] >> TileBake.TileBits;
+            var tileCount = side * side;
             for (var l = 0; l < layerCount; l++)
             {
                 if (!reader.Byte(out var layerFlags) || layerFlags > SnapshotEpochsAllocated) return false;
@@ -923,6 +957,12 @@ public static unsafe partial class World
     }
 
     [MethodImpl(Jit.Hot)]
+    private static bool HasSnapshotEpochFlags(ushort version)
+    {
+        return version is SnapshotEpochVersion or SnapshotBoxEpochVersion;
+    }
+
+    [MethodImpl(Jit.Hot)]
     private static void RestoreApply(byte world, WorldCtx* w, ReadOnlySpan<byte> data)
     {
         var reader = new SnapshotReader(data);
@@ -937,7 +977,8 @@ public static unsafe partial class World
 
         var recipes = stackalloc LayerRecipe[WorldCtx.MaxLayers];
         var epochZeroUsed = false;
-        if (version == SnapshotVersion)
+        var hasEpochFlags = HasSnapshotEpochFlags(version);
+        if (hasEpochFlags)
         {
             reader.Byte(out var worldFlags);
             epochZeroUsed = (worldFlags & SnapshotEpochZeroUsed) != 0;
@@ -953,7 +994,7 @@ public static unsafe partial class World
             reader.Byte(out var turnBits);
             reader.Byte(out var residency);
             reader.Byte(out var recipeFlags);
-            if (version == SnapshotLegacyVersion && l == 0) epochZeroUsed = (recipeFlags & SnapshotEpochZeroUsed) != 0;
+            if (!hasEpochFlags && l == 0) epochZeroUsed = (recipeFlags & SnapshotEpochZeroUsed) != 0;
             reader.U16(out var turnMask);
             reader.I16(out var low);
             reader.I16(out var high);
@@ -1106,7 +1147,7 @@ public static unsafe partial class World
         for (var gi = 0; gi < gridCount; gi++)
         {
             var g = w->Grids + gi;
-            if (version == SnapshotLegacyVersion) g->EpochFill = 0;
+            if (!hasEpochFlags) g->EpochFill = 0;
             for (var l = 0; l < layerCount; l++) RestoreLayer(g, l, summary, ref reader);
         }
 
