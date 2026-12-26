@@ -1,6 +1,6 @@
 ## Unreleased
 
-- Unity compiles Gi, Gi.Validation, Gi.Corpus and GiBenchmarks from the shared sources.
+- Starting with com.gi.entities 0.2.1, Unity compiles Gi, Gi.Validation, Gi.Corpus and GiBenchmarks from the shared sources.
   Reference Gi and Gi.Validation by assembly name in asmdefs.
 - Gi includes the spread rewind fix and `Layer.Spread` for deterministic spread, decay and drift with
   optional barriers. The Burst process comparison checks smoke pages against the managed
