@@ -894,6 +894,15 @@ dotnet run --project tools/stats -c Release -- stats                 # internals
 - `src/Gi.Validation` — optional validation for editors and tools
 - `tests/Gi.Tests` — oracle, crowd, and validation tests
 - `benchmarks` — the 144 receipts and all the numbers above
+- [`samples/profile`](samples/profile/Program.cs) — inspect a Gi JSON export with .NET 10.
+  In Edit Mode select a profile asset or the **Gi Profile Authoring** object, then choose
+  **Gi > Export JSON Folder**. From this checkout run
+  `dotnet run --project samples/profile -c Release -- "<export-folder>"`.
+  The sample builds the field from `gi.json`, places authored emitters at full gain
+  and prints each layer's peak and cell per grid. Profiles without actors start empty.
+  Optional `samples.json` adds a settings summary. Movement, ramps, per-tick splats
+  and sensor bindings belong to the host. Use v1 exports up to 16 MiB per file
+  with a worst-case field estimate of at most 1 GiB.
 - `samples/steering` — field-tier steering: look-ahead splats, window reads, walls, raycast
   guard, threads with a determinism hash
 - `samples/world` — console walkthrough; `samples/unity-demo` — sheep/wolf ecosystem on

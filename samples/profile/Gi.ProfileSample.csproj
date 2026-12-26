@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>disable</Nullable>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../src/Gi/Gi.csproj" />
+    <ProjectReference Include="../../src/Gi.Columns/Gi.Columns.csproj" />
+    <Compile Include="../../unity/com.gi.entities/Editor/Profile/GiProfileDocument.cs" Link="GiProfileDocument.cs" />
+    <Compile Include="../../unity/com.gi.entities/Editor/Samples/GiSampleDocument.cs" Link="GiSampleDocument.cs" />
+  </ItemGroup>
+</Project>
