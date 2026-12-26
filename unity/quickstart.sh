@@ -45,7 +45,12 @@ timeout 1200 "$editor" -batchmode -nographics -projectPath "$work" -executeMetho
 rc=$?
 set -e
 grep -E 'QUICKSTART|error CS[0-9]+' "$log" | sort -u | head -20 || true
-if grep -q 'QUICKSTART OK' "$log"; then
+diagnostics=$(awk '/com[.]gi[.]entities[/\\@].*: (warning|error) [A-Z]+[0-9]+:/ {print}' "$log" | sort -u)
+if [ -n "$diagnostics" ]; then
+    printf '%s\n' "$diagnostics" >&2
+    exit 1
+fi
+if [ "$rc" -eq 0 ] && grep -q 'QUICKSTART OK' "$log"; then
     printf 'quickstart: ok\n'
     exit 0
 fi

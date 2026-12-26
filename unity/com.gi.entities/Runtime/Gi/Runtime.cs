@@ -17,7 +17,7 @@ internal unsafe struct GiRoot
     public int WorldCount;
 }
 
-internal static unsafe class Runtime
+internal static unsafe partial class Runtime
 {
     internal static GiRoot Root;
 

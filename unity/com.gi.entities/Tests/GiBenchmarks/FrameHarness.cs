@@ -1,7 +1,7 @@
 using System.Globalization;
 using System.Runtime.InteropServices;
 
-internal static class ReadMode
+internal static partial class ReadMode
 {
     public static bool Fused;
     public static bool View;
@@ -30,7 +30,7 @@ internal sealed record FramePlan(
     Func<FrameOptions, FrameScenario> Create,
     Func<bool, FrameScenario> CreateSmall);
 
-internal static class FrameHarness
+internal static partial class FrameHarness
 {
     private const int SmallEntities = 20_000;
     private const int SmallPower = 8;

@@ -2,6 +2,7 @@ internal static class FramePieces
 {
     private const int PiecesPerThread = 8;
 
+    private static Thread[]? _workers;
     private static int _threads;
     private static int _generation;
     private static int _world;
@@ -13,9 +14,30 @@ internal static class FramePieces
 
     public static void Start(int threads)
     {
+        Stop();
         _threads = threads;
+        _workers = new Thread[threads - 1];
         for (var t = 1; t < threads; t++)
-            new Thread(Work) { IsBackground = true, Name = "gi-piece-" + t }.Start();
+        {
+            var worker = new Thread(Work) { IsBackground = true, Name = "gi-piece-" + t };
+            worker.Start();
+            _workers[t - 1] = worker;
+        }
+    }
+
+    internal static void Stop()
+    {
+        Volatile.Write(ref _threads, 0);
+        if (_workers != null)
+        {
+            foreach (var worker in _workers) worker?.Join();
+            _workers = null;
+        }
+        _generation = 0;
+        _world = 0;
+        _count = 0;
+        _next = 0;
+        _busy = 0;
     }
 
     public static void Process(byte world)
@@ -45,11 +67,15 @@ internal static class FramePieces
 
     private static void Work()
     {
-        var seen = Volatile.Read(ref _generation);
+        var seen = 0;
         while (Volatile.Read(ref _threads) > 1)
         {
             var spin = new SpinWait();
-            while (Volatile.Read(ref _generation) == seen) Spin(ref spin);
+            while (Volatile.Read(ref _generation) == seen)
+            {
+                if (Volatile.Read(ref _threads) == 0) return;
+                Spin(ref spin);
+            }
             seen = Volatile.Read(ref _generation);
             Drain();
             Interlocked.Decrement(ref _busy);

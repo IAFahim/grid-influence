@@ -37,6 +37,19 @@ def hosted_source(source, text):
     return re.sub(r"^([ \t]*#(?:if|elif)[ \t]+)(.*)$", condition, text, flags=re.MULTILINE)
 
 
+def lifecycle_host(dest, namespace, owners):
+    lines = [f"namespace {namespace};", ""] if namespace else []
+    for filename, declaration, policy in owners:
+        source = dest / filename
+        text = source.read_text()
+        if text.count(declaration + "\n") != 1:
+            raise SystemExit(f"{source}: expected one lifecycle owner {declaration}")
+        partial = declaration.replace("class ", "partial class ")
+        source.write_text(text.replace(declaration + "\n", partial + "\n"))
+        lines.extend([f"[Unity.Scripting.LifecycleManagement.{policy}]", partial, "{", "}", ""])
+    (dest / "Lifecycle.cs").write_text("\n".join(lines))
+
+
 roots = []
 for name in ("Gi", "Gi.Validation", "Gi.Corpus", "GiBenchmarks"):
     test = name in ("Gi.Corpus", "GiBenchmarks")
@@ -56,7 +69,7 @@ for name in ("Gi", "Gi.Validation", "Gi.Corpus", "GiBenchmarks"):
         if link.get("Link"):
             sources.append(project / link.get("Include").replace("\\", "/"))
     for source in sorted(sources):
-        if (dest / source.name).exists() or source.name == "Host.cs":
+        if (dest / source.name).exists() or source.name in ("Host.cs", "Lifecycle.cs"):
             raise SystemExit(f"{name}: duplicate mirror input {source}")
         text = source.read_text()
         if name == "Gi":
@@ -64,7 +77,7 @@ for name in ("Gi", "Gi.Validation", "Gi.Corpus", "GiBenchmarks"):
         (dest / source.name).write_text(text)
     asm = dict(name=name, references=["Gi", "UnityEngine.TestRunner"] if test else [], allowUnsafeCode=True,
                overrideReferences=True, precompiledReferences=[], autoReferenced=not test,
-               defineConstraints=["UNITY_INCLUDE_TESTS"] if test else [], noEngineReferences=not test)
+               defineConstraints=["UNITY_INCLUDE_TESTS"] if test else [], noEngineReferences=name == "Gi.Validation")
     (dest / (name + ".asmdef")).write_text(json.dumps(asm, indent=4) + "\n")
     flags = ["-langversion:latest", "-nullable:enable"]
     imports = ["System"]
@@ -80,6 +93,15 @@ for name in ("Gi", "Gi.Validation", "Gi.Corpus", "GiBenchmarks"):
             lines.append(f'[assembly: System.Runtime.CompilerServices.InternalsVisibleTo("{friend}")]')
         version = xml.parse("Directory.Build.props").findtext(".//GiVersion")
         lines.append(f'[assembly: System.Reflection.AssemblyInformationalVersion("{version}")]')
+        lifecycle_host(dest, "Gi", [
+            ("Runtime.cs", "internal static unsafe class Runtime", "NoAutoStaticsCleanup"),
+        ])
+    if name == "GiBenchmarks":
+        lifecycle_host(dest, "", [
+            ("FrameHarness.cs", "internal static class ReadMode", "AutoStaticsCleanup"),
+            ("FrameHarness.cs", "internal static class FrameHarness", "NoAutoStaticsCleanup"),
+            ("FramePieces.cs", "internal static class FramePieces", "AutoStaticsCleanup"),
+        ])
     (dest / "Host.cs").write_text("\n".join(lines) + "\n")
     (dest / "csc.rsp").write_text("\n".join(flags) + "\n")
 

@@ -15,12 +15,14 @@ public static class GiFrames
         ReadMode.Fused = false;
         ReadMode.View = false;
         ReadMode.Transient = false;
+        ReadMode.Mirror = false;
         try
         {
             return FrameHarness.Run(args);
         }
         finally
         {
+            FramePieces.Stop();
             Console.SetOut(output);
             Console.SetError(error);
             standardOutput = capturedOutput.ToString();
