@@ -497,6 +497,9 @@ internal static unsafe partial class TileBake
         }
         else
         {
+            if (full == 0)
+                return Band(origin, 0, 1, extent, tileLo, tileHi, bandLo, bandHi, bandWeight, live);
+
             live = Band(origin, 0, 1, 256 - phase, tileLo, tileHi, bandLo, bandHi, bandWeight, live);
             live = Band(origin, 1, full, 256, tileLo, tileHi, bandLo, bandHi, bandWeight, live);
         }
