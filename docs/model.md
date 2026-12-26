@@ -650,9 +650,24 @@ before reading command payloads, writing
   from the snapshot baseline. Captures with a zero baseline use version 4, which implies zero
   for omitted epochs. For a nonzero baseline, version 5 adds one flags byte after the fold limits.
   Its bit 0 records whether the tick wrapped through 0, even in a world without layers. Omitted
-  epochs use the baseline derived from the saved tick and wrap flag. The current reader accepts
-  older version 4 captures and recovers their wrap flag from bit 0 of the first layer's reserved
-  recipe byte when present.
+  epochs use the baseline derived from the saved tick and wrap flag. The reader recovers the
+  older version 4 wrap flag from bit 0 of the first layer's reserved recipe byte when present.
+  Versions 6 and 7 use the layouts of 4 and 5 respectively and identify corrected box weights.
+  The writer selects them only for a live, nonzero, unturned box intersecting a grid with
+  either axis strictly inside a cell (nonzero start phase and phase plus extent below 256).
+  The reader rejects that geometry in versions 4 and 5 before applying any state. The old
+  weights cannot be identified from the header or separated reliably from overlapping
+  deposits and spread history. Historical spread values without such a live deposit resume
+  as saved.
+
+  During validation each grid's size and Q8 scale and each catalog entry's box dimensions
+  occupy separate, naturally aligned stack arrays local to the validating thread. Validated
+  grid counts bound grid indices. A byte stamp id indexes the 256 entries only after the
+  catalog pass has marked the id present and set its dimensions. These arrays never alias the
+  input or world storage and no pointers escape the validation pass. Capture reads the
+  quiescent world's live records and stamps under the same exclusive access as serialization.
+  The saved version cursor writes only the two bytes reserved after the magic in the caller's
+  destination while that span is live.
   Every live stamp of the world's catalog
   is stored as its definition — id, kind, width, height, value, arc, and the raw samples for a
   raster — plus its fingerprint, an FNV-1a over the variant's kind, extents, origins, constant,
