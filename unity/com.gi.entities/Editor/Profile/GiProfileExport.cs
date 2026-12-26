@@ -35,9 +35,10 @@ namespace Gi.Entities.Editor
                 throw new DirectoryNotFoundException("Supply an existing absolute directory for Gi export.");
             if (Directory.EnumerateFileSystemEntries(directory).Any())
                 throw new IOException("Choose an empty directory for Gi export.");
-            var samples = world == null ? null : GiSampleExport.Encode(world);
+            var sampleOwners = new Dictionary<string, Transform>(StringComparer.Ordinal);
+            var samples = world == null ? null : GiSampleExport.Encode(world, sampleOwners);
             var path = Path.Combine(directory, "gi.json");
-            Save(path, profile, world, false);
+            Save(path, profile, world, false, sampleOwners);
             if (samples == null) return;
             try
             {
@@ -91,6 +92,12 @@ namespace Gi.Entities.Editor
 
         public static void Save(string path, GiProfile profile, GiProfileAuthoring world = null, bool replace = true)
         {
+            Save(path, profile, world, replace, null);
+        }
+
+        private static void Save(string path, GiProfile profile, GiProfileAuthoring world, bool replace,
+            Dictionary<string, Transform> sampleOwners)
+        {
             if (string.IsNullOrEmpty(path)) return;
             if (!string.Equals(Path.GetExtension(path), ".json", StringComparison.OrdinalIgnoreCase))
                 throw new InvalidDataException("Choose a .json file.");
@@ -112,7 +119,7 @@ namespace Gi.Entities.Editor
                 Cells = spec.Cells,
                 Bindings = profile.Bindings.Select(row => Row(profile, row)).ToArray()
             };
-            if (world != null) document.Actors = Actors(world, profile);
+            if (world != null) document.Actors = Actors(world, profile, sampleOwners);
             var bytes = document.Encode();
             GiRecorderModel.WriteFile(path, bytes, replace);
         }
@@ -143,7 +150,8 @@ namespace Gi.Entities.Editor
                    (string.IsNullOrEmpty(field.Field) ? "" : "." + field.Field);
         }
 
-        private static Actor[] Actors(GiProfileAuthoring world, GiProfile profile)
+        private static Actor[] Actors(GiProfileAuthoring world, GiProfile profile,
+            Dictionary<string, Transform> sampleOwners)
         {
             var scene = world.gameObject.scene;
             if (!scene.IsValid() || !scene.isLoaded || world.Profile != profile || !world.isActiveAndEnabled ||
@@ -163,6 +171,8 @@ namespace Gi.Entities.Editor
                 if (emitters.Length + splats.Length + sensors.Length == 0) continue;
 
                 var id = Id(transform);
+                if (sampleOwners != null && sampleOwners.TryGetValue(id, out var owner) && owner != transform)
+                    throw new InvalidDataException("Give Gi actors and sample objects unique hierarchy names at " + id);
                 if (actors.ContainsKey(id)) throw new InvalidDataException("Give Gi objects unique hierarchy names at " + id);
                 var position = transform.position;
                 var rotation = transform.rotation;
