@@ -37,17 +37,21 @@ def hosted_source(source, text):
     return re.sub(r"^([ \t]*#(?:if|elif)[ \t]+)(.*)$", condition, text, flags=re.MULTILINE)
 
 
-def lifecycle_host(dest, namespace, owners):
-    lines = [f"namespace {namespace};", ""] if namespace else []
-    for filename, declaration, policy in owners:
-        source = dest / filename
-        text = source.read_text()
-        if text.count(declaration + "\n") != 1:
-            raise SystemExit(f"{source}: expected one lifecycle owner {declaration}")
-        partial = declaration.replace("class ", "partial class ")
-        source.write_text(text.replace(declaration + "\n", partial + "\n"))
-        lines.extend([f"[Unity.Scripting.LifecycleManagement.{policy}]", partial, "{", "}", ""])
-    (dest / "Lifecycle.cs").write_text("\n".join(lines))
+def lifecycle_policy(dest, filename, owner, fields, policy):
+    path = dest / filename
+    text = path.read_text()
+    if policy == "AutoStaticsCleanup":
+        declaration = f"internal static class {owner}\n"
+        if text.count(declaration) != 1:
+            raise SystemExit(f"{path}: expected one lifecycle owner {owner}")
+        text = text.replace(declaration, f"internal static partial class {owner}\n")
+    for field in fields:
+        pattern = rf"^(    (?:public|internal|private) static (?:readonly )?[\w?\[\]]+ {field}\b)"
+        attribute = f"    [Unity.Scripting.LifecycleManagement.{policy}]\n"
+        text, count = re.subn(pattern, attribute + r"\1", text, flags=re.MULTILINE)
+        if count != 1:
+            raise SystemExit(f"{path}: expected one lifecycle field {owner}.{field}")
+    path.write_text(text)
 
 
 roots = []
@@ -69,7 +73,7 @@ for name in ("Gi", "Gi.Validation", "Gi.Corpus", "GiBenchmarks"):
         if link.get("Link"):
             sources.append(project / link.get("Include").replace("\\", "/"))
     for source in sorted(sources):
-        if (dest / source.name).exists() or source.name in ("Host.cs", "Lifecycle.cs"):
+        if (dest / source.name).exists() or source.name == "Host.cs":
             raise SystemExit(f"{name}: duplicate mirror input {source}")
         text = source.read_text()
         if name == "Gi":
@@ -93,15 +97,13 @@ for name in ("Gi", "Gi.Validation", "Gi.Corpus", "GiBenchmarks"):
             lines.append(f'[assembly: System.Runtime.CompilerServices.InternalsVisibleTo("{friend}")]')
         version = xml.parse("Directory.Build.props").findtext(".//GiVersion")
         lines.append(f'[assembly: System.Reflection.AssemblyInformationalVersion("{version}")]')
-        lifecycle_host(dest, "Gi", [
-            ("Runtime.cs", "internal static unsafe class Runtime", "NoAutoStaticsCleanup"),
-        ])
+        lifecycle_policy(dest, "Runtime.cs", "Runtime", ["Root"], "NoAutoStaticsCleanup")
     if name == "GiBenchmarks":
-        lifecycle_host(dest, "", [
-            ("FrameHarness.cs", "internal static class ReadMode", "AutoStaticsCleanup"),
-            ("FrameHarness.cs", "internal static class FrameHarness", "NoAutoStaticsCleanup"),
-            ("FramePieces.cs", "internal static class FramePieces", "AutoStaticsCleanup"),
-        ])
+        lifecycle_policy(dest, "FrameHarness.cs", "ReadMode",
+                         ["Fused", "View", "Transient", "Mirror"], "AutoStaticsCleanup")
+        lifecycle_policy(dest, "FramePieces.cs", "FramePieces",
+                         ["_workers", "_threads", "_generation", "_world", "_count", "_next", "_busy"],
+                         "AutoStaticsCleanup")
     (dest / "Host.cs").write_text("\n".join(lines) + "\n")
     (dest / "csc.rsp").write_text("\n".join(flags) + "\n")
 

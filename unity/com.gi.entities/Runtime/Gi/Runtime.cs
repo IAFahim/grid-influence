@@ -17,8 +17,9 @@ internal unsafe struct GiRoot
     public int WorldCount;
 }
 
-internal static unsafe partial class Runtime
+internal static unsafe class Runtime
 {
+    [Unity.Scripting.LifecycleManagement.NoAutoStaticsCleanup]
     internal static GiRoot Root;
 
     internal static WorldCtx* Worlds

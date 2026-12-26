@@ -3,9 +3,13 @@ using System.Runtime.InteropServices;
 
 internal static partial class ReadMode
 {
+    [Unity.Scripting.LifecycleManagement.AutoStaticsCleanup]
     public static bool Fused;
+    [Unity.Scripting.LifecycleManagement.AutoStaticsCleanup]
     public static bool View;
+    [Unity.Scripting.LifecycleManagement.AutoStaticsCleanup]
     public static bool Transient;
+    [Unity.Scripting.LifecycleManagement.AutoStaticsCleanup]
     public static bool Mirror;
 }
 
@@ -30,12 +34,12 @@ internal sealed record FramePlan(
     Func<FrameOptions, FrameScenario> Create,
     Func<bool, FrameScenario> CreateSmall);
 
-internal static partial class FrameHarness
+internal static class FrameHarness
 {
     private const int SmallEntities = 20_000;
     private const int SmallPower = 8;
 
-    private static readonly FramePlan[] Catalog =
+    private static FramePlan[] CreateCatalog() =>
     [
         new("B1", o => new FrameLegacy(o.Entities, 12, o.Seed, o.Cell),
             cell => new FrameLegacy(SmallEntities, SmallPower, 1, cell)),
@@ -51,7 +55,7 @@ internal static partial class FrameHarness
             cell => new FrameWorld(SmallEntities, SmallPower, 1, cell))
     ];
 
-    private static readonly FramePlan Area64 = new("B1-AREA64",
+    private static FramePlan CreateArea64() => new("B1-AREA64",
         o => new FrameLegacy(o.Entities, 12, o.Seed, o.Cell, area64: true),
         cell => new FrameLegacy(1_000, SmallPower, 1, cell, area64: true));
 
@@ -65,8 +69,9 @@ internal static partial class FrameHarness
 
         if (options.Selection == "VERIFY") return FrameReceipts.Run(Console.Out) == 0 ? 0 : 1;
 
-        var area64 = options.Selection == Area64.Name;
-        FramePlan[] plans = area64 ? [Area64] : Catalog.Where(p => options.Selection == "ALL" || options.Selection == p.Name).ToArray();
+        var areaPlan = CreateArea64();
+        var area64 = options.Selection == areaPlan.Name;
+        FramePlan[] plans = area64 ? [areaPlan] : CreateCatalog().Where(p => options.Selection == "ALL" || options.Selection == p.Name).ToArray();
         options.CheckState |= area64;
         if (plans.Length == 0)
         {

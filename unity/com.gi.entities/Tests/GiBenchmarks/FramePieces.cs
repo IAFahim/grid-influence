@@ -2,12 +2,19 @@ internal static partial class FramePieces
 {
     private const int PiecesPerThread = 8;
 
+    [Unity.Scripting.LifecycleManagement.AutoStaticsCleanup]
     private static Thread[]? _workers;
+    [Unity.Scripting.LifecycleManagement.AutoStaticsCleanup]
     private static int _threads;
+    [Unity.Scripting.LifecycleManagement.AutoStaticsCleanup]
     private static int _generation;
+    [Unity.Scripting.LifecycleManagement.AutoStaticsCleanup]
     private static int _world;
+    [Unity.Scripting.LifecycleManagement.AutoStaticsCleanup]
     private static int _count;
+    [Unity.Scripting.LifecycleManagement.AutoStaticsCleanup]
     private static int _next;
+    [Unity.Scripting.LifecycleManagement.AutoStaticsCleanup]
     private static int _busy;
 
     public static int Threads => _threads;
