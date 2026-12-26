@@ -83,6 +83,7 @@ namespace Gi.Entities.Editor.Tests
                 Assert.That(GiProfileExport.CanExport, Is.True);
                 GiProfileExport.Save(_path, _profile);
                 GiProfileExport.Write(directory);
+                Assert.That(Directory.GetFiles(directory), Has.Length.EqualTo(1));
                 Assert.That(File.ReadAllBytes(output), Is.EqualTo(File.ReadAllBytes(_path)));
                 Assert.Throws<IOException>(() => GiProfileExport.Write(directory));
                 Selection.activeObject = _stamp;
@@ -96,6 +97,177 @@ namespace Gi.Entities.Editor.Tests
                 File.Delete(output);
                 Directory.Delete(directory);
             }
+        }
+
+        private static Type Sample(string sample, string component)
+        {
+            string assembly = "Gi.Entities.Samples." + sample;
+            var type = Type.GetType(assembly + "." + component + ", " + assembly);
+            if (type == null) Assert.Ignore("Import Gi's " + sample + " sample to exercise this component.");
+            return type;
+        }
+
+        private void ExportScene(Action<string> check)
+        {
+            var previous = Selection.objects;
+            string directory = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(directory);
+            try
+            {
+                Selection.activeObject = _world.gameObject;
+                check(directory);
+            }
+            finally
+            {
+                Selection.objects = previous;
+                Directory.Delete(directory, true);
+            }
+        }
+
+        [Test]
+        public void PlainSceneHasNoSampleFile()
+        {
+            ExportScene(directory =>
+            {
+                GiProfileExport.Write(directory);
+                Assert.That(Directory.GetFiles(directory), Is.EqualTo(new[] { Path.Combine(directory, "gi.json") }));
+            });
+        }
+
+        [Test]
+        public void BannersUseAuthoredSettingsAndPublishOnlyAfterValidation()
+        {
+            var type = Sample("Territory", "TerritorySpawnerAuthoring");
+            var banners = new GameObject("Banners");
+            SceneManager.MoveGameObjectToScene(banners, _scene);
+            banners.transform.position = new Vector3(2, 3, 4);
+            banners.transform.rotation = new Quaternion(0, 1, 0, 0);
+            var spawner = (MonoBehaviour)banners.AddComponent(type);
+            using var data = new SerializedObject(spawner);
+            data.FindProperty("Count").intValue = 293;
+            data.FindProperty("Seed").uintValue = uint.MaxValue;
+            data.FindProperty("Radius").floatValue = 31.5f;
+            data.ApplyModifiedPropertiesWithoutUndo();
+            ExportScene(directory =>
+            {
+                spawner.enabled = false;
+                Assert.Throws<InvalidDataException>(() => GiProfileExport.Write(directory));
+                Assert.That(Directory.GetFiles(directory), Is.Empty);
+                spawner.enabled = true;
+                GiProfileExport.Save(_path, _profile, _world);
+                GiProfileExport.Write(directory);
+                Assert.That(File.ReadAllBytes(Path.Combine(directory, "gi.json")), Is.EqualTo(File.ReadAllBytes(_path)));
+                var path = Path.Combine(directory, "samples.json");
+                var text = File.ReadAllText(path);
+                var row = JsonUtility.FromJson<GiSampleDocument>(text).Territory[0];
+                Assert.That(row.Id, Is.EqualTo("Banners"));
+                Assert.That(row.Position, Is.EqualTo(new[] { 2f, 3f, 4f }));
+                Assert.That(row.Rotation, Is.EqualTo(new[] { 0f, 1f, 0f, 0f }));
+                Assert.That(row.Count, Is.EqualTo(293));
+                Assert.That(row.Seed, Is.EqualTo(uint.MaxValue));
+                Assert.That(row.Radius, Is.EqualTo(31.5f));
+                File.Delete(Path.Combine(directory, "gi.json"));
+                File.Delete(path);
+                GiProfileExport.Write(directory);
+                Assert.That(File.ReadAllText(path), Is.EqualTo(text));
+            });
+        }
+
+        [Test]
+        public void CrowdUsesTheSelectedProfileAndRejectsUnregisteredStamps()
+        {
+            var crowd = _world.gameObject.AddComponent(Sample("Crowd", "CrowdSpawnerAuthoring"));
+            using var data = new SerializedObject(crowd);
+            data.FindProperty("Profile").objectReferenceValue = _profile;
+            data.FindProperty("Layer").objectReferenceValue = _layer;
+            data.FindProperty("Count").intValue = 803;
+            data.FindProperty("Speed").floatValue = 4.25f;
+            data.FindProperty("Gain").intValue = 6;
+            data.ApplyModifiedPropertiesWithoutUndo();
+            ExportScene(directory =>
+            {
+                Assert.Throws<InvalidDataException>(() => GiProfileExport.Write(directory));
+                Assert.That(Directory.GetFiles(directory), Is.Empty);
+                data.FindProperty("Stamp").objectReferenceValue = _stamp;
+                data.ApplyModifiedPropertiesWithoutUndo();
+                GiProfileExport.Write(directory);
+                var json = File.ReadAllText(Path.Combine(directory, "samples.json"));
+                var row = JsonUtility.FromJson<GiSampleDocument>(json).Crowd[0];
+                Assert.That(row.Layer, Is.Zero);
+                Assert.That(row.Stamp, Is.Zero);
+                Assert.That(row.Count, Is.EqualTo(803));
+                Assert.That(row.Speed, Is.EqualTo(4.25f));
+                Assert.That(row.Gain, Is.EqualTo(6));
+            });
+        }
+
+        [Test]
+        public void ReadExportsSpeedAndRejectsDuplicatePaths()
+        {
+            var type = Sample("Read", "ReadSpawnerAuthoring");
+            var source = _world.gameObject.AddComponent(type);
+            using var data = new SerializedObject(source);
+            data.FindProperty("Speed").floatValue = 9.25f;
+            data.ApplyModifiedPropertiesWithoutUndo();
+            var duplicate = new GameObject(_world.name);
+            SceneManager.MoveGameObjectToScene(duplicate, _scene);
+            duplicate.AddComponent(type);
+            ExportScene(directory =>
+            {
+                Assert.Throws<InvalidDataException>(() => GiProfileExport.Write(directory));
+                Assert.That(Directory.GetFiles(directory), Is.Empty);
+                duplicate.name = "Another";
+                GiProfileExport.Write(directory);
+                var json = File.ReadAllText(Path.Combine(directory, "samples.json"));
+                var rows = JsonUtility.FromJson<GiSampleDocument>(json).Read;
+                Assert.That(rows[0].Id, Is.EqualTo("Another"));
+                Assert.That(rows[1].Speed, Is.EqualTo(9.25f));
+            });
+        }
+
+        [Test]
+        public void GuardKeepsTheSignedSweepRate()
+        {
+            var guard = _world.gameObject.AddComponent(Sample("Stealth", "StealthGuardAuthoring"));
+            using var data = new SerializedObject(guard);
+            data.FindProperty("Hearing").floatValue = 24;
+            data.FindProperty("SweepRate").floatValue = -17;
+            data.ApplyModifiedPropertiesWithoutUndo();
+            ExportScene(directory =>
+            {
+                GiProfileExport.Write(directory);
+                var json = File.ReadAllText(Path.Combine(directory, "samples.json"));
+                var row = JsonUtility.FromJson<GiSampleDocument>(json).Guards[0];
+                Assert.That(row.Hearing, Is.EqualTo(24));
+                Assert.That(row.SweepRate, Is.EqualTo(-17));
+            });
+        }
+
+        [Test]
+        public void PlayerResolvesBothStampsAndMatchesThePortableFixture()
+        {
+            var player = _world.gameObject.AddComponent(Sample("Stealth", "StealthPlayerAuthoring"));
+            using var data = new SerializedObject(player);
+            data.FindProperty("Profile").objectReferenceValue = _profile;
+            data.FindProperty("Layer").objectReferenceValue = _layer;
+            data.FindProperty("Step").objectReferenceValue = _stamp;
+            data.FindProperty("Speed").floatValue = 8.5f;
+            data.FindProperty("StepGain").intValue = 4;
+            data.FindProperty("RunGain").intValue = 11;
+            data.FindProperty("RunEveryTicks").intValue = 7;
+            data.ApplyModifiedPropertiesWithoutUndo();
+            ExportScene(directory =>
+            {
+                StringAssert.Contains("Clash", Assert.Throws<InvalidDataException>(() => GiProfileExport.Write(directory)).Message);
+                Assert.That(Directory.GetFiles(directory), Is.Empty);
+                data.FindProperty("Clash").objectReferenceValue = _stamp;
+                data.ApplyModifiedPropertiesWithoutUndo();
+                GiProfileExport.Write(directory);
+                var json = File.ReadAllText(Path.Combine(directory, "samples.json"));
+                var fixture = AssetDatabase.LoadAssetAtPath<TextAsset>("Packages/com.gi.entities/Tests/Editor/Profile/Beacon.samples.json");
+                Assert.That(JsonUtility.ToJson(JsonUtility.FromJson<GiSampleDocument>(json)),
+                    Is.EqualTo(JsonUtility.ToJson(JsonUtility.FromJson<GiSampleDocument>(fixture.text))));
+            });
         }
 
         [Test]
