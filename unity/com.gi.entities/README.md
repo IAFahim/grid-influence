@@ -99,6 +99,33 @@ The [manual](Documentation~/manual.md) continues from here; [authoring](Document
 covers every asset field, [runtime](Documentation~/runtime.md) the components and systems,
 [tools](Documentation~/tools.md) the windows and ConfigVars.
 
+## Export authored fields
+
+Select a **Gi Profile** asset for a reusable field, or select the **Gi Profile Authoring**
+GameObject in an open scene to include its actors. In Edit Mode choose **Gi > Export JSON**
+and pick a .json file. Scene export scans that scene, including siblings of the selected
+object. Use one profile, enable the Gi objects and components, and give each actor a
+unique hierarchy name such as `Town/Beacon`. Renaming or reparenting changes its ID.
+
+[Beacon.json](Tests/Editor/Profile/Beacon.json) shows version 1. Plane, Grids, Layers,
+Stamps and signed raster Cells follow the Gi.Columns specs. Layer and stamp keys are
+zero-based slots in authored order. Names label those slots. Layer input 255 means
+absent. CellOffset and CellCount slice Cells. Axes 0 means XZ and 1 means XY.
+Layer kinds 0–5 are persistent, transient, sum, min, max and mask. Stamp shapes 0–6
+are box, tent, bell, disk, cone, dome and raster.
+
+Actors are sorted by Id and carry world position, XYZW rotation, scale and component
+rows in Inspector order. Emitters persist, splats deposit each tick, and sensors use
+the matching profile bindings. Binding kinds 0–6 are value, gradient, both, area,
+max, nearest and changed. Map each `assembly:namespace.component.field` to your own
+storage. A component alone names a tag. Supply motion, tick scheduling, optional
+network behavior and visual assets in the host.
+
+The [.NET test](../tests/Gi.Entities.Columns.Tests/ProfileExportTests.cs) reads the file
+with System.Text.Json, builds a world with GiWorldBuilder, projects the beacon onto
+the plane and checks the field before and after removal. Run it from the checkout
+with `dotnet test unity/tests/Gi.Entities.Columns.Tests -c Release -m:1 --filter FullyQualifiedName~ProfileExportTests`.
+
 ## Samples
 
 Import them from the Package Manager's Samples list, open the scene, press Play.

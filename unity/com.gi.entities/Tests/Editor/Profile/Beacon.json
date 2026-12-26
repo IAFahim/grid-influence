@@ -1,0 +1,119 @@
+{
+  "Actors": [
+    {
+      "Emitters": [
+        {
+          "Gain": 3,
+          "Layer": 0,
+          "Moves": true,
+          "Oriented": false,
+          "RampTicks": 0,
+          "Scaled": false,
+          "Stamp": 0
+        }
+      ],
+      "Id": "Beacon",
+      "Position": [
+        110.5,
+        0,
+        220.5
+      ],
+      "Rotation": [
+        0,
+        0,
+        0,
+        1
+      ],
+      "Scale": [
+        1,
+        1,
+        1
+      ],
+      "Sensors": [
+        {
+          "Area": false,
+          "AreaExcludeSelf": false,
+          "AreaReach": 16,
+          "Gradient": false,
+          "GradientExcludeSelf": false,
+          "Layer": 0,
+          "Max": false,
+          "MaxReach": 16,
+          "Moves": true,
+          "Nearest": false,
+          "NearestReach": 16,
+          "NearestThreshold": 0,
+          "Value": true,
+          "ValueExcludeSelf": false
+        }
+      ],
+      "Splats": [ ]
+    }
+  ],
+  "Bindings": [
+    {
+      "Coverage": null,
+      "ExcludeSelf": false,
+      "Gradient": null,
+      "Kind": 0,
+      "Layer": 0,
+      "Period": 0,
+      "Position": null,
+      "Reach": 0,
+      "ReachField": null,
+      "Since": 0,
+      "Threshold": 0,
+      "ThresholdField": null,
+      "Total": null,
+      "Value": "Gi.Entities:Gi.Entities.GiSensorValue.Value"
+    }
+  ],
+  "Cells": [ ],
+  "Grids": [
+    {
+      "Power": 6,
+      "Size": 64,
+      "X": 0,
+      "Y": 0
+    }
+  ],
+  "LayerNames": [
+    "Light"
+  ],
+  "Layers": [
+    {
+      "First": 255,
+      "FirstWeight": 0,
+      "Kind": 0,
+      "MaskHigh": 0,
+      "MaskLow": 0,
+      "PhaseBits": 8,
+      "Second": 255,
+      "SecondWeight": 0,
+      "Shift": 0,
+      "TurnBits": 16
+    }
+  ],
+  "Name": "Beacon",
+  "Plane": {
+    "Axes": 0,
+    "OriginX": 100,
+    "OriginY": 200
+  },
+  "StampNames": [
+    "Lamp"
+  ],
+  "Stamps": [
+    {
+      "Arc": 0,
+      "CellCount": 0,
+      "CellOffset": 0,
+      "Height": 3,
+      "Radius": 0,
+      "Shape": 0,
+      "Value": 7,
+      "Width": 3
+    }
+  ],
+  "Version": 1
+}

@@ -224,7 +224,7 @@ namespace Gi.Entities.Editor
             return available;
         }
 
-        private static void WriteFile(string path, byte[] contents, bool replace)
+        internal static void WriteFile(string path, byte[] contents, bool replace)
         {
             var folder = Path.GetDirectoryName(Path.GetFullPath(path));
             var temporary = Path.Combine(folder, "." + Guid.NewGuid().ToString("N") + ".tmp");
