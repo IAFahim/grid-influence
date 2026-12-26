@@ -1,3 +1,4 @@
+using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using Xunit;
 
@@ -319,6 +320,7 @@ public sealed unsafe class TeardownTests
         }
     }
 
+    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
     private static void UseAndTeardown(sbyte* raster, World.SourceId* ids, float* xs, float* ys, out long callsAtFree)
     {
         var world = World.New();
