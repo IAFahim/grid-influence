@@ -7,6 +7,11 @@ version=$(sed -n 's/^m_EditorVersion: //p' unity/project/ProjectSettings/Project
 editor=${UNITY_EDITOR:-$HOME/Unity/Hub/Editor/$version/Editor/Unity}
 data=$(dirname "$editor")/Data
 sdk=$data/DotNetSdk
+host=$sdk/dotnet
+if [ -x "$sdk/dotnet.exe" ]; then
+    host=$sdk/dotnet.exe
+fi
+[ -x "$host" ] || { printf 'missing Unity SDK host: %s\n' "$host" >&2; exit 2; }
 compiler=$(ls -d "$sdk"/sdk/*/Roslyn/bincore/csc.dll | sort -V | tail -1)
 references=$(ls -d "$sdk"/packs/Microsoft.NETCore.App.Ref/*/ref/net10.0 | sort -V | tail -1)
 analyzers=$data/Tools/BuildPipeline/Unity.Analyzers
@@ -41,6 +46,6 @@ for folder in Runtime/Gi Runtime/Gi.Validation Tests/Gi.Corpus Tests/GiBenchmark
     if [[ $folder == Tests/* ]]; then
         links+=("-r:$out/Gi.dll")
     fi
-    dotnet "$compiler" "${args[@]}" @"$sources/csc.rsp" "${links[@]}" -out:"$out/$name.dll" "$sources/"*.cs
+    "$host" "$compiler" "${args[@]}" @"$sources/csc.rsp" "${links[@]}" -out:"$out/$name.dll" "$sources/"*.cs
     printf 'lifecycle: %s ok\n' "$name"
 done
