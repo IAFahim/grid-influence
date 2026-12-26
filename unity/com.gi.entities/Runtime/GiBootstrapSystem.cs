@@ -1,4 +1,5 @@
 using System;
+using Gi.Validation;
 using Unity.Burst;
 using Unity.Burst.Intrinsics;
 using Unity.Entities;
@@ -18,6 +19,7 @@ namespace Gi.Entities
         private ComponentTypeHandle<GiSource> _sourceHandle;
         private ulong _builtHash;
         private ulong _failedHash;
+        private bool _waitingForWorld;
         private uint _generation;
         private ulong _builtStates;
         private ulong _builtBindings;
@@ -75,7 +77,7 @@ namespace Gi.Entities
             _suppressed = false;
             if (_profiles.IsEmptyIgnoreFilter)
             {
-                if (_builtHash != 0ul) Release(ref state);
+                if (_builtHash != 0ul || _failedHash != 0ul) Release(ref state);
                 return;
             }
 
@@ -83,7 +85,8 @@ namespace Gi.Entities
             if (!reference.Value.IsCreated) return;
 
             ref var blob = ref reference.Value.Value;
-            if (blob.Hash == _builtHash || blob.Hash == _failedHash) return;
+            if (blob.Hash == _builtHash) return;
+            if (blob.Hash == _failedHash && (!_waitingForWorld || !GiValidation.TryWorldIndex(GiLiveWorlds.Count(), out _))) return;
 
             var grids = new ReadOnlySpan<GiGridSpec>(blob.Grids.GetUnsafePtr(), blob.Grids.Length);
             var layers = new ReadOnlySpan<GiLayerSpec>(blob.Layers.GetUnsafePtr(), blob.Layers.Length);
@@ -150,12 +153,14 @@ namespace Gi.Entities
             if (!intact || status != GiBuildStatus.Built)
             {
                 _failedHash = blob.Hash;
+                _waitingForWorld = status == GiBuildStatus.WorldLimit;
                 RaiseProfileFault(ref frame, intact ? status.ToString() : "hash mismatch");
                 state.EntityManager.SetComponentData(_frame, frame);
                 return;
             }
 
             _failedHash = 0ul;
+            _waitingForWorld = false;
             _builtHash = blob.Hash;
             _builtStates = GiProfileHash.StateHash(blob.Plane, grids, layers, stamps, cells);
             _builtBindings = GiProfileHash.BindingsHash(bindings);
@@ -201,6 +206,7 @@ namespace Gi.Entities
             state.EntityManager.GetComponentData<GiPulseMirror>(_frame).Entries->Clear();
             _builtHash = 0ul;
             _failedHash = 0ul;
+            _waitingForWorld = false;
             _builtStates = 0ul;
             _builtBindings = 0ul;
             ResetSources(ref state);
