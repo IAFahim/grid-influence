@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Globalization;
 using Gi;
 using UnityEngine;
@@ -7,7 +8,7 @@ using Grid = Gi.Grid;
 namespace GiDemo
 {
 
-public sealed class GiEcosystemDemo : MonoBehaviour
+public sealed partial class GiEcosystemDemo : MonoBehaviour
 {
     public const float WorldUnits = 256f;
     public const int CellCount = 256;
@@ -15,6 +16,9 @@ public sealed class GiEcosystemDemo : MonoBehaviour
     public const int WolfCount = 8;
     public const int FoodClusterCount = 6;
 
+    private static GiEcosystemDemo _owner;
+    private readonly List<GameObject> _objects = new();
+    private readonly List<Material> _materials = new();
     internal static int WorldId = -1;
     internal static byte GridOne;
     internal static byte GridHalf;
@@ -54,7 +58,10 @@ public sealed class GiEcosystemDemo : MonoBehaviour
 
     private void Awake()
     {
-        if (WorldId < 0)
+        if (_owner != null) _owner.Release();
+        _owner = this;
+        WorldId = -1;
+        try
         {
             Gi.Entities.GiHostMemory.InstallBeforeGiIsTouched();
             var id = World.New();
@@ -66,21 +73,50 @@ public sealed class GiEcosystemDemo : MonoBehaviour
             Herd = Layer.New(id);
             GiDemoStamps.Create(id);
             Calm = Layer.Sum(id, Food, 1, Threat, -2);
-        }
-        else
-        {
-            World.Clear((byte)WorldId);
-        }
 
-        _gcMark = UnityEngine.Profiling.Profiler.GetMonoUsedSizeLong();
-        BuildScene();
-        SpawnFood();
-        SpawnAgents();
+            _gcMark = UnityEngine.Profiling.Profiler.GetMonoUsedSizeLong();
+            BuildScene();
+            SpawnFood();
+            SpawnAgents();
+        }
+        catch
+        {
+            Release();
+            throw;
+        }
     }
 
     private void OnDestroy()
     {
-        if (WorldId >= 0) World.Clear((byte)WorldId);
+        if (ReferenceEquals(_owner, this)) Release();
+    }
+
+    private void Release()
+    {
+        _owner = null;
+        if (WorldId >= 0) World.Free((byte)WorldId);
+        WorldId = -1;
+        GridOne = GridHalf = Food = Threat = Herd = Calm = 0;
+        GiDemoStamps.FoodCrumb = GiDemoStamps.WolfAura = GiDemoStamps.FearBrush = GiDemoStamps.HerdPing = 0;
+        Queries = CrowdedSheep = 0;
+        foreach (var item in _objects)
+        {
+            if (item == null) continue;
+            item.SetActive(false);
+            Destroy(item);
+        }
+        _objects.Clear();
+        foreach (var material in _materials) Destroy(material);
+        _materials.Clear();
+        _minimap.Release();
+    }
+
+    private GameObject Own(GameObject item)
+    {
+        _objects.Add(item);
+        if (item.scene != gameObject.scene)
+            UnityEngine.SceneManagement.SceneManager.MoveGameObjectToScene(item, gameObject.scene);
+        return item;
     }
 
     internal static short Q(byte world, byte grid, byte layer, int x, int y)
@@ -122,7 +158,7 @@ public sealed class GiEcosystemDemo : MonoBehaviour
         var main = Camera.main;
         if (main == null)
         {
-            var camGo = new GameObject("DemoCamera");
+            var camGo = Own(new GameObject("DemoCamera"));
             camGo.tag = "MainCamera";
             main = camGo.AddComponent<Camera>();
             main.transform.position = new Vector3(128f, 165f, 215f);
@@ -130,13 +166,13 @@ public sealed class GiEcosystemDemo : MonoBehaviour
         }
         _camera = main;
 
-        var lightGo = new GameObject("DemoLight");
+        var lightGo = Own(new GameObject("DemoLight"));
         var light = lightGo.AddComponent<Light>();
         light.type = LightType.Directional;
         light.intensity = 1.15f;
         lightGo.transform.rotation = Quaternion.Euler(52f, 32f, 0f);
 
-        var groundGo = GameObject.CreatePrimitive(PrimitiveType.Plane);
+        var groundGo = Own(GameObject.CreatePrimitive(PrimitiveType.Plane));
         groundGo.name = "Ground";
         groundGo.transform.position = new Vector3(128f, 0f, 128f);
         groundGo.transform.localScale = new Vector3(26f, 1f, 26f);
@@ -153,7 +189,7 @@ public sealed class GiEcosystemDemo : MonoBehaviour
                 Place(GiDemoStamps.FoodCrumb, Food, cx + (float)(_rng.NextDouble() * 18 - 9),
                     cy + (float)(_rng.NextDouble() * 18 - 9), 5);
 
-            var marker = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+            var marker = Own(GameObject.CreatePrimitive(PrimitiveType.Cylinder));
             marker.name = "FoodCluster";
             marker.transform.position = new Vector3(cx, 0.12f, cy);
             marker.transform.localScale = new Vector3(16f, 0.08f, 16f);
@@ -166,7 +202,7 @@ public sealed class GiEcosystemDemo : MonoBehaviour
         _sheep = new GiSheep[SheepCount];
         for (var i = 0; i < SheepCount; i++)
         {
-            var body = GameObject.CreatePrimitive(PrimitiveType.Sphere);
+            var body = Own(GameObject.CreatePrimitive(PrimitiveType.Sphere));
             body.name = "Sheep";
             body.transform.localScale = new Vector3(0.9f, 0.7f, 0.9f);
             Paint(body, new Color32(228, 226, 214, 255));
@@ -183,7 +219,7 @@ public sealed class GiEcosystemDemo : MonoBehaviour
         _wolves = new GiWolf[WolfCount];
         for (var i = 0; i < WolfCount; i++)
         {
-            var body = GameObject.CreatePrimitive(PrimitiveType.Capsule);
+            var body = Own(GameObject.CreatePrimitive(PrimitiveType.Capsule));
             body.name = "Wolf";
             body.transform.localScale = new Vector3(0.8f, 0.8f, 0.8f);
             Paint(body, new Color32(168, 42, 42, 255));
@@ -200,18 +236,20 @@ public sealed class GiEcosystemDemo : MonoBehaviour
     private void Place(byte stamp, byte layer, float x, float y, sbyte gain) =>
         World.Place((byte)WorldId, layer, x, y, stamp, gain);
 
-    private static void Paint(GameObject go, Color32 color)
+    private void Paint(GameObject go, Color32 color)
     {
         var shader = Shader.Find("Universal Render Pipeline/Lit");
         if (shader == null) shader = Shader.Find("Standard");
         if (shader == null) shader = Shader.Find("Sprites/Default");
         var material = new Material(shader);
+        _materials.Add(material);
         material.color = color;
         go.GetComponent<Renderer>().sharedMaterial = material;
     }
 
     private void Update()
     {
+        if (_owner != this) return;
         var sw = System.Diagnostics.Stopwatch.StartNew();
         var t = Time.time;
 
@@ -399,6 +437,7 @@ public sealed class GiEcosystemDemo : MonoBehaviour
 
     private void OnGUI()
     {
+        if (_owner != this) return;
         var e = Event.current;
         if (e != null && (e.type == EventType.MouseDown || e.type == EventType.MouseUp))
         {

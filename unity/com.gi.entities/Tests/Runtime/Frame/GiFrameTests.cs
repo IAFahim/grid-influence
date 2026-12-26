@@ -3,6 +3,7 @@ using System.Reflection;
 using System.Text.RegularExpressions;
 using System.Threading;
 using Gi.Entities.Tests.Support;
+using Gi.Validation;
 using NUnit.Framework;
 using UnityEngine;
 using UnityEngine.TestTools;
@@ -164,6 +165,49 @@ namespace Gi.Entities.Tests
             frame = fixture.Frame;
             Assert.That(frame.Alive, Is.True);
             Assert.That(frame.Faults.Has(GiFaultKind.Profile), Is.False);
+        }
+
+        [TestCase(false)]
+        [TestCase(true)]
+        public void WorldLimitRecoversWithTheSameProfile(bool unload)
+        {
+            using var fixture = new GiEcsFixture();
+            fixture.SetStandardProfile();
+            var baseline = GiLiveWorlds.Count();
+            var worlds = new byte[byte.MaxValue];
+            var count = 0;
+            try
+            {
+                while (GiValidation.TryWorldIndex(baseline + count, out _))
+                {
+                    worlds[count] = GiWorld.New();
+                    count++;
+                }
+
+                LogAssert.Expect(LogType.Error, new Regex("Gi profile rejected: WorldLimit"));
+                fixture.Tick(3);
+                Assert.That(fixture.Frame.Alive, Is.False);
+                Assert.That(fixture.Frame.Faults.Has(GiFaultKind.Profile), Is.True);
+                if (unload)
+                {
+                    fixture.ClearProfile();
+                    fixture.Tick();
+                }
+
+                GiWorld.Free(worlds[--count]);
+                if (unload) fixture.SetStandardProfile();
+                fixture.Tick();
+                Assert.That(fixture.Frame.Alive, Is.True);
+                Assert.That(fixture.Frame.Faults.Has(GiFaultKind.Profile), Is.False);
+                Assert.That(GiLiveWorlds.Count(), Is.EqualTo(baseline + count + 1));
+                fixture.ClearProfile();
+                fixture.Tick();
+                Assert.That(GiLiveWorlds.Count(), Is.EqualTo(baseline + count));
+            }
+            finally
+            {
+                while (count > 0) GiWorld.Free(worlds[--count]);
+            }
         }
 
         [Test]

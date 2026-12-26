@@ -202,6 +202,32 @@ namespace Gi.Entities.Editor.Tests
         }
 
         [Test]
+        public void SampleAndActorWithTheSamePathMustShareTheTransform()
+        {
+            var type = Sample("Read", "ReadSpawnerAuthoring");
+            var duplicate = new GameObject(_world.name);
+            SceneManager.MoveGameObjectToScene(duplicate, _scene);
+            var spawner = duplicate.AddComponent(type);
+            ExportScene(directory =>
+            {
+                var error = Assert.Throws<InvalidDataException>(() => GiProfileExport.Write(directory));
+                Assert.That(error.Message, Does.Contain(_world.name));
+                Assert.That(Directory.GetFiles(directory), Is.Empty);
+
+                Object.DestroyImmediate(spawner);
+                _world.gameObject.AddComponent(type);
+                GiProfileExport.Write(directory);
+                using var stream = File.OpenRead(Path.Combine(directory, "gi.json"));
+                var profile = (GiProfileDocument)new DataContractJsonSerializer(typeof(GiProfileDocument)).ReadObject(stream);
+                var json = File.ReadAllText(Path.Combine(directory, "samples.json"));
+                var rows = JsonUtility.FromJson<GiSampleDocument>(json).Read;
+                Assert.That(profile.Actors.Length, Is.EqualTo(1));
+                Assert.That(rows.Count, Is.EqualTo(1));
+                Assert.That(rows[0].Id, Is.EqualTo(profile.Actors[0].Id));
+            });
+        }
+
+        [Test]
         public void ReadExportsSpeedAndRejectsDuplicatePaths()
         {
             var type = Sample("Read", "ReadSpawnerAuthoring");

@@ -11,10 +11,9 @@ namespace Gi.Entities.Editor
 {
     internal static class GiSampleExport
     {
-        internal static byte[] Encode(GiProfileAuthoring world)
+        internal static byte[] Encode(GiProfileAuthoring world, Dictionary<string, Transform> objects)
         {
             var document = new GiSampleDocument();
-            var objects = new Dictionary<string, Transform>(StringComparer.Ordinal);
             var roots = world.gameObject.scene.GetRootGameObjects();
             var profile = world.Profile;
 
