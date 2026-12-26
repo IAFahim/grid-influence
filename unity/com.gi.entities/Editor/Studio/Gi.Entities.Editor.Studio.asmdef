@@ -1,0 +1,22 @@
+{
+    "name": "Gi.Entities.Editor.Studio",
+    "rootNamespace": "Gi.Entities.Editor.Studio",
+    "references": [
+        "Studio.Authoring.Editor",
+        "Gi.Entities.Editor"
+    ],
+    "includePlatforms": [
+        "Editor"
+    ],
+    "autoReferenced": false,
+    "defineConstraints": [
+        "STUDIO_AUTHORING"
+    ],
+    "versionDefines": [
+        {
+            "name": "com.iafahim.studio.editor",
+            "expression": "0.1.0",
+            "define": "STUDIO_AUTHORING"
+        }
+    ]
+}
