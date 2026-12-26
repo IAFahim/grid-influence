@@ -4,7 +4,7 @@ using Gi;
 namespace GiDemo
 {
 
-internal static class GiDemoStamps
+internal static partial class GiDemoStamps
 {
     internal static byte FoodCrumb;
     internal static byte WolfAura;

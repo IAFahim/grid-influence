@@ -15,6 +15,12 @@ internal sealed class GiMinimap
     private float _norm = 600f;
     private int _frame;
 
+    internal void Release()
+    {
+        if (_texture != null) Object.Destroy(_texture);
+        _texture = null;
+    }
+
     internal void Draw()
     {
         if (_texture == null)
