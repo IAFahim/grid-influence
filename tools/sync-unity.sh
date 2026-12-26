@@ -23,6 +23,10 @@ stage = Path(sys.argv[1])
 package = Path("unity/com.gi.entities")
 check = sys.argv[2] == "--check"
 
+def write_asset(path, text):
+    path.write_bytes(text.encode("utf-8"))
+
+
 def hosted_source(source, text):
     def condition(match):
         directive, expression = match.groups()
@@ -39,7 +43,7 @@ def hosted_source(source, text):
 
 def lifecycle_policy(dest, filename, owner, fields, policy):
     path = dest / filename
-    text = path.read_text()
+    text = path.read_text(encoding="utf-8")
     if policy == "AutoStaticsCleanup":
         declaration = f"internal static class {owner}\n"
         if text.count(declaration) != 1:
@@ -51,7 +55,7 @@ def lifecycle_policy(dest, filename, owner, fields, policy):
         text, count = re.subn(pattern, attribute + r"\1", text, flags=re.MULTILINE)
         if count != 1:
             raise SystemExit(f"{path}: expected one lifecycle field {owner}.{field}")
-    path.write_text(text)
+    write_asset(path, text)
 
 
 roots = []
@@ -75,14 +79,14 @@ for name in ("Gi", "Gi.Validation", "Gi.Corpus", "GiBenchmarks"):
     for source in sorted(sources):
         if (dest / source.name).exists() or source.name == "Host.cs":
             raise SystemExit(f"{name}: duplicate mirror input {source}")
-        text = source.read_text()
+        text = source.read_text(encoding="utf-8")
         if name == "Gi":
             text = hosted_source(source, text)
-        (dest / source.name).write_text(text)
+        write_asset(dest / source.name, text)
     asm = dict(name=name, references=["Gi", "UnityEngine.TestRunner"] if test else [], allowUnsafeCode=True,
                overrideReferences=True, precompiledReferences=[], autoReferenced=not test,
                defineConstraints=["UNITY_INCLUDE_TESTS"] if test else [], noEngineReferences=name == "Gi.Validation")
-    (dest / (name + ".asmdef")).write_text(json.dumps(asm, indent=4) + "\n")
+    write_asset(dest / (name + ".asmdef"), json.dumps(asm, indent=4) + "\n")
     flags = ["-langversion:latest", "-nullable:enable"]
     imports = ["System"]
     if name != "Gi.Validation":
@@ -104,8 +108,8 @@ for name in ("Gi", "Gi.Validation", "Gi.Corpus", "GiBenchmarks"):
         lifecycle_policy(dest, "FramePieces.cs", "FramePieces",
                          ["_workers", "_threads", "_generation", "_world", "_count", "_next", "_busy"],
                          "AutoStaticsCleanup")
-    (dest / "Host.cs").write_text("\n".join(lines) + "\n")
-    (dest / "csc.rsp").write_text("\n".join(flags) + "\n")
+    write_asset(dest / "Host.cs", "\n".join(lines) + "\n")
+    write_asset(dest / "csc.rsp", "\n".join(flags) + "\n")
 
 for asset in sorted(stage.rglob("*")):
     relative = asset.relative_to(stage).as_posix()
@@ -114,7 +118,7 @@ for asset in sorted(stage.rglob("*")):
     guid = hashlib.md5(("com.gi.entities/" + relative).encode()).hexdigest()
     importer = {".cs": "MonoImporter", ".asmdef": "AssemblyDefinitionImporter"}.get(asset.suffix, "DefaultImporter")
     folder = "folderAsset: yes\n" if asset.is_dir() else ""
-    Path(str(asset) + ".meta").write_text(f"fileFormatVersion: 2\nguid: {guid}\n{folder}{importer}:\n  externalObjects: {{}}\n")
+    write_asset(Path(str(asset) + ".meta"), f"fileFormatVersion: 2\nguid: {guid}\n{folder}{importer}:\n  externalObjects: {{}}\n")
 
 failed = False
 for folder in roots:
@@ -140,7 +144,7 @@ for folder in roots:
         shutil.copytree(expected, target)
         shutil.copyfile(str(expected) + ".meta", str(target) + ".meta")
 for definition in sorted(package.rglob("*.asmdef")):
-    assembly = json.loads(definition.read_text())
+    assembly = json.loads(definition.read_text(encoding="utf-8"))
     for reference in assembly.get("precompiledReferences", []):
         if reference in ("Gi.dll", "Gi.Validation.dll", "Gi.Corpus.dll", "GiBenchmarks.dll"):
             print("Stale plugin reference:", definition, reference, file=sys.stderr)
