@@ -2,7 +2,7 @@ using Xunit;
 
 namespace Gi.Tests;
 
-public unsafe class NarrowBoxTests
+public class NarrowBoxTests
 {
     private const int Side = 32;
     private const float CellSize = 4f;
