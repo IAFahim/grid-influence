@@ -13,7 +13,9 @@
 
 * A box narrower than one cell, placed between cell corners with both edges in the same
   cell, was weighted as `1 + its size` of a cell instead of its size. Reads, hashes and
-  snapshots of worlds that hold such a box change (#229).
+  snapshots of worlds that hold such a box change (#229). A snapshot taken before this change still
+  restores, but keeps the old weight, and moving or removing the box then leaves the
+  difference in the cell. Rebuild such a world instead of restoring it.
 
 * A spread layer now rewinds to the same tick as its sources. A `Record` made while a rewind
   was waiting for its next `Process` kept the older pages, and a `Rewind` without a journal
