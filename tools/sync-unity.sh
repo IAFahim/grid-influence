@@ -13,6 +13,7 @@ bash tools/frames.sh "$stage/Tests/GiBenchmarks"
 python3 -I - "$stage" "${1:-}" <<'PY'
 import hashlib
 import json
+import re
 import shutil
 import sys
 import xml.etree.ElementTree as xml
@@ -21,6 +22,21 @@ from pathlib import Path
 stage = Path(sys.argv[1])
 package = Path("unity/com.gi.entities")
 check = sys.argv[2] == "--check"
+
+def hosted_source(source, text):
+    def condition(match):
+        directive, expression = match.groups()
+        if not re.search(r"\bNET\w*", expression):
+            return match.group()
+        if source.name == "SkipLocalsInitAttribute.cs" and expression == "!NET":
+            return match.group()
+        if expression not in ("NET", "NET && !GI_HOSTED"):
+            raise SystemExit(f"{source}: unknown framework condition: {expression}")
+        return directive + "NET && ENABLE_CORECLR" + expression[len("NET"):]
+
+    return re.sub(r"^([ \t]*#(?:if|elif)[ \t]+)(.*)$", condition, text, flags=re.MULTILINE)
+
+
 roots = []
 for name in ("Gi", "Gi.Validation", "Gi.Corpus", "GiBenchmarks"):
     test = name in ("Gi.Corpus", "GiBenchmarks")
@@ -29,18 +45,26 @@ for name in ("Gi", "Gi.Validation", "Gi.Corpus", "GiBenchmarks"):
     dest = stage / folder
     dest.mkdir(parents=True, exist_ok=True)
     project = Path("unity/tests" if test else "src") / ("Gi.Frames" if name == "GiBenchmarks" else name)
-    sources = list(project.glob("*.cs"))
+    sources = []
+    for path in project.rglob("*.cs"):
+        if path.relative_to(project).parts[0] in ("bin", "obj"):
+            continue
+        if path.parent != project:
+            raise SystemExit(f"{path}: nested source needs an explicit mirror mapping")
+        sources.append(path)
     for link in xml.parse(next(project.glob("*.csproj"))).findall(".//Compile"):
         if link.get("Link"):
             sources.append(project / link.get("Include").replace("\\", "/"))
     for source in sorted(sources):
+        if (dest / source.name).exists() or source.name == "Host.cs":
+            raise SystemExit(f"{name}: duplicate mirror input {source}")
         text = source.read_text()
         if name == "Gi":
-            text = text.replace("#if NET", "#if NET && ENABLE_CORECLR")
+            text = hosted_source(source, text)
         (dest / source.name).write_text(text)
-    asm = dict(name=name, references=["Gi"] if test else [], allowUnsafeCode=True,
+    asm = dict(name=name, references=["Gi", "UnityEngine.TestRunner"] if test else [], allowUnsafeCode=True,
                overrideReferences=True, precompiledReferences=[], autoReferenced=not test,
-               defineConstraints=["UNITY_INCLUDE_TESTS"] if test else [], noEngineReferences=True)
+               defineConstraints=["UNITY_INCLUDE_TESTS"] if test else [], noEngineReferences=not test)
     (dest / (name + ".asmdef")).write_text(json.dumps(asm, indent=4) + "\n")
     flags = ["-langversion:latest", "-nullable:enable"]
     imports = ["System"]
@@ -51,6 +75,7 @@ for name in ("Gi", "Gi.Validation", "Gi.Corpus", "GiBenchmarks"):
     lines = ["global using " + space + ";" for space in imports]
     if name == "Gi":
         flags.append("-define:GI_HOSTED")
+        lines.extend(["#if !GI_HOSTED", "#error Gi requires GI_HOSTED in the Unity package", "#endif"])
         for friend in ("Gi.Entities", "Gi.Corpus", "GiBenchmarks"):
             lines.append(f'[assembly: System.Runtime.CompilerServices.InternalsVisibleTo("{friend}")]')
         version = xml.parse("Directory.Build.props").findtext(".//GiVersion")
@@ -72,7 +97,12 @@ for folder in roots:
     target = package / folder
     expected = stage / folder
     if check:
-        paths = {p.relative_to(base) for base in (target, expected) for p in base.rglob("*") if p.is_file()}
+        paths = {
+            p.relative_to(base)
+            for base in (target, expected)
+            for p in base.rglob("*")
+            if p.is_file() and not p.name.endswith((".gen.csproj", ".Analyzers.gen.props"))
+        }
         paths.add(Path("../" + target.name + ".meta"))
         for path in sorted(paths):
             actual = target / path

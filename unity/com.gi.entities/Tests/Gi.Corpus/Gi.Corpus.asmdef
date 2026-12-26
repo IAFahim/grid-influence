@@ -1,7 +1,8 @@
 {
     "name": "Gi.Corpus",
     "references": [
-        "Gi"
+        "Gi",
+        "UnityEngine.TestRunner"
     ],
     "allowUnsafeCode": true,
     "overrideReferences": true,
@@ -10,5 +11,5 @@
     "defineConstraints": [
         "UNITY_INCLUDE_TESTS"
     ],
-    "noEngineReferences": true
+    "noEngineReferences": false
 }

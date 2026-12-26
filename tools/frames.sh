@@ -7,7 +7,7 @@ for frame in FrameScenarios FrameSupport FrameHarness FrameDriver FrameReceipts 
         -e 's/(System\.Runtime\.CompilerServices\.)?MethodImplOptions\.AggressiveOptimization/(System.Runtime.CompilerServices.MethodImplOptions)512/g' \
         -e '/^using System\.Runtime\.Intrinsics/d' \
         -e 's/Stopwatch\.GetElapsedTime/GiStopwatch.GetElapsedTime/g' \
-        -e 's/Vector128\.IsHardwareAccelerated/false/g' \
-        -e 's/Avx2\.IsSupported/false/g' \
+        -e 's/Vector128\.IsHardwareAccelerated/GiFrameCpu.HardwareIntrinsics/g' \
+        -e 's/Avx2\.IsSupported/GiFrameCpu.Avx2Supported/g' \
         "$root/benchmarks/$frame.cs" > "$1/$frame.cs"
 done
