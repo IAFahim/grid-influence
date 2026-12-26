@@ -34,7 +34,7 @@ Started 2026-10-18. Day 0 is Unity's CoreCLR release, expected about 2026-11-14.
 
 | Tier | Where it runs | What it runs |
 |---|---|---|
-| **D** | anywhere, including CI and cloud agents | `dotnet build Gi.slnx -c Release -m:1`, `dotnet test Gi.slnx -c Release --no-build`, `unity/lint.sh`, `unity/build-plugins.sh --check` |
+| **D** | anywhere, including CI and cloud agents | `dotnet build Gi.slnx -c Release -m:1`, `dotnet test Gi.slnx -c Release --no-build`, `unity/lint.sh`, `tools/sync-unity.sh --check` |
 | **U** | this host: the `unity` CLI (1.0.0-beta.13) with installed editors and an active Personal license — EditMode proven end to end, PlayMode is the same command, the `linux-il2cpp` module is installed for a8 (Appendix F). CI needs serial or floating licensing (O-U3) | `unity/validate.sh editmode`, `playmode`, `il2cpp` or `perf`; the script maps the CLI exits: 0 pass, 8 tests failed (terminal), anything else infrastructure (retry once) |
 | **C** | this host: `unity/compile.sh`, the editor in batch mode (about 25 s) | the host project, test assemblies included, compiles with `errors: 0`; it proves the sources compile, not what they do |
 | **G** | anywhere | the full `AGENTS.md` validation for `src/Gi` changes: `--verify` with and without intrinsics, plus the pinned `--gate` when a timing can move |
@@ -392,25 +392,16 @@ Goal:
 Read: plan §3; §4 (D-U1, D-U2, O-U1, O-U2); §5.1.
 
 Owns:
-- `unity/build-plugins.sh`, `unity/validate.sh`
-- `unity/com.gi.entities/`: `package.json`, `LICENSE.md`, an empty `CHANGELOG.md`, `Plugins/**`, every `.asmdef`, and one smoke test
+- `tools/sync-unity.sh`, `unity/validate.sh`
+- `unity/com.gi.entities/`: `package.json`, `LICENSE.md`, an empty `CHANGELOG.md`, the generated engine sources, every `.asmdef`, and one smoke test
 - `unity/project/**`: the host Unity project
 - `.gitignore`: the host project's `Library`, `Temp`, `Logs`, `UserSettings` and `obj` folders
 - `docs/model.md`: a new section "Unity boundary" with one heading each for U-1, U-2, U-3, U-5, U-6 and P-1, each followed by the line "Pending."
 
 Do:
-1. Write `build-plugins.sh`.
-   - It builds `src/Gi` and `src/Gi.Validation` for each plugin TFM, in Release, with `Deterministic` and `ContinuousIntegrationBuild`.
-   - It copies the DLLs into `Plugins/Gi/<variant>/`.
-   - It writes `Plugins/Gi/manifest.txt`, listing each file's sha256 and TFM, plus the SDK version.
-   - `--check` rebuilds with that SDK and fails on any difference.
-   - The DLLs are committed (O-U8), so the repository always ships binaries that CI proves were built from its own source.
-2. Give the plugin `.meta` files fixed GUIDs and define constraints:
-
-   | Variant | Define constraint |
-   |---|---|
-   | `netstandard2.1` | `!GI_CORECLR` |
-   | `coreclr` | `GI_CORECLR`, which V-0 replaces with Unity's own symbol |
+1. Mirror Gi and Gi.Validation into the runtime and the linked corpus and frame projects into the test tree with `tools/sync-unity.sh`.
+2. Generate stable asset GUIDs and asmdefs. The Gi compiler response file selects `GI_HOSTED`.
+   The source gate checks the package contents against the canonical inputs.
 
 3. Create these assemblies, each referencing only what plan §5.1 allows:
    - `Gi.Entities` (unsafe code allowed)
@@ -426,12 +417,12 @@ Do:
    - It references the package as `file:../../com.gi.entities` and lists it under `testables`.
    - It pins these per O-U2: Entities, Collections, Burst, Mathematics, the Test Framework, Performance Testing, and BovineLabs.Core (by commit).
 5. Write `validate.sh <editmode|playmode|il2cpp|perf>`.
-   - It runs `build-plugins.sh --check`, then the batchmode test run. `il2cpp` builds the tests into a Linux IL2CPP player and runs them there.
+   - It runs `tools/sync-unity.sh --check`, then the batchmode test run. `il2cpp` builds the tests into a Linux IL2CPP player and runs them there.
    - It prints a fixed-format summary: suite, passed, failed, skipped, duration, Unity version, scripting backend and HEAD commit.
 6. Add a smoke test that creates a Gi world, reads its revision and frees it.
 
 Done when:
-- [D] Two runs of `build-plugins.sh` produce identical manifests, and `--check` passes.
+- [D] Two runs of `tools/sync-unity.sh` produce identical files, and `--check` passes.
 - [D] `dotnet build Gi.slnx` and `dotnet test Gi.slnx` are unaffected.
 - [U] The host project opens with no errors or warnings from the package, and `validate.sh editmode` passes the smoke test on Mono.
 - [U] `validate.sh il2cpp` passes the smoke test in a Linux IL2CPP player.
@@ -684,7 +675,7 @@ Read: `tests/Gi.Tests`, for the golden corpus, its interpreter and its hashes.
 Owns:
 - `unity/tests/Gi.Corpus/`: a netstandard2.1 project that links the corpus interpreter's sources from `tests/Gi.Tests`.
 - `Tests/Corpus/`
-- An exception to R-3: a `--corpus` option in `build-plugins.sh` that builds `Gi.Corpus.dll` and copies the golden streams.
+- The `Gi.Corpus` mirror uses the project links and the committed digest table.
 
 Do:
 1. Replay every golden stream inside a Unity test, and compare each hash with the committed corpus.
@@ -1072,7 +1063,7 @@ This roadmap changes the plan in the ways listed here. The coordinator folds the
    - U-5 covers value and gradient (P0).
    - U-5b covers the other kinds, exclusion, `Period` and `Since` (P1).
 9. **Exclude-self is rejected on transient layers,** because splats have no `SourceId`.
-10. **Plugins are committed** with a manifest, and CI proves they match the source (O-U8).
+10. **Source mirrors are committed** with deterministic metadata, and CI proves they match the inputs.
 11. **Proofs land with the code.** Each card fills its own heading under `docs/model.md` § Unity boundary; D-1 writes only the introduction.
 12. **ConfigVars are split by area** into `GiRuntimeConfig`, `GiSenseConfig`, `GiMirrorConfig` and `GiDebugConfig`, so no two cards share a file.
 13. **Performance results** go to `unity/perf.md`, not to the package README.

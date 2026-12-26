@@ -2,10 +2,13 @@
     "name": "Gi.Entities.Performance",
     "rootNamespace": "Gi.Entities.Performance",
     "references": [
+        "Gi",
         "Gi.Entities",
         "Gi.Entities.Presentation",
         "Gi.Entities.Tests.Ecs",
         "Gi.Entities.Tests.Support",
+        "Gi.Validation",
+        "GiBenchmarks",
         "Unity.Burst",
         "Unity.Collections",
         "Unity.Entities",
@@ -19,9 +22,6 @@
     "allowUnsafeCode": false,
     "overrideReferences": true,
     "precompiledReferences": [
-        "Gi.Validation.dll",
-        "Gi.dll",
-        "GiBenchmarks.dll",
         "nunit.framework.dll"
     ],
     "autoReferenced": false,

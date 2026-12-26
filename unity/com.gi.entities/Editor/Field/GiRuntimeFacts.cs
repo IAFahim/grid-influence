@@ -11,6 +11,11 @@ namespace Gi.Entities.Editor
 {
     public static class GiRuntimeFacts
     {
+#if NET && ENABLE_CORECLR
+        private static bool HasIntrinsics => true;
+#else
+        private static bool HasIntrinsics => false;
+#endif
         public const string NotAvailable = "n/a";
 
         public static List<KeyValuePair<string, string>> Collect(GiWorldInfo selected)
@@ -20,8 +25,8 @@ namespace Gi.Entities.Editor
             var rows = new List<KeyValuePair<string, string>>
             {
                 Row("Runtime", RuntimeInformation.FrameworkDescription),
-                Row("Gi plugin", assembly.GetName().Name + " " + assembly.GetName().Version + " (" + framework + ")"),
-                Row("Gi code path", framework.Contains("NETStandard") ? "scalar (no hardware intrinsics in this build)" : "hardware intrinsics where the CPU has them"),
+                Row("Gi assembly", assembly.GetName().Name + " " + assembly.GetName().Version + " (" + framework + ")"),
+                Row("Gi code path", HasIntrinsics ? "hardware intrinsics where the CPU has them" : "scalar (no hardware intrinsics in this build)"),
                 Row("Gi version", assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion ?? NotAvailable),
                 Row("CPU", Cpu()),
                 Row("Live Gi worlds", GiLiveWorlds.Count().ToString(CultureInfo.InvariantCulture)),

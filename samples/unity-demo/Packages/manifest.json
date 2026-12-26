@@ -1,7 +1,11 @@
 {
   "dependencies": {
+    "com.gi.entities": "file:../../../unity/com.gi.entities",
+    "com.unity.render-pipelines.universal": "17.7.0",
+    "com.unity.sdk.linux-x86_64": "1.1.1",
+    "com.unity.toolchain.linux-x86_64-linux": "1.1.1",
+    "com.unity.modules.animationcore": "1.0.0",
     "com.unity.modules.imgui": "1.0.0",
-    "com.unity.modules.physics": "1.0.0",
-    "com.unity.render-pipelines.universal": "17.7.0"
+    "com.unity.modules.physics": "1.0.0"
   }
 }

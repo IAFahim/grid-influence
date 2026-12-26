@@ -29,8 +29,10 @@ Add `com.gi.entities` to `Packages/manifest.json`:
 For a local checkout, use `"file:../grid-influence/unity/com.gi.entities"` instead of the git URL.
 For deterministic unmanaged capture/restore (including ECS rollback/rewind without Savanna), call `GiWorldSnapshot.Capture(EntityManager, NativeList<byte>)` and `GiWorldSnapshot.Restore(EntityManager, ...)`.
 
-The package ships its Gi plugin DLLs committed, so a git or file install works without building
-anything first.
+Unity compiles the included `Gi` and `Gi.Validation` sources directly on import. Add `Gi` to
+your assembly definition when calling the handles directly, and `Gi.Entities` for the adapter.
+Use `Gi.Validation` for numeric authoring checks. In the repository, edit the originals in
+`src` and run `tools/sync-unity.sh`. CI verifies the committed copies with `--check`.
 
 ## Designers: start here (no code)
 
@@ -111,11 +113,11 @@ Import them from the Package Manager's Samples list, open the scene, press Play.
 ## Performance
 
 Measured numbers, method and known misses live in [`unity/perf.md`](../perf.md) in the repository.
-On Unity 7 with CoreCLR, `com.gi.entities` loads the vector CoreCLR `Gi` plugin. The field
+On Unity 7 with CoreCLR, `com.gi.entities` compiles the vector paths in `Gi`. The field
 jobs for `Process`, `Apply`, and `Sync` opt into Burst by default. The jobs that write splats
 and read sense results run as managed jobs by default. To test those two jobs with Burst on
 a newer editor, add `GI_BURST_SPLAT` and `GI_BURST_SENSE` to Scripting Define Symbols.
-IL2CPP players load the portable plugin and opt all five field jobs into Burst.
+IL2CPP players compile the scalar paths and opt all five field jobs into Burst.
 Recording uses managed wrappers for the jobs that capture data.
 
 ## License

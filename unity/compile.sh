@@ -26,8 +26,9 @@ set -e
 
 [ -f "$log" ] || { printf 'no log at %s\n' "$log" >&2; exit 2; }
 
-errors=$(grep -cE 'error CS[0-9]+' "$log" || true)
 burst=$(grep -c 'Burst error' "$log" || true)
+diagnostics=$("$root/tools/unity-diagnostics.sh" "$log")
+diagnostic_count=$(printf '%s\n' "$diagnostics" | awk 'NF {n++} END {print n+0}')
 built=0
 if grep -q 'Tundra build success' "$log"; then
     built=1
@@ -39,17 +40,34 @@ elif grep -q '^MSBuild project cache:' "$log" &&
     built=1
 fi
 
-grep -E 'error CS[0-9]+' "$log" | sort -u | head -40 || true
-grep 'Burst error' "$log" | sort -u | head -40 || true
-printf 'errors:    %s\n' "$errors"
-printf 'burst:     %s\n' "$burst"
-printf 'unity:     %s\n' "$version"
-printf 'head:      %s\n' "$(git -C "$root" rev-parse HEAD)"
-
+issues=$(
+    {
+        grep -E 'error CS[0-9]+' "$log" || true
+        printf '%s\n' "$diagnostics"
+    } | sort -u | awk 'NF'
+)
+errors=$(printf '%s\n' "$issues" | awk 'NF {n++} END {print n+0}')
+result=0
+lifecycle=skipped
 if [ "$errors" -ne 0 ] || [ "$burst" -ne 0 ]; then
-    exit 1
-fi
-if [ "$rc" -ne 0 ] || [ "$built" -eq 0 ]; then
+    printf '%s\n' "$issues" >&2
+    result=1
+elif [ "$rc" -ne 0 ] || [ "$built" -eq 0 ]; then
     printf 'editor exited %s without a successful build; log: %s\n' "$rc" "$log" >&2
-    exit 2
+    result=2
+    errors=1
+elif UNITY_EDITOR="$editor" "$root/tools/check-unity-lifecycle.sh"; then
+    lifecycle=ok
+else
+    result=$?
+    lifecycle=failed
+    errors=1
 fi
+
+printf 'errors:       %s\n' "$errors"
+printf 'burst:        %s\n' "$burst"
+printf 'diagnostics:  %s\n' "$diagnostic_count"
+printf 'lifecycle:    %s\n' "$lifecycle"
+printf 'unity:        %s\n' "$version"
+printf 'head:         %s\n' "$(git -C "$root" rev-parse HEAD)"
+exit "$result"

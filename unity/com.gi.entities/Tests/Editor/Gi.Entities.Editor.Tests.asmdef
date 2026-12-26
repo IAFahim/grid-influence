@@ -3,6 +3,7 @@
     "rootNamespace": "Gi.Entities.Editor.Tests",
     "references": [
         "BovineLabs.Core",
+        "Gi",
         "Gi.Entities",
         "Gi.Entities.Authoring",
         "Gi.Entities.Authoring.Bakers",
@@ -11,6 +12,7 @@
         "Gi.Entities.Tests.Authored",
         "Gi.Entities.Tests.Ecs",
         "Gi.Entities.Tests.Support",
+        "Gi.Validation",
         "Unity.Collections",
         "Unity.Entities",
         "Unity.Entities.Hybrid",
@@ -27,8 +29,6 @@
     "allowUnsafeCode": true,
     "overrideReferences": true,
     "precompiledReferences": [
-        "Gi.Validation.dll",
-        "Gi.dll",
         "nunit.framework.dll"
     ],
     "autoReferenced": false,

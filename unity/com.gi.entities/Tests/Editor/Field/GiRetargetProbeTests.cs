@@ -1,6 +1,6 @@
 using System.Linq;
 using System.Reflection;
-using System.Runtime.Versioning;
+using System.Runtime.CompilerServices;
 using NUnit.Framework;
 using UnityEngine;
 using GiWorld = Gi.World;
@@ -10,24 +10,24 @@ namespace Gi.Entities.Editor.Tests
     public sealed class GiRetargetProbeTests
     {
         [Test]
-        public void TheEditorLoadsTheCoreclrVariant()
+        public void TheEditorLoadsTheCompiledScripts()
         {
             var location = (typeof(GiWorld).Assembly.GetLoadedAssemblyPath() ?? string.Empty).Replace('\\', '/');
-            Assert.That(location, Does.Contain("/Plugins/Gi/coreclr/Gi.dll"), location);
+            Assert.That(location, Does.Contain("/ScriptAssemblies/Gi.dll"), location);
         }
 
         [Test]
-        public void NoReferenceEscapesToFramework10()
+        public void TheCoreReferencesTheEditorIntrinsics()
         {
-            var modern = typeof(GiWorld).Assembly.GetReferencedAssemblies().Where(r => r.Version.Major >= 10).Select(r => r.FullName).ToArray();
-            Assert.That(modern, Is.Empty);
+            var references = typeof(GiWorld).Assembly.GetReferencedAssemblies();
+            Assert.That(references.Any(r => r.Name == "System.Runtime.Intrinsics"), Is.True);
         }
 
         [Test]
-        public void TheRetargetedAssemblyClaimsNetstandard21()
+        public void TheHostCanAccessTheSharedRoot()
         {
-            var framework = typeof(GiWorld).Assembly.GetCustomAttribute<TargetFrameworkAttribute>()?.FrameworkName;
-            Assert.That(framework, Is.EqualTo(".NETStandard,Version=v2.1"));
+            var friends = typeof(GiWorld).Assembly.GetCustomAttributes<InternalsVisibleToAttribute>();
+            Assert.That(friends.Select(friend => friend.AssemblyName), Does.Contain("Gi.Entities"));
         }
 
         [Test]

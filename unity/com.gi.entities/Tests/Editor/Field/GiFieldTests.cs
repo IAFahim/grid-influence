@@ -258,11 +258,11 @@ namespace Gi.Entities.Editor.Tests
         public void TheRuntimePanelReportsWhatTheCardNamesAndNaWithoutAWorld()
         {
             var none = GiRuntimeFacts.Collect(null).ToDictionary(row => row.Key, row => row.Value);
-            foreach (var name in new[] { "Runtime", "Gi plugin", "Gi code path", "Gi version", "CPU", "Live Gi worlds", "Stamps used" })
+            foreach (var name in new[] { "Runtime", "Gi assembly", "Gi code path", "Gi version", "CPU", "Live Gi worlds", "Stamps used" })
                 Assert.That(none.ContainsKey(name), Is.True, name);
             Assert.That(none["Store bytes"], Is.EqualTo(GiRuntimeFacts.NotAvailable));
             Assert.That(none["Stamps used"], Is.EqualTo(GiRuntimeFacts.NotAvailable));
-            Assert.That(none["Gi plugin"], Does.Contain("Gi "));
+            Assert.That(none["Gi assembly"], Does.Contain("Gi "));
 
             using var fixture = Fixture("FieldFacts");
             var info = GiInspectorBoard.Find("FieldFacts");

@@ -2,6 +2,9 @@
     "name": "Gi.Entities.Tests.Corpus",
     "rootNamespace": "Gi.Entities.Tests.Corpus",
     "references": [
+        "Gi",
+        "Gi.Corpus",
+        "Gi.Entities",
         "UnityEngine.TestRunner"
     ],
     "includePlatforms": [],
@@ -9,8 +12,6 @@
     "allowUnsafeCode": false,
     "overrideReferences": true,
     "precompiledReferences": [
-        "Gi.dll",
-        "Gi.Corpus.dll",
         "nunit.framework.dll"
     ],
     "autoReferenced": false,

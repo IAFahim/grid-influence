@@ -1,3 +1,4 @@
+#if !NET
 using System.Runtime.InteropServices;
 
 namespace System.Runtime.InteropServices
@@ -63,6 +64,8 @@ namespace System.Diagnostics.CodeAnalysis
     }
 }
 
+#endif
+
 internal static class GiStopwatch
 {
     public static TimeSpan GetElapsedTime(long start)
@@ -74,4 +77,15 @@ internal static class GiStopwatch
     {
         return TimeSpan.FromSeconds((end - start) / (double)System.Diagnostics.Stopwatch.Frequency);
     }
+}
+
+internal static class GiFrameCpu
+{
+#if NET && ENABLE_CORECLR
+    internal static bool HardwareIntrinsics => System.Runtime.Intrinsics.Vector128.IsHardwareAccelerated;
+    internal static bool Avx2Supported => System.Runtime.Intrinsics.X86.Avx2.IsSupported;
+#else
+    internal static bool HardwareIntrinsics => false;
+    internal static bool Avx2Supported => false;
+#endif
 }

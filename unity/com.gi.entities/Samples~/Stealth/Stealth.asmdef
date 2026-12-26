@@ -2,6 +2,7 @@
     "name": "Gi.Entities.Samples.Stealth",
     "rootNamespace": "Gi.Entities.Samples.Stealth",
     "references": [
+        "Gi",
         "Gi.Entities",
         "Gi.Entities.Authoring",
         "Unity.Collections",

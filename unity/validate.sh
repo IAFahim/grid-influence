@@ -15,7 +15,7 @@ case $suite in
     *) printf '%s\n' "$usage" >&2; exit 2 ;;
 esac
 
-"$root/unity/build-plugins.sh" --check
+"$root/tools/sync-unity.sh" --check
 
 version=$(sed -n 's/^m_EditorVersion: //p' "$project/ProjectSettings/ProjectVersion.txt")
 [ -n "$version" ] || { printf 'missing ProjectVersion.txt\n' >&2; exit 2; }

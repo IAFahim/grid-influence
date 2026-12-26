@@ -2,6 +2,7 @@
     "name": "Gi.Entities.Samples.Stealth.Tests",
     "rootNamespace": "Gi.Entities.Samples.Stealth.Tests",
     "references": [
+        "Gi",
         "Gi.Entities",
         "Gi.Entities.Samples.Stealth",
         "Unity.Entities",

@@ -18,10 +18,9 @@ cp -- "$root/unity/quickstart/QuickStartCheck.cs" "$work/Assets/Editor/"
 cat >"$work/Assets/Editor/QuickStartCheck.asmdef" <<'JSON'
 {
     "name": "QuickStartCheck",
-    "references": ["Gi.Entities", "Gi.Entities.Authoring", "Unity.Entities", "Unity.Entities.Hybrid", "Unity.Collections", "Unity.Mathematics"],
+    "references": ["Gi", "Gi.Entities", "Gi.Entities.Authoring", "Unity.Entities", "Unity.Entities.Hybrid", "Unity.Collections", "Unity.Mathematics"],
     "includePlatforms": ["Editor"],
     "overrideReferences": true,
-    "precompiledReferences": ["Gi.dll"],
     "autoReferenced": false
 }
 JSON
@@ -31,7 +30,9 @@ import sys
 
 source, target, package = sys.argv[1:4]
 pins = json.load(open(source))["dependencies"]
-dependencies = {name: pins[name] for name in ("com.bovinelabs.anchor", "com.bovinelabs.core", "com.bovinelabs.quill", "com.unity.modules.audio")}
+integrations = ("com.bovinelabs.anchor", "com.bovinelabs.core", "com.bovinelabs.quill")
+dependencies = {name: pins[name] for name in integrations if name in pins}
+dependencies["com.unity.modules.audio"] = pins["com.unity.modules.audio"]
 dependencies["com.gi.entities"] = "file:" + package
 json.dump({"dependencies": dependencies}, open(target, "w"), indent=2)
 PY
@@ -44,7 +45,12 @@ timeout 1200 "$editor" -batchmode -nographics -projectPath "$work" -executeMetho
 rc=$?
 set -e
 grep -E 'QUICKSTART|error CS[0-9]+' "$log" | sort -u | head -20 || true
-if grep -q 'QUICKSTART OK' "$log"; then
+diagnostics=$("$root/tools/unity-diagnostics.sh" "$log")
+if [ -n "$diagnostics" ]; then
+    printf '%s\n' "$diagnostics" >&2
+    exit 1
+fi
+if [ "$rc" -eq 0 ] && grep -q 'QUICKSTART OK' "$log"; then
     printf 'quickstart: ok\n'
     exit 0
 fi

@@ -2,6 +2,7 @@
     "name": "Gi.Entities.Editor",
     "rootNamespace": "Gi.Entities.Editor",
     "references": [
+        "Gi",
         "Gi.Entities",
         "Gi.Entities.Authoring",
         "Gi.Entities.Presentation",

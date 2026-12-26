@@ -5,6 +5,10 @@ on:
     paths:
       - "unity/**"
       - "src/**"
+      - "tools/*.sh"
+      - "benchmarks/**"
+      - "tests/Gi.Tests/**"
+      - "samples/unity-demo/**"
       - "Directory.Build.props"
       - "Gi.slnx"
       - ".github/workflows/unity.yml"
@@ -13,6 +17,10 @@ on:
     paths:
       - "unity/**"
       - "src/**"
+      - "tools/*.sh"
+      - "benchmarks/**"
+      - "tests/Gi.Tests/**"
+      - "samples/unity-demo/**"
       - "Directory.Build.props"
       - "Gi.slnx"
       - ".github/workflows/unity.yml"
@@ -28,31 +36,14 @@ env:
   DOTNET_CLI_TELEMETRY_OPTOUT: 1
 
 jobs:
-  plugins:
+  sources:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd
         with:
           persist-credentials: false
-      - id: sdk
-        run: echo "version=$(sed -n 's/^sdk //p' unity/com.gi.entities/Plugins/Gi/manifest.txt)" >> "$GITHUB_OUTPUT"
-      - uses: actions/setup-dotnet@c2fa09f4bde5ebb9d1777cf28262a3eb3db3ced7
-        with:
-          dotnet-version: ${{ steps.sdk.outputs.version }}
-        env:
-          DOTNET_INSTALL_DIR: ${{ runner.temp }}/dotnet
-      - name: Assert the manifest SDK
-        run: |
-          export DOTNET_ROOT="${RUNNER_TEMP:?}/dotnet"
-          export PATH="$DOTNET_ROOT:$PATH"
-          wanted='${{ steps.sdk.outputs.version }}'
-          got="$(dotnet --version)"
-          printf 'dotnet %s, manifest sdk %s\n' "$got" "$wanted"
-          if [ "$got" != "$wanted" ]; then
-            printf '::error title=sdk-mismatch::dotnet --version resolved %s but unity/com.gi.entities/Plugins/Gi/manifest.txt pins %s, the runner image preinstall is shadowing actions/setup-dotnet\n' "$got" "$wanted"
-            exit 1
-          fi
-      - run: unity/build-plugins.sh --check
+      - run: tools/sync-unity.sh --check
+      - run: tools/test-unity-diagnostics.sh
 
   columns:
     runs-on: ubuntu-latest
