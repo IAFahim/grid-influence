@@ -488,9 +488,6 @@ internal static unsafe partial class TileBake
         int* bandLo, int* bandHi, int* bandWeight)
     {
         var end = phase + extent;
-        if (phase != 0 && end < 256)
-            return Band(origin, 0, 1, extent, tileLo, tileHi, bandLo, bandHi, bandWeight, 0);
-
         var full = end >> 8;
         var tail = end & 255;
         var live = 0;
@@ -500,6 +497,9 @@ internal static unsafe partial class TileBake
         }
         else
         {
+            if (full == 0)
+                return Band(origin, 0, 1, extent, tileLo, tileHi, bandLo, bandHi, bandWeight, live);
+
             live = Band(origin, 0, 1, 256 - phase, tileLo, tileHi, bandLo, bandHi, bandWeight, live);
             live = Band(origin, 1, full, 256, tileLo, tileHi, bandLo, bandHi, bandWeight, live);
         }
