@@ -3,7 +3,7 @@ internal static partial class FramePieces
     private const int PiecesPerThread = 8;
 
     [Unity.Scripting.LifecycleManagement.AutoStaticsCleanup]
-    private static Thread[]? _workers;
+    private static Thread?[]? _workers;
     [Unity.Scripting.LifecycleManagement.AutoStaticsCleanup]
     private static int _threads;
     [Unity.Scripting.LifecycleManagement.AutoStaticsCleanup]
@@ -23,7 +23,7 @@ internal static partial class FramePieces
     {
         Stop();
         _threads = threads;
-        _workers = new Thread[threads - 1];
+        _workers = new Thread?[threads - 1];
         for (var t = 1; t < threads; t++)
         {
             var worker = new Thread(Work) { IsBackground = true, Name = "gi-piece-" + t };

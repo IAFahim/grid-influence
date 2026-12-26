@@ -43,6 +43,7 @@ jobs:
         with:
           persist-credentials: false
       - run: tools/sync-unity.sh --check
+      - run: tools/test-unity-diagnostics.sh
 
   columns:
     runs-on: ubuntu-latest

@@ -45,7 +45,7 @@ timeout 1200 "$editor" -batchmode -nographics -projectPath "$work" -executeMetho
 rc=$?
 set -e
 grep -E 'QUICKSTART|error CS[0-9]+' "$log" | sort -u | head -20 || true
-diagnostics=$(awk '/com[.]gi[.]entities[/\\@].*: (warning|error) [A-Z]+[0-9]+:/ {print}' "$log" | sort -u)
+diagnostics=$("$root/tools/unity-diagnostics.sh" "$log")
 if [ -n "$diagnostics" ]; then
     printf '%s\n' "$diagnostics" >&2
     exit 1

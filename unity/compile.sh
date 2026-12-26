@@ -28,6 +28,7 @@ set -e
 
 errors=$(grep -cE 'error CS[0-9]+' "$log" || true)
 burst=$(grep -c 'Burst error' "$log" || true)
+diagnostics=$("$root/tools/unity-diagnostics.sh" "$log")
 built=0
 if grep -q 'Tundra build success' "$log"; then
     built=1
@@ -40,16 +41,20 @@ elif grep -q '^MSBuild project cache:' "$log" &&
 fi
 
 grep -E 'error CS[0-9]+' "$log" | sort -u | head -40 || true
-grep 'Burst error' "$log" | sort -u | head -40 || true
+if [ -n "$diagnostics" ]; then
+    printf '%s\n' "$diagnostics" >&2
+fi
 printf 'errors:    %s\n' "$errors"
 printf 'burst:     %s\n' "$burst"
 printf 'unity:     %s\n' "$version"
 printf 'head:      %s\n' "$(git -C "$root" rev-parse HEAD)"
 
-if [ "$errors" -ne 0 ] || [ "$burst" -ne 0 ]; then
+if [ "$errors" -ne 0 ] || [ "$burst" -ne 0 ] || [ -n "$diagnostics" ]; then
     exit 1
 fi
 if [ "$rc" -ne 0 ] || [ "$built" -eq 0 ]; then
     printf 'editor exited %s without a successful build; log: %s\n' "$rc" "$log" >&2
     exit 2
 fi
+
+UNITY_EDITOR="$editor" "$root/tools/check-unity-lifecycle.sh"
