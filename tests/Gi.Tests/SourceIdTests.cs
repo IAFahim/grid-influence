@@ -118,4 +118,60 @@ public sealed class SourceIdTests : IDisposable
         Assert.False(World.TryGetSourceSpec(_world, retired, out _));
         Assert.False(World.TryGetSourceSpec(_world, final, out _));
     }
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public unsafe void ClearingAWorldDoesNotReissueRetiredSlotGenerations(bool batch)
+    {
+        var first = World.Place(_world, _layer, 10f, 10f, _stamp, 1);
+        var sources = &World.GetContext(_world)->Sources;
+        sources->Gen[(int)first.Slot] = uint.MaxValue - 1;
+        sources->GenFloor.Pointer[(int)first.Slot] = uint.MaxValue - 1;
+        Assert.Equal(World.WriteStatus.Applied,
+            World.Remove(_world, new World.SourceId(first.Slot, uint.MaxValue - 1)));
+        var retired = World.Place(_world, _layer, 12f, 12f, _stamp, 1);
+        Assert.Equal(first.Slot, retired.Slot);
+        Assert.Equal(uint.MaxValue, retired.Generation);
+        World.Process(_world);
+        World.Clear(_world);
+
+        World.SourceId Place(float x, float y)
+        {
+            if (!batch)
+            {
+                var id = World.Place(_world, _layer, x, y, _stamp, 1, out var status);
+                Assert.Equal(World.WriteStatus.Applied, status);
+                return id;
+            }
+            World.SourceCommand[] commands = [World.SourceCommand.Place(_layer, x, y, _stamp, 1)];
+            var results = new World.SourceResult[1];
+            Assert.Equal(World.BatchStatus.Applied, World.ApplyBatch(_world, commands, results));
+            Assert.Equal(World.SourceResultStatus.Applied, results[0].Status);
+            return results[0].SourceId;
+        }
+
+        var afterClear = Place(15f, 15f);
+        Assert.Equal(World.WriteStatus.Applied, World.Remove(_world, afterClear));
+        var replacement = Place(20f, 20f);
+        var neighbor = Place(40f, 40f);
+        World.Process(_world);
+        var hash = World.LayerHash(_world, 0, _layer);
+        var staleWrite = World.Move(_world, first, 30f, 30f);
+        var retiredWrite = World.Remove(_world, retired);
+        World.Process(_world);
+        Assert.True(staleWrite == World.WriteStatus.StaleSource && retiredWrite == World.WriteStatus.StaleSource,
+            $"Clear reissued {afterClear} then {replacement}; first {first}; stale move={staleWrite}, retired remove={retiredWrite}");
+        Assert.NotEqual(default, afterClear);
+        Assert.NotEqual(first.Slot, afterClear.Slot);
+        Assert.NotEqual(first.Slot, replacement.Slot);
+        Assert.False(World.TryGetSourceSpec(_world, first, out _));
+        Assert.False(World.TryGetSourceSpec(_world, retired, out _));
+        Assert.True(World.TryGetSourceSpec(_world, replacement, out var replacementSpec));
+        Assert.Equal(20f, replacementSpec.X);
+        Assert.Equal(20f, replacementSpec.Y);
+        Assert.True(World.TryGetSourceSpec(_world, neighbor, out var neighborSpec));
+        Assert.Equal(40f, neighborSpec.X);
+        Assert.Equal(40f, neighborSpec.Y);
+        Assert.Equal(hash, World.LayerHash(_world, 0, _layer));
+    }
 }

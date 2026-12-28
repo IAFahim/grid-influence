@@ -45,9 +45,11 @@ public static unsafe partial class World
         var s = &w->Sources;
         if (!s->Free.TryPop(out var i))
         {
-            if (s->Count >= MaxSourceSlots) return SourceResultStatus.SourceLimitReached;
-            if (s->Count == s->Slots) EnsureSourceCapacity(root, s, w, s->Count + 1);
-            i = s->Count++;
+            i = s->Count;
+            while (i < s->Issued && s->GenFloor.Pointer[i] == uint.MaxValue) i++;
+            if (i >= MaxSourceSlots) return SourceResultStatus.SourceLimitReached;
+            if (i == s->Slots) EnsureSourceCapacity(root, s, w, i + 1);
+            s->Count = i + 1;
             if (s->Count > s->Issued) s->Issued = s->Count;
         }
 
@@ -205,9 +207,11 @@ public static unsafe partial class World
         var s = &w->Sources;
         if (!s->Free.TryPop(out var i))
         {
-            if (s->Count >= MaxSourceSlots) return SourceResultStatus.SourceLimitReached;
-            if (s->Count == s->Slots) EnsureSourceCapacity(s, w, s->Count + 1);
-            i = s->Count++;
+            i = s->Count;
+            while (i < s->Issued && s->GenFloor.Pointer[i] == uint.MaxValue) i++;
+            if (i >= MaxSourceSlots) return SourceResultStatus.SourceLimitReached;
+            if (i == s->Slots) EnsureSourceCapacity(s, w, i + 1);
+            s->Count = i + 1;
             if (s->Count > s->Issued) s->Issued = s->Count;
         }
 
