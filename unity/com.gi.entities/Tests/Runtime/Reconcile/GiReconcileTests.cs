@@ -201,6 +201,61 @@ namespace Gi.Entities.Tests
         }
 
         [Test]
+        public void APlacedEmitterBecomingAPrefabRemovesOnlyItsSource()
+        {
+            using var fixture = new GiEcsFixture();
+            fixture.SetStandardProfile();
+            var neighbor = fixture.CreateEmitter(0, 0, 4, 40f, 40f);
+            fixture.Tick(2);
+            fixture.Complete();
+            var world = fixture.Frame.World;
+            var neighborId = fixture.Manager.GetComponentData<GiSource>(neighbor).Id;
+            Assert.That(GiWorld.TryGetSourceSpec(world, neighborId, out var neighborSpec), Is.True);
+            var neighborHash = EmptyHash(fixture, 0);
+
+            var entity = fixture.CreateEmitter(0, 0, 6, 30f, 30f);
+            fixture.Tick(2);
+            fixture.Complete();
+            var oldId = fixture.Manager.GetComponentData<GiSource>(entity).Id;
+            Assert.That(GiWorld.TryGetSourceSpec(world, oldId, out var originalSpec), Is.True);
+            var bothHash = EmptyHash(fixture, 0);
+            Assert.That(bothHash, Is.Not.EqualTo(neighborHash));
+
+            fixture.Manager.AddComponent<Prefab>(entity);
+            fixture.Tick(2);
+            fixture.Complete();
+            Assert.That(fixture.Manager.HasComponent<GiSource>(entity), Is.True);
+            Assert.That(fixture.Manager.GetComponentData<GiSource>(entity).Placed, Is.False);
+            Assert.That(GiWorld.TryGetSourceSpec(world, oldId, out _), Is.False);
+            Assert.That(EmptyHash(fixture, 0), Is.EqualTo(neighborHash));
+            Assert.That(fixture.Manager.GetComponentData<GiSource>(neighbor).Id, Is.EqualTo(neighborId));
+            Assert.That(GiWorld.TryGetSourceSpec(world, neighborId, out var whilePrefab), Is.True);
+            Assert.That(whilePrefab, Is.EqualTo(neighborSpec));
+
+            fixture.Manager.RemoveComponent<Prefab>(entity);
+            fixture.Tick(2);
+            fixture.Complete();
+            var restoredId = fixture.Manager.GetComponentData<GiSource>(entity).Id;
+            Assert.That(restoredId, Is.Not.EqualTo(oldId));
+            Assert.That(GiWorld.TryGetSourceSpec(world, oldId, out _), Is.False);
+            Assert.That(GiWorld.TryGetSourceSpec(world, restoredId, out var restoredSpec), Is.True);
+            Assert.That(restoredSpec, Is.EqualTo(originalSpec));
+            Assert.That(EmptyHash(fixture, 0), Is.EqualTo(bothHash));
+            Assert.That(fixture.Manager.GetComponentData<GiSource>(neighbor).Id, Is.EqualTo(neighborId));
+
+            fixture.Manager.DestroyEntity(entity);
+            fixture.Tick(2);
+            fixture.Complete();
+            Assert.That(fixture.Manager.Exists(entity), Is.False);
+            Assert.That(GiWorld.TryGetSourceSpec(world, restoredId, out _), Is.False);
+            Assert.That(GiWorld.TryGetSourceSpec(world, oldId, out _), Is.False);
+            Assert.That(EmptyHash(fixture, 0), Is.EqualTo(neighborHash));
+            Assert.That(fixture.Manager.GetComponentData<GiSource>(neighbor).Id, Is.EqualTo(neighborId));
+            Assert.That(GiWorld.TryGetSourceSpec(world, neighborId, out var afterDestroy), Is.True);
+            Assert.That(afterDestroy, Is.EqualTo(neighborSpec));
+        }
+
+        [Test]
         public void ADestroyedEmitterIsRemovedFromGiThenItsCleanupGoesAway()
         {
             using var fixture = new GiEcsFixture();

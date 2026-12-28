@@ -15,6 +15,7 @@ namespace Gi.Entities
         [ReadOnly] public ComponentTypeHandle<GiOriented> Oriented;
         [ReadOnly] public ComponentTypeHandle<GiScaled> Scaled;
         [ReadOnly] public ComponentTypeHandle<Disabled> Disabled;
+        [ReadOnly] public ComponentTypeHandle<Prefab> Prefabs;
         [ReadOnly] public ComponentTypeHandle<LocalTransform> Transforms;
         [ReadOnly] public ComponentTypeHandle<LocalToWorld> Matrices;
         [ReadOnly] public ComponentTypeHandle<Parent> Parents;
@@ -49,7 +50,7 @@ namespace Gi.Entities
             var sources = chunk.GetNativeArray(ref Sources);
             var emitters = hasEmitter ? chunk.GetNativeArray(ref Emitters) : default;
             var enabled = hasEmitter ? chunk.GetEnabledMask(ref Emitters) : default;
-            var disabled = chunk.Has(ref Disabled);
+            var disabled = chunk.Has(ref Disabled) || chunk.Has(ref Prefabs);
             var ramps = chunk.Has(ref Ramps) ? chunk.GetNativeArray(ref Ramps) : default;
             var oriented = chunk.Has(ref Oriented);
             var scaled = chunk.Has(ref Scaled);
