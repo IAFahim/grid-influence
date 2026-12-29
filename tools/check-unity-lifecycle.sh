@@ -39,11 +39,10 @@ for reference in "$references"/*.dll; do
     args+=("-r:$reference")
 done
 
-for folder in Runtime/Gi Runtime/Gi.Validation Tests/Gi.Corpus Tests/GiBenchmarks; do
-    name=${folder#*/}
-    sources=unity/com.gi.entities/$folder
+for name in Gi Gi.Validation Gi.Corpus GiBenchmarks; do
+    sources=unity/com.gi.entities/$name
     links=()
-    if [[ $folder == Tests/* ]]; then
+    if [[ $name == Gi.Corpus || $name == GiBenchmarks ]]; then
         links+=("-r:$out/Gi.dll")
     fi
     "$host" "$compiler" "${args[@]}" @"$sources/csc.rsp" "${links[@]}" -out:"$out/$name.dll" "$sources/"*.cs
