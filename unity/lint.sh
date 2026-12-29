@@ -15,8 +15,32 @@ import re
 import sys
 
 package = sys.argv[1]
-production = ["Runtime", "Presentation", "Authoring", "Editor", "Netcode"]
-unity_free = [os.path.join("Runtime", "Columns"), os.path.join("Tests", "Support")]
+production = [
+    "Gi",
+    "Gi.Validation",
+    "Gi.Entities",
+    "Gi.Entities.Presentation",
+    "Gi.Entities.Quill",
+    "Gi.Entities.Authoring",
+    "Gi.Entities.Authoring.Bakers",
+    "Gi.Entities.Editor",
+    "Gi.Entities.Editor.Studio",
+    "Gi.Entities.Netcode",
+]
+tests = [
+    "Gi.Corpus",
+    "GiBenchmarks",
+    "Gi.Entities.Tests",
+    "Gi.Entities.Editor.Tests",
+    "Gi.Entities.Tests.Authored",
+    "Gi.Entities.Tests.Corpus",
+    "Gi.Entities.Tests.Ecs",
+    "Gi.Entities.Netcode.Tests",
+    "Gi.Entities.Performance",
+    "Gi.Entities.Tests.Support",
+]
+runtime = ("Gi/", "Gi.Validation/", "Gi.Entities/")
+unity_free = [os.path.join("Gi.Entities", "Columns"), "Gi.Entities.Tests.Support"]
 unity_name = re.compile(r"\bUnity(?:Engine|Editor)?\b\s*[.;]")
 linq_name = re.compile(r"\bSystem\s*\.\s*Linq\b")
 debug_name = re.compile(r"\bUnityEngine\s*\.\s*Debug\b|\bDebug\s*\.\s*Log(?:Warning|Error|Exception|Format)?\s*\(")
@@ -102,7 +126,7 @@ def within(path, folders):
 findings = set()
 checked = 0
 seen = set()
-for folder in production + ["Tests"]:
+for folder in production + tests:
     for path in files(folder):
         if path in seen:
             continue
@@ -116,7 +140,7 @@ for folder in production + ["Tests"]:
         if in_production:
             for line in comments:
                 findings.add((relative, line, "no-comments", "production code carries no comments"))
-        if relative.startswith("Runtime/"):
+        if relative.startswith(runtime):
             for number, source in enumerate(code.split("\n"), 1):
                 if linq_name.search(source):
                     findings.add((relative, number, "no-linq", "System.Linq is not allowed in Runtime"))

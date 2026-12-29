@@ -290,7 +290,7 @@ namespace Gi.Entities.Editor.Tests
                 data.ApplyModifiedPropertiesWithoutUndo();
                 GiProfileExport.Write(directory);
                 var json = File.ReadAllText(Path.Combine(directory, "samples.json"));
-                var fixture = AssetDatabase.LoadAssetAtPath<TextAsset>("Packages/com.gi.entities/Tests/Editor/Profile/Beacon.samples.json");
+                var fixture = AssetDatabase.LoadAssetAtPath<TextAsset>("Packages/com.gi.entities/Gi.Entities.Editor.Tests/Profile/Beacon.samples.json");
                 Assert.That(JsonUtility.ToJson(JsonUtility.FromJson<GiSampleDocument>(json)),
                     Is.EqualTo(JsonUtility.ToJson(JsonUtility.FromJson<GiSampleDocument>(fixture.text))));
             });
@@ -301,7 +301,7 @@ namespace Gi.Entities.Editor.Tests
         {
             GiProfileExport.Save(_path, _profile, _world);
             var first = File.ReadAllBytes(_path);
-            var fixture = AssetDatabase.LoadAssetAtPath<TextAsset>("Packages/com.gi.entities/Tests/Editor/Profile/Beacon.json");
+            var fixture = AssetDatabase.LoadAssetAtPath<TextAsset>("Packages/com.gi.entities/Gi.Entities.Editor.Tests/Profile/Beacon.json");
             using var stream = new MemoryStream(fixture.bytes);
             var expected = (GiProfileDocument)new DataContractJsonSerializer(typeof(GiProfileDocument)).ReadObject(stream);
             Assert.That(first, Is.EqualTo(expected.Encode()));
