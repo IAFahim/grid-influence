@@ -55,6 +55,7 @@ namespace Gi.Entities
                 Oriented = state.GetComponentTypeHandle<GiOriented>(true),
                 Scaled = state.GetComponentTypeHandle<GiScaled>(true),
                 Disabled = state.GetComponentTypeHandle<Disabled>(true),
+                Prefabs = state.GetComponentTypeHandle<Prefab>(true),
                 Transforms = state.GetComponentTypeHandle<LocalTransform>(true),
                 Matrices = state.GetComponentTypeHandle<LocalToWorld>(true),
                 Parents = state.GetComponentTypeHandle<Parent>(true),
@@ -120,6 +121,7 @@ namespace Gi.Entities
             _view.Oriented.Update(ref state);
             _view.Scaled.Update(ref state);
             _view.Disabled.Update(ref state);
+            _view.Prefabs.Update(ref state);
             _view.Transforms.Update(ref state);
             _view.Matrices.Update(ref state);
             _view.Parents.Update(ref state);
