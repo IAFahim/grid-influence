@@ -1357,8 +1357,13 @@ public static unsafe partial class World
     public static void QueryRegion(
         byte world, byte grid, byte layer, int x, int y, int width, int height, short* destination)
     {
+        if (width <= 0 || height <= 0 || destination == null) return;
         var w = GetContext(world);
-        if (w == null || grid >= w->GridCount || layer >= w->LayerCount || width <= 0 || height <= 0) return;
+        if (w == null || grid >= w->GridCount || layer >= w->LayerCount)
+        {
+            for (var r = 0; r < height; r++) FillRun(destination + (long)r * width, width);
+            return;
+        }
 
         var g = w->Grids + grid;
         var ld = g->Layers + layer;
@@ -1444,7 +1449,7 @@ public static unsafe partial class World
         if (Vector256.IsHardwareAccelerated)
         {
             var i = 0;
-            for (; i + 16 <= count; i += 16) Vector256<short>.Zero.Store(destination + i);
+            for (; i <= count - 16; i += 16) Vector256<short>.Zero.Store(destination + i);
             for (; i < count; i++) destination[i] = 0;
             return;
         }
@@ -1452,7 +1457,7 @@ public static unsafe partial class World
         if (Vector128.IsHardwareAccelerated)
         {
             var i = 0;
-            for (; i + 8 <= count; i += 8) StoreShorts(destination + i, Vector128<short>.Zero);
+            for (; i <= count - 8; i += 8) StoreShorts(destination + i, Vector128<short>.Zero);
             for (; i < count; i++) destination[i] = 0;
             return;
         }
