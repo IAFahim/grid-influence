@@ -131,12 +131,21 @@ public static unsafe partial class World
             out float hitX, out float hitY, out short value)
         {
             value = 0;
-            var length = MathF.Sqrt(dirX * dirX + dirY * dirY);
+            var lengthSquared = dirX * dirX + dirY * dirY;
             hitX = x;
             hitY = y;
-            if (Size == 0 || !float.IsFinite(x) || !float.IsFinite(y) || !(length > 0f) || !float.IsFinite(length) ||
-                !(maxDistance >= 0f)) return false;
+            if (Size == 0 || !float.IsFinite(x) || !float.IsFinite(y) || !(maxDistance >= 0f)) return false;
+            if (!(lengthSquared >= 1.17549435e-38f) || !float.IsFinite(lengthSquared))
+            {
+                if (!float.IsFinite(dirX) || !float.IsFinite(dirY)) return false;
+                var scale = MathF.Max(MathF.Abs(dirX), MathF.Abs(dirY));
+                if (!(scale > 0f)) return false;
+                dirX /= scale;
+                dirY /= scale;
+                lengthSquared = dirX * dirX + dirY * dirY;
+            }
 
+            var length = MathF.Sqrt(lengthSquared);
             var ux = dirX / length;
             var uy = dirY / length;
             hitX = x + ux * maxDistance;
@@ -155,6 +164,10 @@ public static unsafe partial class World
             var deltaY = stepY != 0 ? 1f / MathF.Abs(uy) : float.PositiveInfinity;
             var nextX = stepX > 0 ? (cx + 1 - px) * deltaX : stepX < 0 ? (px - cx) * deltaX : float.PositiveInfinity;
             var nextY = stepY > 0 ? (cy + 1 - py) * deltaY : stepY < 0 ? (py - cy) * deltaY : float.PositiveInfinity;
+            if (stepX != 0 && float.IsPositiveInfinity(deltaX))
+                nextX = (stepX > 0 ? cx + 1 - px : px - cx) / MathF.Abs(ux);
+            if (stepY != 0 && float.IsPositiveInfinity(deltaY))
+                nextY = (stepY > 0 ? cy + 1 - py : py - cy) / MathF.Abs(uy);
             var t = 0f;
             var tileX = -1;
             var tileY = -1;

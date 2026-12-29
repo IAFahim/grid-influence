@@ -297,6 +297,67 @@ public unsafe class FieldTierApiTests
         }
     }
 
+    [Theory]
+    [InlineData(1e20f)]
+    [InlineData(1e-23f)]
+    [InlineData(float.MaxValue)]
+    [InlineData(1e-20f)]
+    public void RaycastDirectionMagnitudeDoesNotChangeAnAxisRay(float magnitude)
+    {
+        var w = World.New();
+        try
+        {
+            var grid = Grid.New(w, 6, 0f, 0f, 64f);
+            var layer = Layer.New(w, Layer.Precision.Cell);
+            World.Place(w, layer, 32f, 32f, Stamp.Wall(w, 6, 2, 3, 100), 1);
+            World.Process(w);
+            var view = World.View(w, grid, layer);
+            Assert.True(view.Raycast(32.5f, 45.5f, 0f, -1f, 30f, 100, out var x, out var y, out var value));
+            Assert.Equal((32.5f, 33f, (short)100), (x, y, value));
+            Assert.True(view.Raycast(32.5f, 45.5f, 0f, -magnitude, 30f, 100, out var scaledX, out var scaledY, out var scaledValue));
+            Assert.Equal((x, y, value), (scaledX, scaledY, scaledValue));
+            Assert.True(view.Raycast(20.5f, 45.5f, 1f, -1f, 30f, 100, out x, out y, out value));
+            Assert.True(view.Raycast(20.5f, 45.5f, magnitude, -magnitude, 30f, 100, out scaledX, out scaledY, out scaledValue));
+            Assert.Equal((x, y, value), (scaledX, scaledY, scaledValue));
+            Assert.False(view.Raycast(32.5f, 45.5f, 0f, -magnitude, 9f, 100, out _, out _, out _));
+            Assert.False(view.Raycast(32.5f, 45.5f, 0f, 0f, 30f, 100, out _, out _, out _));
+            Assert.False(view.Raycast(32.5f, 45.5f, 0f, float.NaN, 30f, 100, out _, out _, out _));
+            Assert.False(view.Raycast(32.5f, 45.5f, 0f, float.PositiveInfinity, 30f, 100, out _, out _, out _));
+        }
+        finally
+        {
+            World.Free(w);
+        }
+    }
+
+    [Theory]
+    [InlineData(1f, 1e-40f, 9f)]
+    [InlineData(1f, 1e-40f, 30f)]
+    [InlineData(1e20f, 1e-20f, 9f)]
+    [InlineData(1e20f, 1e-20f, 30f)]
+    public void RaycastTinyNegativeAxisAtCellBoundaryDoesNotProduceNaN(float major, float minor, float distance)
+    {
+        var w = World.New();
+        try
+        {
+            var grid = Grid.New(w, 6, 0f, 0f, 64f);
+            var layer = Layer.New(w, Layer.Precision.Cell);
+            World.Place(w, layer, 32f, 32f, Stamp.Wall(w, 6, 2, 3, 100), 1);
+            World.Process(w);
+            var view = World.View(w, grid, layer);
+            Assert.False(view.Raycast(32.5f, 45f, 1f, 0f, distance, 100, out var x, out var y, out var value));
+            Assert.False(view.Raycast(32.5f, 45f, major, -minor, distance, 100, out var sx, out var sy, out var sv));
+            Assert.Equal((x, y, value), (sx, sy, sv));
+            Assert.False(view.Raycast(45f, 32.5f, 0f, 1f, distance, 100, out x, out y, out value));
+            Assert.False(view.Raycast(45f, 32.5f, -minor, major, distance, 100, out sx, out sy, out sv));
+            Assert.Equal((x, y, value), (sx, sy, sv));
+        }
+        finally
+        {
+            World.Free(w);
+        }
+    }
+
     [Fact]
     public void RaycastStopsAtTheWallCoreOrItsFringeByThreshold()
     {
