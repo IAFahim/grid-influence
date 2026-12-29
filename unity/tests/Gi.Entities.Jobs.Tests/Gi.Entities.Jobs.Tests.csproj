@@ -25,7 +25,7 @@
   <ItemGroup>
     <ProjectReference Include="..\..\..\src\Gi\Gi.csproj" />
     <ProjectReference Include="..\..\..\src\Gi.Columns\Gi.Columns.csproj" />
-    <Compile Include="..\..\com.gi.entities\Runtime\GiProcessSystem.cs;..\..\com.gi.entities\Runtime\GiFrame.cs;..\..\com.gi.entities\Runtime\GiGuard.cs;..\..\com.gi.entities\Runtime\GiMarkers.cs;..\..\com.gi.entities\Runtime\GiRuntime.Fences.cs;..\..\com.gi.entities\Runtime\GiRuntimeConfig.cs;..\..\com.gi.entities\Runtime\GiSystemGroup.cs;..\..\com.gi.entities\Runtime\GiWorlds.cs" Link="Runtime\%(Filename)%(Extension)" />
+    <Compile Include="..\..\com.gi.entities\Gi.Entities\GiProcessSystem.cs;..\..\com.gi.entities\Gi.Entities\GiFrame.cs;..\..\com.gi.entities\Gi.Entities\GiGuard.cs;..\..\com.gi.entities\Gi.Entities\GiMarkers.cs;..\..\com.gi.entities\Gi.Entities\GiRuntime.Fences.cs;..\..\com.gi.entities\Gi.Entities\GiRuntimeConfig.cs;..\..\com.gi.entities\Gi.Entities\GiSystemGroup.cs;..\..\com.gi.entities\Gi.Entities\GiWorlds.cs" Link="Runtime\%(Filename)%(Extension)" />
   </ItemGroup>
 
 </Project>

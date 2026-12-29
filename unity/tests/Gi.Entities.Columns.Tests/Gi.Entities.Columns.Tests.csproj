@@ -10,10 +10,10 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <Compile Include="../../com.gi.entities/Editor/Profile/GiProfileDocument.cs" Link="GiProfileDocument.cs" />
-    <Compile Include="../../com.gi.entities/Editor/Samples/GiSampleDocument.cs" Link="GiSampleDocument.cs" />
-    <None Include="../../com.gi.entities/Tests/Editor/Profile/Beacon.samples.json" Link="Beacon.samples.json" CopyToOutputDirectory="PreserveNewest" />
-    <None Include="../../com.gi.entities/Tests/Editor/Profile/Beacon.json" Link="Beacon.json" CopyToOutputDirectory="PreserveNewest" />
+    <Compile Include="../../com.gi.entities/Gi.Entities.Editor/Profile/GiProfileDocument.cs" Link="GiProfileDocument.cs" />
+    <Compile Include="../../com.gi.entities/Gi.Entities.Editor/Samples/GiSampleDocument.cs" Link="GiSampleDocument.cs" />
+    <None Include="../../com.gi.entities/Gi.Entities.Editor.Tests/Profile/Beacon.samples.json" Link="Beacon.samples.json" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../../com.gi.entities/Gi.Entities.Editor.Tests/Profile/Beacon.json" Link="Beacon.json" CopyToOutputDirectory="PreserveNewest" />
     <PackageReference Include="Microsoft.NET.Test.Sdk" Version="18.9.0" />
     <PackageReference Include="xunit" Version="2.9.3" />
     <PackageReference Include="xunit.runner.visualstudio" Version="3.1.5">
@@ -27,7 +27,7 @@
     <ProjectReference Include="..\..\..\src\Gi.Validation\Gi.Validation.csproj" />
     <ProjectReference Include="..\..\..\src\Gi.Columns\Gi.Columns.csproj" />
     <ProjectReference Include="..\Gi.Corpus\Gi.Corpus.csproj" />
-    <Compile Include="..\..\com.gi.entities\Tests\Support\**\*.cs" Link="Support\%(RecursiveDir)%(Filename)%(Extension)" />
+    <Compile Include="..\..\com.gi.entities\Gi.Entities.Tests.Support\**\*.cs" Link="Support\%(RecursiveDir)%(Filename)%(Extension)" />
   </ItemGroup>
 
 </Project>
