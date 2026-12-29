@@ -320,6 +320,42 @@ public sealed class ColumnSenseTests : IDisposable
     }
 
     [Fact]
+    public unsafe void NearestFoundMaskDistinguishesSaturatedMatchFromMissingCell()
+    {
+        var layer = Layer.New(_world);
+        var stamp = Stamp.Box(_world, 4, 4, sbyte.MinValue);
+        for (var i = 0; i < 17; i++)
+            Assert.NotEqual(default, World.Place(_world, layer, 10.5f, 10.5f, stamp, 16));
+        World.Process(_world);
+        Assert.Equal(short.MinValue, World.Query(_world, 0, layer, 10, 10));
+
+        const int count = 7;
+        var xs = stackalloc float[count] { 10.5f, 10f, 10.5f, -1f, 25.5f, 25.5f, 10.5f };
+        var ys = stackalloc float[count] { 10.5f, 10f, 10.5f, 10.5f, 25.5f, 25.5f, 10.5f };
+        var reaches = stackalloc float[count] { 0f, 0f, 0f, 0f, 0f, 0f, 16f };
+        var thresholds = stackalloc short[count]
+            { short.MinValue, short.MinValue, short.MinValue + 1, short.MinValue, 0, 1, short.MinValue };
+        var values = stackalloc short[count];
+        var nearestXs = stackalloc float[count];
+        var nearestYs = stackalloc float[count];
+        var found = ulong.MaxValue;
+
+        Assert.Equal(World.ReadStatus.Partial, World.SenseNearestColumn(_world, layer, xs, ys, reaches,
+            thresholds, count, values, nearestXs, nearestYs, &found));
+        var expectedValues = stackalloc short[count]
+            { short.MinValue, short.MinValue, short.MinValue, short.MinValue, 0, short.MinValue, short.MinValue };
+        var expected = stackalloc float[count] { 10.5f, 10.5f, 10.5f, 0f, 25.5f, 25.5f, 10.5f };
+        for (var i = 0; i < count; i++)
+        {
+            Assert.Equal(expectedValues[i], values[i]);
+            Assert.Equal(expected[i], nearestXs[i]);
+            Assert.Equal(expected[i], nearestYs[i]);
+        }
+
+        Assert.Equal(0b1010011ul, found);
+    }
+
+    [Fact]
     public unsafe void BatchSensing_RejectsInvalidWorldLayerAndNullBuffers()
     {
         Span<float> xs = stackalloc float[2];

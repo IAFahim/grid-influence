@@ -265,23 +265,25 @@ public static unsafe partial class World
     public static bool TrySenseNearest(byte world, byte layer, float x, float y, float reach, short threshold,
         out short value, out float nearestX, out float nearestY)
     {
-        fixed (GiRoot* root = &Runtime.Root) return TrySenseNearest(root, world, layer, x, y, reach, threshold, out value, out nearestX, out nearestY);
+        fixed (GiRoot* root = &Runtime.Root) return TrySenseNearest(root, world, layer, x, y, reach, threshold, out value, out nearestX, out nearestY, out _);
     }
     [MethodImpl(Jit.Hot)]
     internal static bool TrySenseNearest(GiRoot* root, byte world, byte layer, float x, float y, float reach, short threshold,
-        out short value, out float nearestX, out float nearestY)
+        out short value, out float nearestX, out float nearestY, out bool matched)
     {
+        matched = false;
         value = short.MinValue;
         nearestX = 0;
         nearestY = 0;
         var w = GetContext(root, world);
         if (w == null || layer >= w->LayerCount) return false;
-        return TrySenseNearest(w, layer, x, y, reach, threshold, out value, out nearestX, out nearestY);
+        return TrySenseNearest(w, layer, x, y, reach, threshold, out value, out nearestX, out nearestY, out matched);
     }
     [MethodImpl(Jit.Hot)]
     private static bool TrySenseNearest(WorldCtx* w, byte layer, float x, float y, float reach, short threshold,
-        out short value, out float nearestX, out float nearestY)
+        out short value, out float nearestX, out float nearestY, out bool matched)
     {
+        matched = false;
         value = short.MinValue;
         nearestX = 0;
         nearestY = 0;
@@ -304,6 +306,7 @@ public static unsafe partial class World
                     originCells.Page[(disk.Cy & local) * TileBake.TileSize + (disk.Cx & local)];
                 if (nearest >= threshold)
                 {
+                    matched = true;
                     value = nearest;
                     nearestX = g->OriginX + ((disk.Cx << 8) + 128) / (float)g->ScaleQ8;
                     nearestY = g->OriginY + ((disk.Cy << 8) + 128) / (float)g->ScaleQ8;
@@ -340,6 +343,7 @@ public static unsafe partial class World
             nearestY = y;
             return complete;
         }
+        matched = true;
         value = Cell(g, layer, bx, by);
         nearestX = g->OriginX + ((bx << 8) + 128) / (float)g->ScaleQ8;
         nearestY = g->OriginY + ((by << 8) + 128) / (float)g->ScaleQ8;

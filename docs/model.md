@@ -382,7 +382,7 @@ before reading command payloads, writing
   source bit-exactly via `TrySense`), and `SenseGradientColumn`, `SenseAreaColumn`,
   `SenseMaxColumn`, and `SenseNearestColumn` provide the matching columnar forms for
   `TrySenseGradient`, `TrySenseArea`, `TrySenseMax`, and `TrySenseNearest` (writing `found`
-  bits where `value != short.MinValue`); an overload of `SenseGradientColumn` that also takes a
+  bits for every matched cell, including a saturated `short.MinValue` cell); an overload of `SenseGradientColumn` that also takes a
   `short* values` column returns each agent's value and gradient in one pass, reading all four
   neighbours from the agent's own page whenever its local cell is at least one cell from the
   page edge, and equal to a `SenseColumn` plus a `SenseGradientColumn` call on every row, with
@@ -791,8 +791,8 @@ add one `int64` page sum per live page, so large sparse grids do not visit every
   configuration: among grids whose cell space contains the point (the deposits' own truncated
   `ScaleQ8` mapping), prefer a grid that contains the whole footprint, then the larger
   `ScaleQ8` (finer), then the lower grid id. No grid contains the point → `false` with every
-  out value zeroed — `TrySenseNearest` keeps its `short.MinValue` not-found sentinel so
-  `value ≥ threshold` and the column `found` bits stay truthful, and the reported positions of
+  out value zeroed — `TrySenseNearest` keeps its `short.MinValue` not-found sentinel, the column `found` bits stay clear,
+  and the reported positions of
   `TrySenseMax` and `TrySenseNearest` are zeroed on rejection rather than echoing the query point
   (`Covers(world, x, y)` tells "not covered" from "covered but clipped"), so an
   uncovered point never reads as an empty field; a non-finite position or reach is contained by no grid,
@@ -847,7 +847,8 @@ add one `int64` page sum per live page, so large sparse grids do not visit every
   y, reach, threshold, out value, out nx, out ny)` returns the disk cell with `value ≥
   threshold` nearest to the point (squared Q8 distance between the point and cell centres, ties
   to the row-major-first cell) and its world centre, or `short.MinValue` and the point itself
-  when no cell qualifies — so `value ≥ threshold` tells found from not found. It visits tiles in
+  when no cell qualifies. A scalar `value ≥ threshold` distinguishes a match only when the threshold
+  is greater than `short.MinValue`; at a `short.MinValue` threshold use the column `found` bit. It visits tiles in
   rings of growing Chebyshev distance from the point's tile, skips tiles whose page max (0 for
   an absent tile) is below the threshold, scans only rows that can still beat the best
   distance, and stops at the first ring that cannot.

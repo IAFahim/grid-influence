@@ -424,7 +424,8 @@ descends, so you can re-sort when it passes a threshold. `samples/crowd` re-sort
 structure-of-arrays crowd every 64 frames.
 
 `TrySenseNearest` returns `short.MinValue` and the query point when no cell qualifies, so
-`value >= threshold` tells found from not found. `Changed` reads per-tile epochs — the tick of
+`value >= threshold` tells found from not found when the threshold is greater than
+`short.MinValue`. At a `short.MinValue` threshold, use the column `found` bit. `Changed` reads per-tile epochs — the tick of
 each tile's last publish — so agents can sleep until their neighbourhood changes, and
 `ChangedTiles(world, grid, layer, since, dst)` serves minimaps and network sync at their own
 cadence.

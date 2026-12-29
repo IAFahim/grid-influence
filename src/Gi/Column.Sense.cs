@@ -153,9 +153,9 @@ public static unsafe partial class World
         var complete = true;
         for (var i = 0; i < count; i++)
         {
-            var filled = TrySenseNearest(root, world, layer, xs[i], ys[i], reaches[i], thresholds[i], out values[i], out nearestXs[i], out nearestYs[i]);
+            var filled = TrySenseNearest(root, world, layer, xs[i], ys[i], reaches[i], thresholds[i], out values[i], out nearestXs[i], out nearestYs[i], out var matched);
             complete &= filled;
-            if (values[i] != short.MinValue && found != null) found[i >> 6] |= 1ul << (i & 63);
+            if (matched && found != null) found[i >> 6] |= 1ul << (i & 63);
         }
         return complete;
     }
