@@ -8,8 +8,8 @@ case "${1:-}" in
 esac
 stage=$(mktemp -d)
 trap 'rm -rf "$stage"' EXIT
-mkdir -p "$stage/Tests/GiBenchmarks"
-bash tools/frames.sh "$stage/Tests/GiBenchmarks"
+mkdir -p "$stage/GiBenchmarks"
+bash tools/frames.sh "$stage/GiBenchmarks"
 python3 -I - "$stage" "${1:-}" <<'PY'
 import hashlib
 import json
@@ -61,7 +61,7 @@ def lifecycle_policy(dest, filename, owner, fields, policy):
 roots = []
 for name in ("Gi", "Gi.Validation", "Gi.Corpus", "GiBenchmarks"):
     test = name in ("Gi.Corpus", "GiBenchmarks")
-    folder = ("Tests" if test else "Runtime") + "/" + name
+    folder = name
     roots.append(folder)
     dest = stage / folder
     dest.mkdir(parents=True, exist_ok=True)
@@ -111,38 +111,52 @@ for name in ("Gi", "Gi.Validation", "Gi.Corpus", "GiBenchmarks"):
     write_asset(dest / "Host.cs", "\n".join(lines) + "\n")
     write_asset(dest / "csc.rsp", "\n".join(flags) + "\n")
 
-for asset in sorted(stage.rglob("*")):
-    relative = asset.relative_to(stage).as_posix()
-    if relative in ("Runtime", "Tests"):
-        continue
-    guid = hashlib.md5(("com.gi.entities/" + relative).encode()).hexdigest()
-    importer = {".cs": "MonoImporter", ".asmdef": "AssemblyDefinitionImporter"}.get(asset.suffix, "DefaultImporter")
-    folder = "folderAsset: yes\n" if asset.is_dir() else ""
-    write_asset(Path(str(asset) + ".meta"), f"fileFormatVersion: 2\nguid: {guid}\n{folder}{importer}:\n  externalObjects: {{}}\n")
-
 failed = False
+guid_line = re.compile(r"^guid: ([0-9a-f]{32})\r?$", re.MULTILINE)
 for folder in roots:
     target = package / folder
     expected = stage / folder
+    expected_files = {p.relative_to(expected) for p in expected.rglob("*") if p.is_file()}
     if check:
-        paths = {
-            p.relative_to(base)
-            for base in (target, expected)
-            for p in base.rglob("*")
-            if p.is_file() and not p.name.endswith((".gen.csproj", ".Analyzers.gen.props"))
+        actual_files = {
+            p.relative_to(target)
+            for p in target.rglob("*")
+            if p.is_file() and p.suffix != ".meta" and not p.name.endswith((".gen.csproj", ".Analyzers.gen.props"))
         }
-        paths.add(Path("../" + target.name + ".meta"))
-        for path in sorted(paths):
+        for path in sorted(expected_files | actual_files):
             actual = target / path
             source = expected / path
             if actual.is_symlink() or not actual.is_file() or not source.is_file() or source.read_bytes() != actual.read_bytes():
                 print("Missing, extra or stale:", actual, file=sys.stderr)
                 failed = True
+        folder_meta = package / (folder + ".meta")
+        if not folder_meta.is_file() or not guid_line.search(folder_meta.read_text(encoding="utf-8", errors="replace")):
+            print("Missing or invalid folder meta:", folder_meta, file=sys.stderr)
+            failed = True
+        for path in sorted(expected_files):
+            meta = Path(str(target / path) + ".meta")
+            if not meta.is_file() or not guid_line.search(meta.read_text(encoding="utf-8", errors="replace")):
+                print("Missing or invalid meta:", meta, file=sys.stderr)
+                failed = True
+        for meta in sorted(target.rglob("*.meta")):
+            asset = meta.with_name(meta.name[:-5])
+            if not asset.exists():
+                print("Orphan meta:", meta, file=sys.stderr)
+                failed = True
     else:
-        if target.exists():
-            shutil.rmtree(target)
-        shutil.copytree(expected, target)
-        shutil.copyfile(str(expected) + ".meta", str(target) + ".meta")
+        target.mkdir(parents=True, exist_ok=True)
+        for path in sorted(expected_files):
+            dest_file = target / path
+            dest_file.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(expected / path, dest_file)
+        for path in sorted(target.rglob("*")):
+            if path.is_file() and path.suffix != ".meta" and not path.name.endswith((".gen.csproj", ".Analyzers.gen.props")):
+                rel = path.relative_to(target)
+                if rel not in expected_files:
+                    path.unlink()
+                    meta = Path(str(path) + ".meta")
+                    if meta.exists():
+                        meta.unlink()
 for definition in sorted(package.rglob("*.asmdef")):
     assembly = json.loads(definition.read_text(encoding="utf-8"))
     for reference in assembly.get("precompiledReferences", []):

@@ -14,7 +14,7 @@
   <ItemGroup>
     <ProjectReference Include="../Gi/Gi.csproj" />
     <ProjectReference Include="../Gi.Validation/Gi.Validation.csproj" />
-    <Compile Include="../../unity/com.gi.entities/Runtime/Columns/**/*.cs" Link="Columns/%(RecursiveDir)%(Filename)%(Extension)" />
+    <Compile Include="../../unity/com.gi.entities/Gi.Entities/Columns/**/*.cs" Link="Columns/%(RecursiveDir)%(Filename)%(Extension)" />
   </ItemGroup>
 
 </Project>
