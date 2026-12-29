@@ -135,11 +135,11 @@ and stamp assets from the scene profile. Slots index that export's `Layers` and
   and RunEveryTicks. A zero interval bakes to one tick. Supply movement and
   run input in the host. Generated agents, live alerts and HUD state stay local.
 
-[Beacon.samples.json](Tests/Editor/Profile/Beacon.samples.json) pairs with
+[Beacon.samples.json](Gi.Entities.Editor.Tests/Profile/Beacon.samples.json) pairs with
 Beacon.json below. The .NET test uses the player's position, slots and gains
 to deposit footsteps and run noise in a Gi world.
 
-[Beacon.json](Tests/Editor/Profile/Beacon.json) shows version 1. Plane, Grids, Layers,
+[Beacon.json](Gi.Entities.Editor.Tests/Profile/Beacon.json) shows version 1. Plane, Grids, Layers,
 Stamps and signed raster Cells follow the Gi.Columns specs. Layer and stamp keys are
 zero-based slots in authored order. Names label those slots. Layer input 255 means
 absent. CellOffset and CellCount slice Cells. Axes 0 means XZ and 1 means XY.
