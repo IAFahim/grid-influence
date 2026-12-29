@@ -63,7 +63,14 @@ namespace Gi.Entities
 
         public GiReplayStatus Status { get; private set; }
 
-        public int Tick => GiWorld.Tick(_world);
+        public int Tick
+        {
+            get
+            {
+                ThrowIfDisposed();
+                return GiWorld.Tick(_world);
+            }
+        }
 
         public int CommandMismatches { get; private set; }
 
@@ -79,6 +86,7 @@ namespace Gi.Entities
 
         public bool Restore(GiKeyframe keyframe)
         {
+            ThrowIfDisposed();
             if (keyframe == null || keyframe.Sources == null || keyframe.Splats == null || keyframe.Hashes == null)
                 throw new ArgumentNullException(nameof(keyframe));
 
@@ -95,6 +103,7 @@ namespace Gi.Entities
 
         public bool Step(GiTickRecord record)
         {
+            ThrowIfDisposed();
             CommandMismatches += ApplyCommands(record);
             ApplySync(record);
             ApplySplats(record);
@@ -133,7 +142,13 @@ namespace Gi.Entities
             if (_disposed) return;
 
             _disposed = true;
+            _hashes.Freeze();
             GiWorldBuilder.Release(_world);
+        }
+
+        private void ThrowIfDisposed()
+        {
+            if (_disposed) throw new ObjectDisposedException(nameof(GiReplay));
         }
 
         private int ApplyCommands(GiTickRecord record)

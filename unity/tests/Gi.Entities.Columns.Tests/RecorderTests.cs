@@ -567,6 +567,167 @@ public sealed class RecorderTests
         }
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void DisposedReplayCannotMutateAReusedWorld(bool restore)
+    {
+        var profile = new GiProfileSpec
+        {
+            Grids = new[] { new GiGridSpec { Power = 5, Size = 32f } },
+            Layers = new[] { new GiLayerSpec { Kind = GiLayerKind.Persistent } },
+            Stamps = new[] { new GiStampSpec { Shape = GiStampShape.Box, Width = 3, Height = 3, Value = 7 } }
+        };
+        Assert.True(GiReplay.TryCreate(profile, out var replay, out _));
+        using (replay)
+        {
+            var retired = replay.World;
+            var recorder = new GiRecorder(retired, replay.Tables, profile, 8, 1, new GiStoredCodec());
+            recorder.Start();
+            GiWorld.Process(retired);
+            recorder.OnProcessed();
+            var captured = recorder.Export();
+            Assert.NotEmpty(captured.Keyframes);
+            var keyframe = captured.Keyframes[0];
+            var record = Assert.Single(captured.Ticks);
+
+            replay.Dispose();
+            Assert.Equal(GiBuildStatus.Built, GiWorldBuilder.TryBuild(profile.Grids, profile.Layers, profile.Stamps,
+                profile.Cells, out var replacement, out var tables));
+            try
+            {
+                Assert.Equal(retired, replacement);
+                Assert.True(tables.TryGrid(0, out var grid));
+                Assert.True(tables.TryLayer(new GiLayerKey(0), out var layer));
+                Assert.True(tables.TryStamp(new GiStampKey(0), out var stamp));
+                var owner = GiWorld.Place(replacement, layer, 8.5f, 8.5f, stamp, 1);
+                Assert.NotEqual(0u, owner.Generation);
+                GiWorld.Process(replacement);
+                var beforeValue = GiWorld.Query(replacement, grid, layer, 8, 8);
+                Assert.True(beforeValue > 0);
+                var beforeTick = GiWorld.Tick(replacement);
+                var beforeRevision = GiWorld.Revision(replacement);
+                var before = Snapshot(replacement);
+
+                var error = Record.Exception(() =>
+                {
+                    if (restore) replay.Restore(keyframe);
+                    else replay.Step(record);
+                });
+
+                var after = Snapshot(replacement);
+                Assert.True(before.AsSpan().SequenceEqual(after),
+                    $"Replacement changed: tick {beforeTick} → {GiWorld.Tick(replacement)}, " +
+                    $"cell {beforeValue} → {GiWorld.Query(replacement, grid, layer, 8, 8)}.");
+                Assert.Equal(beforeRevision, GiWorld.Revision(replacement));
+                Assert.Equal(beforeTick, GiWorld.Tick(replacement));
+                Assert.True(GiWorld.TryGetSourceSpec(replacement, owner, out _));
+                Assert.Equal(beforeValue, GiWorld.Query(replacement, grid, layer, 8, 8));
+                Assert.Equal(nameof(GiReplay), Assert.IsType<ObjectDisposedException>(error).ObjectName);
+
+                replay.Dispose();
+                Assert.True(GiWorld.TryGetSourceSpec(replacement, owner, out _));
+            }
+            finally
+            {
+                GiWorldBuilder.Release(replacement);
+            }
+        }
+
+        static byte[] Snapshot(byte world)
+        {
+            var snapshot = new byte[GiWorld.SnapshotSize(world)];
+            Assert.NotEmpty(snapshot);
+            Assert.True(GiWorld.TrySnapshot(world, snapshot, out var written));
+            Assert.Equal(snapshot.Length, written);
+            return snapshot;
+        }
+    }
+
+    [Fact]
+    public void DisposedReplayRetainsCachedHashesButRejectsLiveReadsAndRefresh()
+    {
+        var profile = new GiProfileSpec
+        {
+            Grids = new[] { new GiGridSpec { Power = 5, Size = 32f } },
+            Layers = new[] { new GiLayerSpec { Kind = GiLayerKind.Persistent } },
+            Stamps = new[] { new GiStampSpec { Shape = GiStampShape.Box, Width = 3, Height = 3, Value = 7 } }
+        };
+        Assert.True(GiReplay.TryCreate(profile, out var replay, out _));
+        using (replay)
+        {
+            var retired = replay.World;
+            var retained = replay.Hashes;
+            Assert.True(replay.Tables.TryGrid(0, out var originalGrid));
+            Assert.True(replay.Tables.TryLayer(new GiLayerKey(0), out var originalLayer));
+            Assert.True(replay.Tables.TryStamp(new GiStampKey(0), out var originalStamp));
+            var originalOwner = GiWorld.Place(retired, originalLayer, 8.5f, 8.5f, originalStamp, 1);
+            Assert.NotEqual(0u, originalOwner.Generation);
+            GiWorld.Process(retired);
+            retained.Update();
+            var oldTick = replay.Tick;
+            var oldTile = retained.Tile(0, 0, 0);
+            var oldGrid = retained.Grid(0, 0);
+            var oldLayer = retained.Layer(0);
+            var oldReplayHash = new ulong[1];
+            replay.Hash(oldReplayHash);
+            Assert.NotEqual(0ul, oldTile);
+            Assert.Equal(GiWorld.TileHash(retired, originalGrid, originalLayer, 0), oldTile);
+
+            replay.Dispose();
+            Assert.Equal(GiBuildStatus.Built, GiWorldBuilder.TryBuild(profile.Grids, profile.Layers, profile.Stamps,
+                profile.Cells, out var replacement, out var tables));
+            try
+            {
+                Assert.Equal(retired, replacement);
+                Assert.True(tables.TryGrid(0, out var grid));
+                Assert.True(tables.TryLayer(new GiLayerKey(0), out var layer));
+                Assert.True(tables.TryStamp(new GiStampKey(0), out var stamp));
+                GiWorld.Process(replacement);
+                var owner = GiWorld.Place(replacement, layer, 8.5f, 8.5f, stamp, 2);
+                Assert.NotEqual(0u, owner.Generation);
+                GiWorld.Process(replacement);
+                Assert.NotEqual(oldTick, GiWorld.Tick(replacement));
+                var value = GiWorld.Query(replacement, grid, layer, 8, 8);
+                Assert.True(value > 0);
+                Assert.NotEqual(oldTile, GiWorld.TileHash(replacement, grid, layer, 0));
+                var tick = GiWorld.Tick(replacement);
+                var revision = GiWorld.Revision(replacement);
+                var snapshot = Snapshot(replacement);
+
+                var refreshError = Record.Exception(retained.Update);
+                var tickError = Record.Exception(() => { _ = replay.Tick; });
+                Assert.True(snapshot.AsSpan().SequenceEqual(Snapshot(replacement)));
+                Assert.Equal(tick, GiWorld.Tick(replacement));
+                Assert.Equal(revision, GiWorld.Revision(replacement));
+                Assert.Equal(value, GiWorld.Query(replacement, grid, layer, 8, 8));
+                Assert.True(GiWorld.TryGetSourceSpec(replacement, owner, out _));
+                Assert.Same(retained, replay.Hashes);
+                Assert.Equal(oldTile, retained.Tile(0, 0, 0));
+                Assert.Equal(oldGrid, retained.Grid(0, 0));
+                Assert.Equal(oldLayer, retained.Layer(0));
+                var readReplayHash = new ulong[1];
+                replay.Hash(readReplayHash);
+                Assert.Equal(oldReplayHash, readReplayHash);
+                Assert.Equal(nameof(GiTileHashes), Assert.IsType<ObjectDisposedException>(refreshError).ObjectName);
+                Assert.Equal(nameof(GiReplay), Assert.IsType<ObjectDisposedException>(tickError).ObjectName);
+            }
+            finally
+            {
+                GiWorldBuilder.Release(replacement);
+            }
+        }
+
+        static byte[] Snapshot(byte world)
+        {
+            var snapshot = new byte[GiWorld.SnapshotSize(world)];
+            Assert.NotEmpty(snapshot);
+            Assert.True(GiWorld.TrySnapshot(world, snapshot, out var written));
+            Assert.Equal(snapshot.Length, written);
+            return snapshot;
+        }
+    }
+
     [Fact]
     public void ReplayingAWholeRunReproducesEveryLiveHash()
     {
