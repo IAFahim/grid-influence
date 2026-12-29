@@ -609,11 +609,16 @@ public sealed class RecorderTests
                 var beforeRevision = GiWorld.Revision(replacement);
                 var before = Snapshot(replacement);
 
-                var error = Record.Exception(() =>
+                Exception error = null;
+                try
                 {
                     if (restore) replay.Restore(keyframe);
                     else replay.Step(record);
-                });
+                }
+                catch (Exception failure)
+                {
+                    error = failure;
+                }
 
                 var after = Snapshot(replacement);
                 Assert.True(before.AsSpan().SequenceEqual(after),
