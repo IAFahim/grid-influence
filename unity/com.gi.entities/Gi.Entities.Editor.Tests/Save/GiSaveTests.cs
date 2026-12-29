@@ -137,6 +137,133 @@ namespace Gi.Entities.Editor.Tests
                 Assert.That(prepared.Step(t), Is.EqualTo(reference.Step(t)), "tick " + t);
         }
 
+        private static void RestoreEmptyClock(GiEcsFixture fixture, int tick)
+        {
+            fixture.Complete();
+            Assert.That(LiveSources(fixture), Is.EqualTo(0));
+            Assert.That(GiSave.Entries(fixture.Manager, fixture.FrameEntity), Is.Empty);
+            using (var query = fixture.Manager.CreateEntityQuery(new EntityQueryDesc
+            {
+                All = new[] { ComponentType.ReadOnly<GiSource>() },
+                Options = EntityQueryOptions.IncludeDisabledEntities | EntityQueryOptions.IncludePrefab,
+            }))
+                Assert.That(query.IsEmptyIgnoreFilter, Is.True);
+
+            var oldFrame = fixture.Frame;
+            int coreSize = GiWorld.SnapshotSize(oldFrame.World);
+            using var image = new NativeList<byte>(1 << 16, Allocator.Persistent);
+            Assert.That(GiWorldSnapshot.Capture(fixture.Manager, image), Is.True);
+            var bytes = image.AsArray();
+            int core = bytes.Length - coreSize;
+            Assert.That(coreSize, Is.GreaterThanOrEqualTo(32));
+            Assert.That(core, Is.GreaterThan(0));
+            Assert.That(bytes[core], Is.EqualTo(0x47));
+            Assert.That(bytes[core + 1], Is.EqualTo(0x49));
+            Assert.That(bytes[core + 2], Is.EqualTo(0x53));
+            Assert.That(bytes[core + 3], Is.EqualTo(0x4E));
+            int version = bytes[core + 4] | bytes[core + 5] << 8;
+            Assert.That(version, Is.InRange(4, 7));
+            int capturedTick = bytes[core + 8] | bytes[core + 9] << 8 | bytes[core + 10] << 16 | bytes[core + 11] << 24;
+            Assert.That(capturedTick, Is.EqualTo(oldFrame.Tick));
+            for (int i = 0; i < 4; i++)
+                bytes[core + 8 + i] = unchecked((byte)((uint)tick >> (8 * i)));
+
+            Assert.That(GiWorldSnapshot.Restore(fixture.Manager, image), Is.True);
+            Assert.That(fixture.Frame.Tick, Is.EqualTo(tick));
+            Assert.That(GiWorld.Tick(fixture.Frame.World), Is.EqualTo(tick));
+            Assert.That(LiveSources(fixture), Is.EqualTo(0));
+        }
+
+        [TestCase(100, 1)]
+        [TestCase(int.MaxValue - 1, 1)]
+        [TestCase(int.MaxValue - 1, 64)]
+        [TestCase(int.MaxValue - 1, 65)]
+        [TestCase(int.MaxValue, 65)]
+        public void PulsesSaveAndExpireAcrossSignedTickRollover(int start, int count)
+        {
+            using var live = new GiEcsFixture("PulseWrapLive");
+            live.SetStandardProfile();
+            live.Frame1();
+            RestoreEmptyClock(live, start);
+            using (var query = live.Manager.CreateEntityQuery(new EntityQueryDesc
+            {
+                All = new[] { ComponentType.ReadWrite<GiPulseSingleton>() },
+                Options = EntityQueryOptions.IncludeSystems,
+            }))
+            {
+                var writer = query.GetSingleton<GiPulseSingleton>().CreateWriter();
+                for (int i = 0; i < count; i++)
+                    writer.Enqueue(new GiPulse
+                    {
+                        Layer = new GiLayerKey(0),
+                        Stamp = new GiStampKey(0),
+                        X = 10f + i % 12,
+                        Y = 12f + i / 12,
+                        Scale = 1f,
+                        Gain = 3,
+                        Ticks = 4,
+                        FadeOut = (i & 1) == 0,
+                    });
+            }
+
+            live.Frame1();
+            Assert.That(live.Frame.Tick, Is.EqualTo(unchecked(start + 1)));
+            Assert.That(LiveSources(live), Is.EqualTo(count), "the core still owns every pulse");
+            Assert.That(GiSave.Prepare(live.Manager), Is.EqualTo(count), "every currently live pulse is saved");
+            var saved = live.Manager.GetBuffer<GiSavedPulse>(GiSave.Holder(live.Manager));
+            Assert.That(saved.Length, Is.EqualTo(count));
+            for (int i = 0; i < saved.Length; i++)
+                Assert.That(saved[i].ExpireTicksLeft, Is.EqualTo(3));
+
+            var entries = GiSave.Entries(live.Manager, live.FrameEntity);
+            Assert.That(entries.Length, Is.EqualTo(count), "reconcile did not discard live pulse ownership");
+            foreach (var entry in entries)
+            {
+                Assert.That(entry.EndTick, Is.EqualTo(unchecked(start + 4)));
+                Assert.That(GiWorld.TryGetSchedule(live.Frame.World, entry.Id, out _, out _, out _, out _, out _, out var remaining), Is.True);
+                Assert.That(remaining, Is.EqualTo(3));
+            }
+
+            using var loaded = new GiEcsFixture("PulseWrapLoaded");
+            loaded.SetStandardProfile();
+            loaded.Frame1();
+            loaded.Complete();
+            var destination = loaded.Manager.GetBuffer<GiSavedPulse>(GiSave.Holder(loaded.Manager));
+            for (int i = 0; i < saved.Length; i++)
+                destination.Add(saved[i]);
+            GiSave.Release(live.Manager);
+
+            for (int elapsed = 2; elapsed <= 4; elapsed++)
+            {
+                live.Frame1();
+                loaded.Frame1();
+                Assert.That(live.Frame.Tick, Is.EqualTo(unchecked(start + elapsed)));
+                int expected = elapsed < 4 ? count : 0;
+                Assert.That(LiveSources(live), Is.EqualTo(expected));
+                Assert.That(LiveSources(loaded), Is.EqualTo(expected));
+
+                Assert.That(live.Frame.Tables.TryGrid(0, out var liveGrid), Is.True);
+                Assert.That(loaded.Frame.Tables.TryGrid(0, out var loadedGrid), Is.True);
+                Assert.That(live.Frame.Tables.TryLayer(new GiLayerKey(0), out var liveLayer), Is.True);
+                Assert.That(loaded.Frame.Tables.TryLayer(new GiLayerKey(0), out var loadedLayer), Is.True);
+                Assert.That(GiWorld.LayerHash(loaded.Frame.World, loadedGrid, loadedLayer),
+                    Is.EqualTo(GiWorld.LayerHash(live.Frame.World, liveGrid, liveLayer)), "remaining pulse influence");
+                Assert.That(GiSave.Prepare(live.Manager), Is.EqualTo(expected));
+                Assert.That(GiSave.Prepare(loaded.Manager), Is.EqualTo(expected));
+                var liveSaved = live.Manager.GetBuffer<GiSavedPulse>(GiSave.Holder(live.Manager));
+                var loadedSaved = loaded.Manager.GetBuffer<GiSavedPulse>(GiSave.Holder(loaded.Manager));
+                Assert.That(liveSaved.Length, Is.EqualTo(expected));
+                Assert.That(loadedSaved.Length, Is.EqualTo(expected));
+                for (int i = 0; i < expected; i++)
+                {
+                    Assert.That(liveSaved[i].ExpireTicksLeft, Is.EqualTo(4 - elapsed));
+                    Assert.That(loadedSaved[i].ExpireTicksLeft, Is.EqualTo(4 - elapsed));
+                }
+                GiSave.Release(live.Manager);
+                GiSave.Release(loaded.Manager);
+            }
+        }
+
         [Test]
         public void TheMirrorStaysSmallUnderConstantPulsing()
         {
