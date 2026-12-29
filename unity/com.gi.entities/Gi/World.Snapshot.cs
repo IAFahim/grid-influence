@@ -831,7 +831,7 @@ public static unsafe partial class World
                     !reader.Byte(out var alive)) return false;
                 if (!reader.U16(out var angle) || !reader.U16(out var scale)) return false;
                 if (!reader.I32(out var ax) || !reader.I32(out var ay)) return false;
-                if (layer >= layerCount) return false;
+                if (layer >= layerCount || alive > 1) return false;
                 if (alive == 0)
                 {
                     if ((layer | stamp | (byte)recordGain | alive | angle | scale | ax | ay) != 0) return false;
