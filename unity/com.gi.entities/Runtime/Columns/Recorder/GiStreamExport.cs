@@ -147,7 +147,8 @@ namespace Gi.Entities
                 for (var i = 0; i < keyframe.Sources.Length; i++)
                 {
                     var state = keyframe.Sources[i];
-                    created[i] = PlaceOp(state.LayerKey, state.StampKey, state.Gain, state.X, state.Y, state.Heading, state.Scale);
+                    var heading = state.Heading == 0f ? 0f : state.Heading + GiRestore.HalfAngleStep;
+                    created[i] = PlaceOp(state.LayerKey, state.StampKey, state.Gain, state.X, state.Y, heading, state.Scale);
                     _handles[state.Id] = created[i];
                 }
 

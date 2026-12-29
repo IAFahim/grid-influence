@@ -578,6 +578,79 @@ public sealed class RecorderTests
     }
 
     [Fact]
+    public void ExportedKeyframeTurnsRestoreTheCapturedHeadingAndLeaveRawTickTurnsUnchanged()
+    {
+        var profile = WithoutRaster();
+        using var original = GiScenarioWorld.Create(profile);
+        using var restored = GiScenarioWorld.Create(profile);
+        var tables = GiColumnsExecutor.TablesOf(original, profile);
+        var bins = new[] { 0, 1, 23, 29, 41, 53, 92, 16384, 32768, 49152, 65527, 65535 };
+        var ids = new GiWorld.SourceId[bins.Length];
+        for (var i = 0; i < bins.Length; i++)
+        {
+            ids[i] = GiWorld.Place(original.World, original.Layers[0], 9f + i % 5 * 11f, 9f + i / 5 * 11f,
+                original.Stamps[0], 3);
+            Assert.NotEqual(default, ids[i]);
+            GiWorld.Turn(original.World, ids[i], (float)((bins[i] + 0.5) * (Math.PI * 2 / 65536)));
+        }
+        GiWorld.Process(original.World);
+        var keyframe = new GiKeyframe { Tick = 1, Sources = new GiSourceState[bins.Length] };
+        for (var i = 0; i < bins.Length; i++)
+            Assert.True(GiSourceCapture.TryCapture(original.World, tables, ids[i], out keyframe.Sources[i]));
+
+        var raw = (float)((23 + 0.75) * (Math.PI * 2 / 65536));
+        var tick = new GiTickRecord { Tick = 2 };
+        tick.SizeCommands(1);
+        tick.Commands[0] = new GiCommand
+        {
+            Kind = GiCommandKind.Place, LayerKey = new GiLayerKey(0), StampKey = new GiStampKey(0),
+            X = 50f, Y = 50f, Gain = 2, Heading = raw, Scale = 1f
+        };
+        tick.SizeSync(1);
+        tick.SyncCount[GiSyncPass.Oriented] = 1;
+        tick.SyncSources[0] = ids[1];
+        tick.SyncXs[0] = keyframe.Sources[1].X;
+        tick.SyncYs[0] = keyframe.Sources[1].Y;
+        tick.SyncHeadings[0] = raw;
+
+        Assert.Equal(GiExportStatus.Exported,
+            GiStreamExport.Write("HeadingRoundTrip", profile.ToSpec(), keyframe, new[] { tick }, out var text));
+        for (var i = 0; i < bins.Length; i++)
+        {
+            var state = keyframe.Sources[i];
+            var turns = ExportedTurns(text, i);
+            Assert.Equal(i == 0 ? 0 : i == 1 ? 2 : 1, turns.Count);
+            var copy = GiWorld.Place(restored.World, restored.Layers[state.LayerKey], state.X, state.Y,
+                restored.Stamps[state.StampKey], state.Gain);
+            Assert.NotEqual(default, copy);
+            if (turns.Count > 0) GiWorld.Turn(restored.World, copy, turns[0]);
+            Assert.True(GiWorld.TryGetSourceSpec(restored.World, copy, out var copied));
+            Assert.Equal(BitConverter.SingleToInt32Bits(state.Heading), BitConverter.SingleToInt32Bits(copied.HeadingRadians));
+            if (i == 1)
+                Assert.Equal(BitConverter.SingleToInt32Bits(raw), BitConverter.SingleToInt32Bits(turns[1]));
+        }
+        GiWorld.Process(restored.World);
+        Assert.Equal(OracleLayer(original.World, original.Grids, original.Layers[0]),
+            OracleLayer(restored.World, restored.Grids, restored.Layers[0]));
+        Assert.Equal(BitConverter.SingleToInt32Bits(raw),
+            BitConverter.SingleToInt32Bits(Assert.Single(ExportedTurns(text, bins.Length))));
+    }
+
+    private static List<float> ExportedTurns(string text, int handle)
+    {
+        var prefix = "Op = StreamOp.Turn, Handle = " + handle.ToString(System.Globalization.CultureInfo.InvariantCulture) +
+            ", X = BitConverter.Int32BitsToSingle(unchecked((int)0x";
+        var turns = new List<float>();
+        foreach (var line in text.Split('\n'))
+        {
+            var start = line.IndexOf(prefix, StringComparison.Ordinal);
+            if (start >= 0)
+                turns.Add(BitConverter.Int32BitsToSingle(unchecked((int)Convert.ToUInt32(line.Substring(start + prefix.Length, 8), 16))));
+        }
+        return turns;
+    }
+
+    [Fact]
     public void ARangeIsWrittenToTheDirectoryNamedByTheEnvironmentWhenOneIsGiven()
     {
         var directory = Environment.GetEnvironmentVariable("GI_EXPORT_DIR");
