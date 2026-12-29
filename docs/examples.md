@@ -320,7 +320,8 @@ World.TrySenseGradient(world, food, x, y, exclude: myAura, out float sx, out flo
 The `bool` is `true` only when the answer is complete: the query picks a grid that holds
 the whole disk, `false` means "no single grid covers it" instead of a silent `0`.
 `TrySenseNearest` returns `short.MinValue` and the query point when nothing qualifies, so
-`value >= threshold` tells found from not found. `exclude:` equals `Remove` + `Process`
+`value >= threshold` tells found from not found when the threshold is greater than
+`short.MinValue`. At a `short.MinValue` threshold, use the column `found` bit. `exclude:` equals `Remove` + `Process`
 bit for bit, and follows the applied position of the excluded source.
 
 ## Agent columns — one call per swarm
