@@ -923,6 +923,75 @@ public sealed class SyncTransformTests : IDisposable
         Assert.Equal(before, World.Query(_world, _grid, _layer, 0, 0, 64, 64));
     }
 
+    [Theory]
+    [InlineData(0, World.BatchStatus.InvalidRange)]
+    [InlineData(1, World.BatchStatus.InvalidRange)]
+    [InlineData(2, World.BatchStatus.InvalidRange)]
+    [InlineData(3, World.BatchStatus.TooManyCommands)]
+    [InlineData(4, World.BatchStatus.TooManyCommands)]
+    public unsafe void TransformDescriptorValidationPrecedesTheTotalRowBudget(int scenario, World.BatchStatus expected)
+    {
+        var source = World.Place(_world, _layer, 5f, 5f, _stamp, 1);
+        World.Process(_world);
+        var token = World.Capture(_world);
+        var before = new byte[World.SnapshotSize(_world)];
+        Assert.True(World.TrySnapshot(_world, before, out var beforeWritten));
+
+        var ids = stackalloc World.SourceId[1];
+        ids[0] = source;
+        var pose = stackalloc float[2];
+        pose[0] = 7.5f;
+        pose[1] = 8.5f;
+        var mask = stackalloc ulong[1];
+        *mask = 0xAAAAAAAAAAAAAAAAUL;
+        var ranges = stackalloc World.TransformRange[3];
+        var valid = new World.TransformRange { Sources = ids, Xs = pose, Ys = pose + 1, Count = 1 };
+        ranges[0] = valid;
+        int count = 1;
+        switch (scenario)
+        {
+            case 0:
+                ranges[0].Count = World.MaxSourceSlots + 1;
+                ranges[1] = new World.TransformRange { Count = -1 };
+                count = 2;
+                break;
+            case 1:
+                ranges[0].Count = World.MaxSourceSlots;
+                ranges[1] = valid;
+                ranges[2] = valid;
+                ranges[2].Ys = null;
+                count = 3;
+                break;
+            case 2:
+                ranges[0].Count = int.MaxValue;
+                ranges[0].Invalid = mask;
+                ranges[0].InvalidWords = 0;
+                break;
+            case 3:
+                ranges[0].Count = World.MaxSourceSlots + 1;
+                ranges[1] = valid;
+                ranges[1].Invalid = (ulong*)ids;
+                ranges[1].InvalidWords = 1;
+                count = 2;
+                break;
+            case 4:
+                ranges[0].Count = int.MaxValue;
+                break;
+        }
+
+        var status = World.SyncTransforms(token, new ReadOnlySpan<World.TransformRange>(ranges, count));
+        Assert.Equal(0xAAAAAAAAAAAAAAAAUL, *mask);
+        Assert.Equal(source, ids[0]);
+        Assert.Equal(7.5f, pose[0]);
+        Assert.Equal(8.5f, pose[1]);
+        Assert.Equal(token.RevisionAtCapture, World.Capture(_world).RevisionAtCapture);
+        var after = new byte[World.SnapshotSize(_world)];
+        Assert.True(World.TrySnapshot(_world, after, out var afterWritten));
+        Assert.Equal(beforeWritten, afterWritten);
+        Assert.Equal(before, after);
+        Assert.Equal(expected, status);
+    }
+
     [Fact]
     public unsafe void StaleAndInvalidTokens_RejectWithoutTouchingMasksOrWorld()
     {

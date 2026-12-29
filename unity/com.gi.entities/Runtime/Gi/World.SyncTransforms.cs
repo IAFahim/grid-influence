@@ -25,11 +25,11 @@ public static unsafe partial class World
             if (range.Count < 0 || range.InvalidWords < 0) return BatchStatus.InvalidRange;
             if (range.Count > 0 && (range.Sources == null || range.Xs == null || range.Ys == null))
                 return BatchStatus.InvalidRange;
-            if (range.Invalid != null && range.InvalidWords < (range.Count + 63) >> 6)
+            if (range.Invalid != null && range.InvalidWords < (((long)range.Count + 63) >> 6))
                 return BatchStatus.InvalidRange;
             totalRows += range.Count;
-            if (totalRows > MaxSourceSlots) return BatchStatus.TooManyCommands;
         }
+        if (totalRows > MaxSourceSlots) return BatchStatus.TooManyCommands;
 
         for (var writer = 0; writer < ranges.Length; writer++)
         {
