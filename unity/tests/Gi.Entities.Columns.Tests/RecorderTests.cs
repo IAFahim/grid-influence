@@ -328,6 +328,245 @@ public sealed class RecorderTests
         }
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void RestoringAKeyframeReplacesTheReplayWorld(bool seekEarlier)
+    {
+        var profile = new GiProfileSpec
+        {
+            Grids = new[] { new GiGridSpec { Power = 5, Size = 32f } },
+            Layers = new[] { new GiLayerSpec { Kind = GiLayerKind.Persistent } },
+            Stamps = new[] { new GiStampSpec { Shape = GiStampShape.Box, Width = 3, Height = 3, Value = 7 } }
+        };
+        Assert.Equal(GiBuildStatus.Built, GiWorldBuilder.TryBuild(profile.Grids, profile.Layers, profile.Stamps, profile.Cells,
+            out var world, out var tables));
+        try
+        {
+            Assert.True(tables.TryGrid(0, out var grid));
+            Assert.True(tables.TryLayer(new GiLayerKey(0), out var layer));
+            Assert.True(tables.TryStamp(new GiStampKey(0), out var stamp));
+            var recorder = new GiRecorder(world, tables, profile, 8, 1, new GiStoredCodec());
+            recorder.Start();
+            var id = GiWorld.Place(world, layer, 8.5f, 8.5f, stamp, 1);
+            Assert.NotEqual(0u, id.Generation);
+            recorder.Adopt(new[] { id });
+            GiWorld.Process(world);
+            recorder.OnProcessed();
+
+            var keyframes = recorder.Export().Keyframes;
+            Assert.Equal(2, keyframes.Count);
+            var empty = keyframes[0];
+            var populated = keyframes[1];
+            Assert.Empty(empty.Sources);
+            Assert.Single(populated.Sources);
+            var populatedCell = GiWorld.Query(world, grid, layer, 8, 8);
+            Assert.InRange(populatedCell, (short)1, (short)(short.MaxValue / 2 - 1));
+            var target = seekEarlier ? empty : populated;
+
+            Assert.True(GiReplay.TryCreate(profile, out var fresh, out _));
+            using (fresh)
+            {
+                Assert.True(fresh.Restore(target));
+                Assert.True(fresh.Tables.TryGrid(0, out var freshGrid));
+                Assert.True(fresh.Tables.TryLayer(new GiLayerKey(0), out var freshLayer));
+                var expectedCell = GiWorld.Query(fresh.World, freshGrid, freshLayer, 8, 8);
+                Assert.Equal(seekEarlier ? (short)0 : populatedCell, expectedCell);
+                var expected = OraclePage(fresh.World, freshGrid, freshLayer, out _);
+
+                Assert.True(GiReplay.TryCreate(profile, out var replay, out _));
+                using (replay)
+                {
+                    Assert.True(replay.Restore(populated));
+                    Assert.True(replay.Tables.TryGrid(0, out var replayGrid));
+                    Assert.True(replay.Tables.TryLayer(new GiLayerKey(0), out var replayLayer));
+                    Assert.Equal(populatedCell, GiWorld.Query(replay.World, replayGrid, replayLayer, 8, 8));
+
+                    var restored = replay.Restore(target);
+                    var actualCell = GiWorld.Query(replay.World, replayGrid, replayLayer, 8, 8);
+                    Assert.True(restored, "Restoring a previously populated replay: expected cell " + expectedCell +
+                        ", actual cell " + actualCell);
+                    Assert.Equal(expectedCell, actualCell);
+                    Assert.Equal(expected, OraclePage(replay.World, replayGrid, replayLayer, out _));
+                    Assert.Equal(GiReplayStatus.Ready, replay.Status);
+                }
+            }
+        }
+        finally
+        {
+            GiWorldBuilder.Release(world);
+        }
+    }
+
+    [Fact]
+    public unsafe void RestoringAScheduledAndTransientKeyframeAgainReplaysItsRemainingTicks()
+    {
+        var profile = new GiProfileSpec
+        {
+            Grids = new[] { new GiGridSpec { Power = 5, Size = 32f } },
+            Layers = new[]
+            {
+                new GiLayerSpec { Kind = GiLayerKind.Persistent },
+                new GiLayerSpec { Kind = GiLayerKind.Transient }
+            },
+            Stamps = new[] { new GiStampSpec { Shape = GiStampShape.Box, Width = 3, Height = 3, Value = 7 } }
+        };
+        Assert.Equal(GiBuildStatus.Built, GiWorldBuilder.TryBuild(profile.Grids, profile.Layers, profile.Stamps, profile.Cells,
+            out var world, out var tables));
+        try
+        {
+            Assert.True(tables.TryLayer(new GiLayerKey(0), out var persistent));
+            Assert.True(tables.TryLayer(new GiLayerKey(1), out var transient));
+            Assert.True(tables.TryStamp(new GiStampKey(0), out var stamp));
+            var recorder = new GiRecorder(world, tables, profile, 16, 1, new GiStoredCodec());
+            recorder.Start();
+            var id = GiWorld.Place(world, persistent, 8.5f, 8.5f, stamp, 2);
+            Assert.NotEqual(0u, id.Generation);
+            recorder.Adopt(new[] { id });
+            Assert.Equal(GiWorld.WriteStatus.Applied, GiWorld.Fade(world, id, 6, 4));
+            Assert.Equal(GiWorld.WriteStatus.Applied, GiWorld.Expire(world, id, 6));
+            var xs = new[] { 20.5f };
+            var ys = new[] { 20.5f };
+            var starts = new int[GiTickRecord.SplatKeys];
+            var counts = new int[GiTickRecord.SplatKeys];
+            counts[1] = 1;
+            var stamps = new[] { stamp };
+            var gains = new sbyte[] { 3 };
+            Assert.Equal(1, GiWorld.Splat(world, transient, xs, ys, stamps, gains));
+            fixed (int* start = starts, count = counts)
+            fixed (float* x = xs, y = ys)
+            fixed (byte* s = stamps)
+            fixed (sbyte* g = gains)
+                recorder.OnSplat(start, count, x, y, s, g);
+            GiWorld.Process(world);
+            recorder.OnProcessed();
+
+            var captured = recorder.Export().Keyframes[1];
+            Assert.Single(captured.Sources);
+            Assert.True(captured.Sources[0].Fading);
+            Assert.True(captured.Sources[0].Expiring);
+            Assert.True(captured.Sources[0].ExpireTicksLeft > 2);
+            Assert.Equal(1, captured.Splats.SplatTotal);
+            for (var t = 0; t < 8; t++)
+            {
+                GiWorld.Process(world);
+                recorder.OnProcessed();
+            }
+
+            Assert.True(recorder.TryPlan(captured.Tick, GiWorld.Tick(world), out var keyframe, out var ticks));
+            Assert.Equal(captured.Tick, keyframe.Tick);
+            Assert.Equal(8, ticks.Count);
+            Assert.True(GiReplay.TryCreate(profile, out var fresh, out _));
+            using (fresh)
+            {
+                Assert.True(fresh.Restore(keyframe));
+                Assert.True(GiReplay.TryCreate(profile, out var replay, out _));
+                using (replay)
+                {
+                    Assert.True(replay.Restore(keyframe));
+                    Assert.True(replay.Step(ticks[0]));
+                    Assert.True(replay.Step(ticks[1]));
+                    Assert.True(replay.Restore(keyframe), "a used replay must replace scheduled sources and transient state");
+                    for (var layer = 0; layer < profile.Layers.Length; layer++)
+                        Assert.Equal(fresh.Hashes.Layer(layer), replay.Hashes.Layer(layer));
+                    foreach (var tick in ticks)
+                    {
+                        Assert.True(fresh.Step(tick), "fresh replay tick " + tick.Tick);
+                        Assert.True(replay.Step(tick), "restored replay tick " + tick.Tick);
+                        for (var layer = 0; layer < profile.Layers.Length; layer++)
+                            Assert.Equal(fresh.Hashes.Layer(layer), replay.Hashes.Layer(layer));
+                    }
+
+                    Assert.Equal(GiReplayStatus.Matching, replay.Status);
+                    Assert.Equal(0, replay.CommandMismatches);
+                }
+            }
+        }
+        finally
+        {
+            GiWorldBuilder.Release(world);
+        }
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(1)]
+    [InlineData(2)]
+    [InlineData(3)]
+    public void NullKeyframePreflightLeavesAPopulatedReplayUnchanged(int missing)
+    {
+        var profile = new GiProfileSpec
+        {
+            Grids = new[] { new GiGridSpec { Power = 5, Size = 32f } },
+            Layers = new[] { new GiLayerSpec { Kind = GiLayerKind.Persistent } },
+            Stamps = new[] { new GiStampSpec { Shape = GiStampShape.Box, Width = 3, Height = 3, Value = 7 } }
+        };
+        Assert.Equal(GiBuildStatus.Built, GiWorldBuilder.TryBuild(profile.Grids, profile.Layers, profile.Stamps, profile.Cells,
+            out var world, out var tables));
+        try
+        {
+            Assert.True(tables.TryLayer(new GiLayerKey(0), out var layer));
+            Assert.True(tables.TryStamp(new GiStampKey(0), out var stamp));
+            var id = GiWorld.Place(world, layer, 8.5f, 8.5f, stamp, 1);
+            Assert.NotEqual(0u, id.Generation);
+            GiWorld.Process(world);
+            var recorder = new GiRecorder(world, tables, profile, 8, 1, new GiStoredCodec());
+            recorder.Adopt(new[] { id });
+            recorder.Start();
+            var keyframe = recorder.Export().Keyframes[0];
+            Assert.Single(keyframe.Sources);
+
+            Assert.True(GiReplay.TryCreate(profile, out var replay, out _));
+            using (replay)
+            {
+                Assert.True(replay.Restore(keyframe));
+                Assert.True(replay.Tables.TryGrid(0, out var replayGrid));
+                Assert.True(replay.Tables.TryLayer(new GiLayerKey(0), out var replayLayer));
+                var value = GiWorld.Query(replay.World, replayGrid, replayLayer, 8, 8);
+                Assert.True(value > 0);
+                var token = GiWorld.Capture(replay.World);
+                Assert.True(token.IsValid);
+                var tick = replay.Tick;
+                var status = replay.Status;
+                var mismatches = replay.CommandMismatches;
+                var hash = new ulong[1];
+                replay.Hash(hash);
+                var before = new byte[GiWorld.SnapshotSize(replay.World)];
+                Assert.NotEmpty(before);
+                Assert.True(GiWorld.TrySnapshot(replay.World, before, out var written));
+                Assert.Equal(before.Length, written);
+
+                GiKeyframe invalid = missing == 0 ? null : new GiKeyframe
+                {
+                    Tick = keyframe.Tick,
+                    Sources = missing == 1 ? null : keyframe.Sources,
+                    Splats = missing == 2 ? null : keyframe.Splats,
+                    Hashes = missing == 3 ? null : keyframe.Hashes
+                };
+                var error = Assert.Throws<ArgumentNullException>(() => replay.Restore(invalid));
+                Assert.Equal("keyframe", error.ParamName);
+                Assert.Equal(token.RevisionAtCapture, GiWorld.Capture(replay.World).RevisionAtCapture);
+                Assert.Equal(GiWorld.BatchStatus.Applied, GiWorld.ApplyBatch(token,
+                    ReadOnlySpan<GiWorld.SourceCommand>.Empty, Span<GiWorld.SourceResult>.Empty));
+                Assert.Equal(tick, replay.Tick);
+                Assert.Equal(status, replay.Status);
+                Assert.Equal(mismatches, replay.CommandMismatches);
+                Assert.Equal(value, GiWorld.Query(replay.World, replayGrid, replayLayer, 8, 8));
+                var afterHash = new ulong[1];
+                replay.Hash(afterHash);
+                Assert.Equal(hash, afterHash);
+                var after = new byte[GiWorld.SnapshotSize(replay.World)];
+                Assert.True(GiWorld.TrySnapshot(replay.World, after, out written));
+                Assert.Equal(after.Length, written);
+                Assert.Equal(before, after);
+            }
+        }
+        finally
+        {
+            GiWorldBuilder.Release(world);
+        }
+    }
+
     [Fact]
     public void ReplayingAWholeRunReproducesEveryLiveHash()
     {

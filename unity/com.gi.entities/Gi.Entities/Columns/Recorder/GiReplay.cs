@@ -79,6 +79,10 @@ namespace Gi.Entities
 
         public bool Restore(GiKeyframe keyframe)
         {
+            if (keyframe == null || keyframe.Sources == null || keyframe.Splats == null || keyframe.Hashes == null)
+                throw new ArgumentNullException(nameof(keyframe));
+
+            GiWorld.Clear(_world);
             _map.Clear();
             GiRestore.Sources(_world, _tables, keyframe.Sources, _map, () => ApplySplats(keyframe.Splats));
             _token = GiWorld.Capture(_world);
