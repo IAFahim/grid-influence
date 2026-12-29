@@ -588,7 +588,8 @@ public sealed class RecorderTests
         var ids = new GiWorld.SourceId[bins.Length];
         for (var i = 0; i < bins.Length; i++)
         {
-            ids[i] = GiWorld.Place(original.World, original.Layers[0], 9f + i % 5 * 11f, 9f + i / 5 * 11f,
+            var row = i / 5;
+            ids[i] = GiWorld.Place(original.World, original.Layers[0], 9f + i % 5 * 11f, 9f + row * 11f,
                 original.Stamps[0], 3);
             Assert.NotEqual(default, ids[i]);
             GiWorld.Turn(original.World, ids[i], (float)((bins[i] + 0.5) * (Math.PI * 2 / 65536)));
