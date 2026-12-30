@@ -182,7 +182,10 @@ public unsafe class PendingSnapshotTests
                 default:
                     throw new ArgumentOutOfRangeException(nameof(kind));
             }
-            Assert.True(!World.TryGetSourceSpec(w, id, out var mutated) || !mutated.Equals(original));
+            Assert.True(!World.TryGetSourceSpec(w, id, out var mutated) ||
+                !mutated.X.Equals(original.X) || !mutated.Y.Equals(original.Y) ||
+                !mutated.HeadingRadians.Equals(original.HeadingRadians) || !mutated.Scale.Equals(original.Scale) ||
+                mutated.Gain != original.Gain || mutated.Layer != original.Layer || mutated.Stamp != original.Stamp);
 
             var tick = World.Tick(w);
             World.Rewind(w);
