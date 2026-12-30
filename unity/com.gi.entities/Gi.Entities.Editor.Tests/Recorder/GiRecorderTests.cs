@@ -119,6 +119,198 @@ namespace Gi.Entities.Editor.Tests
             }
         }
 
+        [TestCase("Restore")]
+        [TestCase("Step")]
+        [TestCase("RetainedRefreshAndTick")]
+        public void DisposedReplayCannotTouchAReusedWorldOrLiveNeighbors(string operation)
+        {
+            var profile = new GiProfileSpec
+            {
+                Grids = new[] { new GiGridSpec { Power = 5, Size = 32f } },
+                Layers = new[] { new GiLayerSpec { Kind = GiLayerKind.Persistent } },
+                Stamps = new[] { new GiStampSpec { Shape = GiStampShape.Box, Width = 3, Height = 3, Value = 7 } }
+            };
+            GiDebugConfig.RecordTicks.Data = 16;
+            GiDebugConfig.RecordKeyframe.Data = 8;
+            GiDebugConfig.Record.Data = true;
+            using var fixture = new GiEcsFixture("DisposedReplay-" + operation);
+            fixture.SetProfile(profile);
+            for (var i = 0; i < 4; i++) fixture.Frame1();
+
+            var recorder = Recorder(fixture);
+            Assert.That(recorder, Is.Not.Null);
+            var liveWorld = fixture.Frame.World;
+            Assert.That(GiRecorderGate.IsRecording(liveWorld), Is.True);
+            Assert.That(recorder.TryWindow(out var first, out var last), Is.True);
+            Assert.That(last, Is.GreaterThan(first));
+            Assert.That(recorder.TryPlan(first, last, out var keyframe, out var ticks), Is.True);
+            Assert.That(keyframe.Sources, Is.Empty);
+            Assert.That(keyframe.Hashes.Length, Is.EqualTo(1));
+            Assert.That(ticks, Is.Not.Empty);
+            var record = ticks[0];
+            Assert.That(record.CommandCount, Is.Zero);
+            Assert.That(record.SyncTotal, Is.Zero);
+            Assert.That(record.SplatTotal, Is.Zero);
+            Assert.That(record.Hashes.Length, Is.EqualTo(1));
+
+            var emitter = fixture.CreateEmitter(0, 0, 3, 16.5f, 16.5f);
+            var sibling = fixture.CreateEmitter(0, 0, 4, 20.5f, 20.5f);
+            for (var i = 0; i < 3; i++) fixture.Frame1();
+            fixture.Complete();
+            var liveSource = fixture.Manager.GetComponentData<GiSource>(emitter);
+            var liveSibling = fixture.Manager.GetComponentData<GiSource>(sibling);
+            Assert.That(liveSource.Placed && liveSibling.Placed, Is.True);
+            Assert.That(fixture.Frame.Tables.TryGrid(0, out var liveGrid), Is.True);
+            Assert.That(fixture.Frame.Tables.TryLayer(new GiLayerKey(0), out var liveLayer), Is.True);
+            Assert.That(GiWorld.Query(liveWorld, liveGrid, liveLayer, 16, 16), Is.GreaterThan(0));
+
+            Assert.That(GiReplay.TryCreate(recorder.Profile, out var replay, out _), Is.True);
+            using var originalOwner = replay;
+            Assert.That(replay.Restore(keyframe), Is.True);
+            Assert.That(replay.Step(record), Is.True);
+            var retired = replay.World;
+            Assert.That(retired, Is.Not.EqualTo(liveWorld));
+            var retained = replay.Hashes;
+            Seed(replay, 1, 8.5f, 8.5f, out var oldGrid, out var oldLayer);
+            retained.Update();
+            var oldTick = replay.Tick;
+            Assert.That(oldTick, Is.InRange(1, 16));
+            var oldTileHash = retained.Tile(0, 0, 0);
+            var oldGridHash = retained.Grid(0, 0);
+            var oldLayerHash = retained.Layer(0);
+            Assert.That(oldTileHash, Is.Not.EqualTo(0ul));
+            Assert.That(oldTileHash, Is.EqualTo(GiWorld.TileHash(retired, oldGrid, oldLayer, 0)));
+            var oldReplayHash = new ulong[1];
+            replay.Hash(oldReplayHash);
+
+            Assert.That(GiReplay.TryCreate(recorder.Profile, out var other, out _), Is.True);
+            using var otherOwner = other;
+            var otherId = Seed(other, 5, 24.5f, 24.5f, out var otherGrid, out var otherLayer);
+            Assert.That(other.World, Is.Not.EqualTo(retired).And.Not.EqualTo(liveWorld));
+            Assert.That(GiWorld.Query(other.World, otherGrid, otherLayer, 24, 24), Is.GreaterThan(0));
+            var otherTick = other.Tick;
+            var otherRevision = GiWorld.Revision(other.World);
+            var otherSnapshot = Snapshot(other.World);
+            var liveTick = GiWorld.Tick(liveWorld);
+            var liveRevision = GiWorld.Revision(liveWorld);
+            var liveSnapshot = Snapshot(liveWorld);
+            var liveCount = recorder.Count;
+
+            replay.Dispose();
+            Assert.That(GiReplay.TryCreate(recorder.Profile, out var replacement, out _), Is.True);
+            using var replacementOwner = replacement;
+            Assert.That(replacement.World, Is.EqualTo(retired));
+            for (var i = 0; i < oldTick; i++) GiWorld.Process(replacement.World);
+            var replacementId = Seed(replacement, 2, 8.5f, 8.5f, out var grid, out var layer);
+            var replacementWorld = replacement.World;
+            var beforeValue = GiWorld.Query(replacementWorld, grid, layer, 8, 8);
+            Assert.That(beforeValue, Is.GreaterThan(0));
+            Assert.That(replacement.Tick, Is.GreaterThan(oldTick));
+            Assert.That(GiWorld.TileHash(replacementWorld, grid, layer, 0), Is.Not.EqualTo(oldTileHash));
+            var beforeTick = replacement.Tick;
+            var beforeRevision = GiWorld.Revision(replacementWorld);
+            var before = Snapshot(replacementWorld);
+
+            System.Exception error;
+            System.Exception tickError = null;
+            if (operation == "Restore")
+                error = Capture(() => { replay.Restore(keyframe); });
+            else if (operation == "Step")
+                error = Capture(() => { replay.Step(record); });
+            else
+            {
+                Assert.That(operation, Is.EqualTo("RetainedRefreshAndTick"));
+                error = Capture(retained.Update);
+                tickError = Capture(() => { _ = replay.Tick; });
+            }
+
+            Assert.That(Snapshot(liveWorld), Is.EqualTo(liveSnapshot));
+            Assert.That(GiWorld.Tick(liveWorld), Is.EqualTo(liveTick));
+            Assert.That(GiWorld.Revision(liveWorld), Is.EqualTo(liveRevision));
+            Assert.That(GiWorld.TryGetSourceSpec(liveWorld, liveSource.Id, out _), Is.True);
+            Assert.That(GiWorld.TryGetSourceSpec(liveWorld, liveSibling.Id, out _), Is.True);
+            Assert.That(GiRecorderGate.Find(liveWorld), Is.SameAs(recorder));
+            Assert.That(recorder.Count, Is.EqualTo(liveCount));
+
+            Assert.That(Snapshot(other.World), Is.EqualTo(otherSnapshot));
+            Assert.That(other.Tick, Is.EqualTo(otherTick));
+            Assert.That(GiWorld.Revision(other.World), Is.EqualTo(otherRevision));
+            Assert.That(GiWorld.TryGetSourceSpec(other.World, otherId, out _), Is.True);
+
+            Assert.That(Snapshot(replacementWorld), Is.EqualTo(before));
+            Assert.That(replacement.Tick, Is.EqualTo(beforeTick));
+            Assert.That(GiWorld.Revision(replacementWorld), Is.EqualTo(beforeRevision));
+            Assert.That(GiWorld.TryGetSourceSpec(replacementWorld, replacementId, out _), Is.True);
+            Assert.That(GiWorld.Query(replacementWorld, grid, layer, 8, 8), Is.EqualTo(beforeValue));
+            Assert.That(replay.Hashes, Is.SameAs(retained));
+            Assert.That(retained.Tile(0, 0, 0), Is.EqualTo(oldTileHash));
+            Assert.That(retained.Grid(0, 0), Is.EqualTo(oldGridHash));
+            Assert.That(retained.Layer(0), Is.EqualTo(oldLayerHash));
+            var readReplayHash = new ulong[1];
+            replay.Hash(readReplayHash);
+            Assert.That(readReplayHash, Is.EqualTo(oldReplayHash));
+
+            if (operation == "RetainedRefreshAndTick")
+            {
+                Assert.That(error, Is.TypeOf<System.ObjectDisposedException>());
+                Assert.That(((System.ObjectDisposedException)error).ObjectName, Is.EqualTo(nameof(GiTileHashes)));
+                Assert.That(tickError, Is.TypeOf<System.ObjectDisposedException>());
+                Assert.That(((System.ObjectDisposedException)tickError).ObjectName, Is.EqualTo(nameof(GiReplay)));
+            }
+            else
+            {
+                Assert.That(error, Is.TypeOf<System.ObjectDisposedException>());
+                Assert.That(((System.ObjectDisposedException)error).ObjectName, Is.EqualTo(nameof(GiReplay)));
+            }
+
+            replay.Dispose();
+            Assert.That(Snapshot(replacementWorld), Is.EqualTo(before));
+            Assert.That(GiWorld.TryGetSourceSpec(replacementWorld, replacementId, out _), Is.True);
+            other.Hashes.Update();
+            Assert.That(other.Hashes.Tile(0, 0, 0), Is.EqualTo(GiWorld.TileHash(other.World, otherGrid, otherLayer, 0)));
+            fixture.Frame1();
+            fixture.Complete();
+            Assert.That(GiWorld.Tick(liveWorld), Is.GreaterThan(liveTick));
+            Assert.That(GiRecorderGate.Find(liveWorld), Is.SameAs(recorder));
+            Assert.That(recorder.Count, Is.GreaterThan(liveCount));
+            Assert.That(fixture.Manager.GetComponentData<GiSource>(emitter).Id, Is.EqualTo(liveSource.Id));
+            Assert.That(fixture.Manager.GetComponentData<GiSource>(sibling).Id, Is.EqualTo(liveSibling.Id));
+        }
+
+        private static GiWorld.SourceId Seed(GiReplay replay, sbyte gain, float x, float y, out byte grid, out byte layer)
+        {
+            var tables = replay.Tables;
+            Assert.That(tables.TryGrid(0, out grid), Is.True);
+            Assert.That(tables.TryLayer(new GiLayerKey(0), out layer), Is.True);
+            Assert.That(tables.TryStamp(new GiStampKey(0), out var stamp), Is.True);
+            var source = GiWorld.Place(replay.World, layer, x, y, stamp, gain);
+            Assert.That(source.Generation, Is.Not.EqualTo(0u));
+            GiWorld.Process(replay.World);
+            return source;
+        }
+
+        private static byte[] Snapshot(byte world)
+        {
+            var bytes = new byte[GiWorld.SnapshotSize(world)];
+            Assert.That(bytes.Length, Is.GreaterThan(0));
+            Assert.That(GiWorld.TrySnapshot(world, bytes, out var written), Is.True);
+            Assert.That(written, Is.EqualTo(bytes.Length));
+            return bytes;
+        }
+
+        private static System.Exception Capture(System.Action action)
+        {
+            try
+            {
+                action();
+                return null;
+            }
+            catch (System.Exception error)
+            {
+                return error;
+            }
+        }
+
         [Test]
         public void CompareWithLiveBeforeAnythingWasRecordedReturnsZero()
         {

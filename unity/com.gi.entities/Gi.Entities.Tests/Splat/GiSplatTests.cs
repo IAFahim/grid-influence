@@ -34,6 +34,88 @@ namespace Gi.Entities.Tests
             }
         }
 
+        [TestCase(0, 0)]
+        [TestCase(0, 1)]
+        [TestCase(1, 0)]
+        public void ZeroPairedCellSplatDoesNotInitializeTheUnityHostHistogram(int xCount, int yCount)
+        {
+            GiHostMemory.InstallBeforeGiIsTouched();
+            Assert.That(GiHostMemory.GiTakesItsMemoryFromUnity, Is.True, "the Gi host allocator must be installed");
+            var heap = typeof(GiWorld).Assembly.GetType("Gi.NativeHeap");
+            Assert.That(heap, Is.Not.Null, "native allocation counter type");
+            var calls = heap.GetProperty("Calls",
+                System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic);
+            Assert.That(calls, Is.Not.Null, "native allocation counter property");
+            var getter = calls.GetGetMethod(true);
+            Assert.That(getter, Is.Not.Null, "native allocation counter getter");
+            var readCalls = (System.Func<int>)System.Delegate.CreateDelegate(typeof(System.Func<int>), getter);
+
+            var world = GiWorld.New();
+            try
+            {
+                var gridA = Gi.Grid.New(world, 6, 0f, 0f, 64f);
+                var gridB = Gi.Grid.New(world, 5, 0f, 0f, 32f);
+                var stamp = Gi.Stamp.Box(world, 4, 4, 7);
+                var persistent = Gi.Layer.New(world, Gi.Layer.Precision.Cell);
+                var transient = Gi.Layer.New(world, Gi.Layer.Residency.Transient, Gi.Layer.Precision.Cell);
+                var xs = new float[xCount];
+                var ys = new float[yCount];
+                var tick = GiWorld.Tick(world);
+
+                var before = readCalls();
+                var rows = GiWorld.Splat(world, transient, xs, ys, stamp, 3);
+                var coldDelta = readCalls() - before;
+                Assert.That(rows, Is.Zero);
+                Assert.That(GiWorld.Tick(world), Is.EqualTo(tick));
+                Assert.That(GiWorld.LayerHash(world, gridA, transient), Is.Zero);
+                Assert.That(GiWorld.LayerHash(world, gridB, transient), Is.Zero);
+
+                // This is the real Unity-hosted native counter, not managed GC allocation.
+                // A nonempty first deposit must make native allocations on each stock/candidate arm.
+                var x = new[] { 12.5f, 18.5f };
+                var y = new[] { 12.5f };
+                var realBefore = readCalls();
+                Assert.That(GiWorld.Splat(world, transient, x, y, stamp, 3), Is.EqualTo(1));
+                var realDelta = readCalls() - realBefore;
+                Assert.That(realDelta, Is.GreaterThan(0), "positive native allocation counter control");
+                Assert.That(GiWorld.Place(world, persistent, x[0], y[0], stamp, 3),
+                    Is.Not.EqualTo(default(GiWorld.SourceId)));
+                GiWorld.Process(world);
+
+                var hashA = GiWorld.LayerHash(world, gridA, transient);
+                var hashB = GiWorld.LayerHash(world, gridB, transient);
+                Assert.That(hashA, Is.Not.Zero);
+                Assert.That(hashB, Is.Not.Zero);
+                Assert.That(hashA, Is.EqualTo(GiWorld.LayerHash(world, gridA, persistent)));
+                Assert.That(hashB, Is.EqualTo(GiWorld.LayerHash(world, gridB, persistent)));
+                Assert.That(GiWorld.QueryMax(world, gridA, transient, out _, out _), Is.GreaterThan(0));
+                Assert.That(GiWorld.QueryMax(world, gridB, transient, out _, out _), Is.GreaterThan(0));
+
+                tick = GiWorld.Tick(world);
+                var warmBefore = readCalls();
+                rows = GiWorld.Splat(world, transient, xs, ys, stamp, 3);
+                var warmDelta = readCalls() - warmBefore;
+                Assert.That(rows, Is.Zero);
+                Assert.That(warmDelta, Is.Zero, "warm empty call made native allocation/free calls");
+                Assert.That(GiWorld.Tick(world), Is.EqualTo(tick));
+                Assert.That(GiWorld.LayerHash(world, gridA, transient), Is.EqualTo(hashA));
+                Assert.That(GiWorld.LayerHash(world, gridB, transient), Is.EqualTo(hashB));
+                GiWorld.Process(world);
+                Assert.That(GiWorld.Tick(world), Is.EqualTo(tick + 1));
+                Assert.That(GiWorld.LayerHash(world, gridA, transient), Is.Zero);
+                Assert.That(GiWorld.LayerHash(world, gridB, transient), Is.Zero);
+                Assert.That(GiWorld.LayerHash(world, gridA, persistent), Is.EqualTo(hashA));
+                Assert.That(GiWorld.LayerHash(world, gridB, persistent), Is.EqualTo(hashB));
+
+                TestContext.Out.WriteLine($"empty-splat| x={xCount} y={yCount} coldNativeCalls={coldDelta} nonemptyNativeCalls={realDelta} warmNativeCalls={warmDelta}");
+                Assert.That(coldDelta, Is.Zero, "zero paired Cell rows made native allocation/free calls");
+            }
+            finally
+            {
+                Assert.That(GiWorld.Free(world), Is.True);
+            }
+        }
+
         [Test]
         public void TheUniformOverloadMakesTheSameFieldAsThePerEntryOverload()
         {
