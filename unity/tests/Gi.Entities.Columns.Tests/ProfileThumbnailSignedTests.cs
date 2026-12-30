@@ -33,7 +33,7 @@ public sealed class ProfileThumbnailSignedTests
         Assert.Contains((short)0, thumbnails[1]);
         for (var i = 0; i < thumbnails[0].Length; i++)
         {
-            var expected = (short)Math.Clamp((int)thumbnails[0][i] * weight, short.MinValue, short.MaxValue);
+            var expected = (short)Math.Clamp(thumbnails[0][i] * weight, short.MinValue, short.MaxValue);
             Assert.Equal(expected, thumbnails[1][i]);
         }
 
