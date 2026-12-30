@@ -4,6 +4,110 @@ namespace Gi.Tests;
 
 public unsafe class HistogramPathTests
 {
+    [Theory]
+    [InlineData(0, 0)]
+    [InlineData(0, 1)]
+    [InlineData(1, 0)]
+    public void CellSplatWithZeroPairedRowsDoesNotCreateColdHistogram(int xCount, int yCount)
+    {
+        var world = World.New();
+        try
+        {
+            var gridA = Grid.New(world, 6, 0f, 0f, 64f);
+            var gridB = Grid.New(world, 5, 0f, 0f, 32f);
+            var stamp = Stamp.Box(world, 4, 4, 7);
+            var persistent = Layer.New(world, Layer.Precision.Cell);
+            var transient = Layer.New(world, Layer.Residency.Transient, Layer.Precision.Cell);
+            var exact = Layer.New(world, Layer.Residency.Transient, Layer.Precision.Exact);
+            var xs = new float[xCount];
+            var ys = new float[yCount];
+
+            var ctx = World.GetContext(world);
+            Assert.True(ctx->Grids[gridA].Layers[transient].Hist == null);
+            Assert.True(ctx->Grids[gridB].Layers[transient].Hist == null);
+            var tick = World.Tick(world);
+            var before = NativeHeap.Calls;
+
+            // Rejection/other precision controls must not initialize either Cell histogram.
+            Assert.Equal(0, World.Splat(byte.MaxValue, transient, xs, ys, stamp, 3));
+            Assert.Equal(0, World.Splat(world, byte.MaxValue, xs, ys, stamp, 3));
+            Assert.Equal(0, World.Splat(world, persistent, xs, ys, stamp, 3));
+            Assert.Equal(0, World.Splat(world, transient, xs, ys, 0, 3));
+            Assert.Equal(0, World.Splat(world, transient, xs, ys, stamp, 0));
+            Assert.Equal(0, World.Splat(world, exact, xs, ys, stamp, 3));
+            Assert.Equal(before, NativeHeap.Calls);
+            Assert.True(ctx->Grids[gridA].Layers[transient].Hist == null);
+            Assert.True(ctx->Grids[gridB].Layers[transient].Hist == null);
+
+            Assert.Equal(0, World.Splat(world, transient, xs, ys, stamp, 3));
+            var after = NativeHeap.Calls;
+            Assert.Equal(before, after);
+            Assert.True(ctx->Grids[gridA].Layers[transient].Hist == null);
+            Assert.True(ctx->Grids[gridB].Layers[transient].Hist == null);
+            Assert.Equal(tick, World.Tick(world));
+            Assert.Equal(0UL, World.LayerHash(world, gridA, transient));
+            Assert.Equal(0UL, World.LayerHash(world, gridB, transient));
+        }
+        finally
+        {
+            World.Free(world);
+        }
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void CellSplatPairsOnlyAvailableRowsAndEmptyCallDoesNotChangePublishedFrame(bool extraX)
+    {
+        var world = World.New();
+        try
+        {
+            var gridA = Grid.New(world, 6, 0f, 0f, 64f);
+            var gridB = Grid.New(world, 5, 0f, 0f, 32f);
+            var stamp = Stamp.Box(world, 4, 4, 7);
+            var persistent = Layer.New(world, Layer.Precision.Cell);
+            var transient = Layer.New(world, Layer.Residency.Transient, Layer.Precision.Cell);
+            float[] xs = extraX ? [12.5f, 18.5f] : [12.5f];
+            float[] ys = extraX ? [12.5f] : [12.5f, 18.5f];
+
+            // Real first deposit is still allowed to allocate and grow both histograms.
+            var before = NativeHeap.Calls;
+            Assert.Equal(1, World.Splat(world, transient, xs, ys, stamp, 3));
+            Assert.True(NativeHeap.Calls > before);
+            var ctx = World.GetContext(world);
+            Assert.True(ctx->Grids[gridA].Layers[transient].Hist != null);
+            Assert.True(ctx->Grids[gridB].Layers[transient].Hist != null);
+            Assert.NotEqual(default, World.Place(world, persistent, xs[0], ys[0], stamp, 3));
+            World.Process(world);
+            Compare(world, gridA, persistent, transient, true);
+            Compare(world, gridB, persistent, transient, true);
+
+            var tick = World.Tick(world);
+            var hashA = World.LayerHash(world, gridA, transient);
+            var hashB = World.LayerHash(world, gridB, transient);
+            var warm = NativeHeap.Calls;
+            Assert.Equal(0, World.Splat(world, transient, ReadOnlySpan<float>.Empty, ys, stamp, 3));
+            Assert.Equal(0, World.Splat(world, transient, xs, ReadOnlySpan<float>.Empty, stamp, 3));
+            Assert.Equal(0, World.Splat(world, transient, ReadOnlySpan<float>.Empty, ReadOnlySpan<float>.Empty, stamp, 3));
+            Assert.Equal(warm, NativeHeap.Calls);
+            Assert.Equal(tick, World.Tick(world));
+            Assert.Equal(hashA, World.LayerHash(world, gridA, transient));
+            Assert.Equal(hashB, World.LayerHash(world, gridB, transient));
+
+            // Only Process clears the transient publication; the persistent control remains.
+            World.Process(world);
+            Assert.Equal(tick + 1, World.Tick(world));
+            Assert.Equal(0UL, World.LayerHash(world, gridA, transient));
+            Assert.Equal(0UL, World.LayerHash(world, gridB, transient));
+            Assert.Equal(hashA, World.LayerHash(world, gridA, persistent));
+            Assert.Equal(hashB, World.LayerHash(world, gridB, persistent));
+        }
+        finally
+        {
+            World.Free(world);
+        }
+    }
+
     [Fact]
     public void UniformCellSplatsMatchPersistentSourcesAtGridAndFloatBoundaries()
     {

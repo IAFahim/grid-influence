@@ -53,7 +53,7 @@ namespace Gi.Entities
             var live = new List<GiSourceState>();
             var entries = Entries(manager, frameEntity);
             for (var i = 0; i < entries.Length; i++)
-                if (entries[i].EndTick > frame.Tick && GiSourceCapture.TryCapture(frame.World, frame.Tables, entries[i].Id, out var pulse))
+                if (unchecked(entries[i].EndTick - frame.Tick) > 0 && GiSourceCapture.TryCapture(frame.World, frame.Tables, entries[i].Id, out var pulse))
                     live.Add(pulse);
 
             live.Sort((a, b) => a.Id.Slot != b.Id.Slot ? a.Id.Slot.CompareTo(b.Id.Slot) : a.Id.Generation.CompareTo(b.Id.Generation));
