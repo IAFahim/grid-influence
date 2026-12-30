@@ -359,8 +359,11 @@ before reading command payloads, writing
   every grid, may not exceed 512 cells per axis: `Place` returns `InvalidStamp` (batch placements report
   `InvalidStamp`), `Scale` returns `CapacityReached`, and batch and transform scale writes leave the
   scale unchanged, and `Grid.New` throws `InvalidOperationException` when a live source's footprint
-  would pass the cap on the new grid, which is what the world answers when that grid exists before
-  the `Place` (#166). A disk read's reach may not exceed 4,096 cells on the grid it would use; a grid whose
+  or a live source saved in the pending or recording journal would pass the cap on the new grid.
+  The rejected grid consumes no id, so rewind cannot restore an oversized source on a later grid.
+  Commit pending writes and discard the recording before adding a grid that only the current
+  sources fit, if that history is no longer needed. This is the same cap when that grid exists
+  before the `Place` (#166). A disk read's reach may not exceed 4,096 cells on the grid it would use; a grid whose
   scale puts the reach past that is skipped, so a read nothing else covers returns `false` with zeroed
   outputs. Both caps are in `ValidationRules`, mirrored by `GiValidation.TryFootprint` and `TryReach`,
   and by the interpreter. `ScaleQ8` is still held to `[1, 2^20]` at `AddGrid`.
