@@ -136,6 +136,12 @@ namespace Gi.Entities
 
         private static int ScaledCells(int cells, float scale)
         {
+            if (float.IsFinite(scale) && scale > 0f)
+            {
+                var quantized = (long)Math.Clamp(Math.Floor(scale * 256.0), 1.0, ushort.MaxValue);
+                return (int)((cells * quantized + 255) >> 8);
+            }
+
             var scaled = Math.Ceiling(cells * scale);
             return scaled >= int.MinValue && scaled <= int.MaxValue ? (int)scaled : -1;
         }
