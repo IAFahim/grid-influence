@@ -187,6 +187,8 @@ namespace Gi.Entities.Tests
                 return RunsWithoutBurst() != runsWithoutBurstBefore ? ProcessRun.Managed : ProcessRun.Burst;
             }
 
+            public ushort FaultsRaised => _ecs.EntityManager.GetComponentData<GiFrame>(_frame).Faults.Raised;
+
             private int RunsWithoutBurst()
             {
                 return _ecs.EntityManager.GetComponentData<GiFrame>(_frame).ProcessRunsWithoutBurst;
@@ -283,6 +285,135 @@ namespace Gi.Entities.Tests
         {
             var changed = ChangedTilesThisProcess(twin, layer);
             if ((changed > 0) != expectAny) failures.Add(law + ": layer " + layer + " reported " + changed + " changed tiles");
+        }
+
+        [TestCase(false)]
+        [TestCase(true)]
+        public void RepeatedRewindPublishesTheAppliedBaselineUnderBurst(bool recorded)
+        {
+            WaitUntilProcessJobRunsAsBurst();
+
+            var worlds = new byte[2];
+            var created = 0;
+            try
+            {
+                for (; created < worlds.Length; created++) worlds[created] = GiWorld.New();
+                var grids = new byte[worlds.Length];
+                var layers = new byte[worlds.Length];
+                var sources = new GiWorld.SourceId[worlds.Length, 3];
+                for (var i = 0; i < worlds.Length; i++)
+                {
+                    var world = worlds[i];
+                    grids[i] = Gi.Grid.New(world, 6, 0f, 0f, 64f);
+                    layers[i] = Gi.Layer.New(world, Gi.Layer.Precision.Exact);
+                    var stamp = Gi.Stamp.Box(world, 4, 2, 19);
+                    sources[i, 0] = GiWorld.Place(world, layers[i], 12.5f, 12.5f, stamp, 2);
+                    sources[i, 1] = GiWorld.Place(world, layers[i], 20.5f, 20.5f, stamp, 2);
+                    sources[i, 2] = GiWorld.Place(world, layers[i], 7.5f, 24.5f, stamp, 2);
+                }
+
+                using var burstProcess = new BurstProcessRunner(worlds[1]);
+                void Process()
+                {
+                    GiWorld.Process(worlds[0]);
+                    Assert.That(burstProcess.Process(), Is.EqualTo(ProcessRun.Burst), burstProcess.Describe());
+                    Assert.That(burstProcess.FaultsRaised, Is.Zero);
+                    Assert.That(GiWorld.Tick(worlds[1]), Is.EqualTo(GiWorld.Tick(worlds[0])));
+                }
+
+                GiWorld.SourceSpec[,] CaptureSources()
+                {
+                    var specs = new GiWorld.SourceSpec[worlds.Length, 3];
+                    for (var i = 0; i < worlds.Length; i++)
+                    for (var j = 0; j < 3; j++)
+                    {
+                        Assert.That(GiWorld.TryGetSourceSpec(worlds[i], sources[i, j], out var spec), Is.True);
+                        specs[i, j] = spec;
+                    }
+                    return specs;
+                }
+
+                Process();
+                var checkpoint = CaptureSources();
+                if (recorded)
+                {
+                    for (var i = 0; i < worlds.Length; i++)
+                    {
+                        GiWorld.Record(worlds[i]);
+                        Assert.That(GiWorld.SetGain(worlds[i], sources[i, 0], -2), Is.EqualTo(GiWorld.WriteStatus.Applied));
+                        Assert.That(GiWorld.Move(worlds[i], sources[i, 1], 24.5f, 7.5f), Is.EqualTo(GiWorld.WriteStatus.Applied));
+                    }
+                    Process();
+                }
+
+                var applied = CaptureSources();
+                var expectedHash = GiWorld.LayerHash(worlds[0], grids[0], layers[0]);
+                Assert.That(expectedHash, Is.Not.EqualTo(0UL));
+                Assert.That(GiWorld.LayerHash(worlds[1], grids[1], layers[1]), Is.EqualTo(expectedHash));
+                var expectedCells = ReadRewindLayer(worlds[0], grids[0], layers[0]);
+                Assert.That(ReadRewindLayer(worlds[1], grids[1], layers[1]), Is.EqualTo(expectedCells));
+                var appliedTick = GiWorld.Tick(worlds[0]);
+
+                for (var i = 0; i < worlds.Length; i++)
+                {
+                    var world = worlds[i];
+                    if (recorded)
+                    {
+                        Assert.That(GiWorld.SetGain(world, sources[i, 2], 4), Is.EqualTo(GiWorld.WriteStatus.Applied));
+                        Assert.That(GiWorld.SetGain(world, sources[i, 1], 5), Is.EqualTo(GiWorld.WriteStatus.Applied));
+                    }
+                    else
+                    {
+                        Assert.That(GiWorld.SetGain(world, sources[i, 0], 5), Is.EqualTo(GiWorld.WriteStatus.Applied));
+                    }
+                    GiWorld.Rewind(world);
+                    for (var j = 0; j < 3; j++)
+                    {
+                        Assert.That(GiWorld.TryGetSourceSpec(world, sources[i, j], out var spec), Is.True);
+                        AssertRewindSpec(checkpoint[i, j], spec);
+                    }
+                    if (!recorded)
+                        Assert.That(GiWorld.Move(world, sources[i, 0], 24.5f, 7.5f), Is.EqualTo(GiWorld.WriteStatus.Applied));
+                    GiWorld.Rewind(world);
+                    Assert.That(GiWorld.Tick(world), Is.EqualTo(appliedTick));
+                    Assert.That(GiWorld.LayerHash(world, grids[i], layers[i]), Is.EqualTo(expectedHash));
+                }
+
+                var restored = CaptureSources();
+                Process();
+                Assert.That(GiWorld.Tick(worlds[0]), Is.EqualTo(appliedTick + 1));
+                for (var i = 0; i < worlds.Length; i++)
+                {
+                    for (var j = 0; j < 3; j++)
+                        AssertRewindSpec(applied[i, j], restored[i, j]);
+                    Assert.That(GiWorld.LayerHash(worlds[i], grids[i], layers[i]), Is.EqualTo(expectedHash));
+                    Assert.That(ReadRewindLayer(worlds[i], grids[i], layers[i]), Is.EqualTo(expectedCells));
+                }
+            }
+            finally
+            {
+                for (var i = created - 1; i >= 0; i--)
+                    GiWorld.Free(worlds[i]);
+            }
+        }
+
+        private static void AssertRewindSpec(GiWorld.SourceSpec expected, GiWorld.SourceSpec actual)
+        {
+            Assert.That(BitConverter.SingleToInt32Bits(actual.X), Is.EqualTo(BitConverter.SingleToInt32Bits(expected.X)));
+            Assert.That(BitConverter.SingleToInt32Bits(actual.Y), Is.EqualTo(BitConverter.SingleToInt32Bits(expected.Y)));
+            Assert.That(BitConverter.SingleToInt32Bits(actual.HeadingRadians), Is.EqualTo(BitConverter.SingleToInt32Bits(expected.HeadingRadians)));
+            Assert.That(BitConverter.SingleToInt32Bits(actual.Scale), Is.EqualTo(BitConverter.SingleToInt32Bits(expected.Scale)));
+            Assert.That(actual.Gain, Is.EqualTo(expected.Gain));
+            Assert.That(actual.Layer, Is.EqualTo(expected.Layer));
+            Assert.That(actual.Stamp, Is.EqualTo(expected.Stamp));
+        }
+
+        private static short[] ReadRewindLayer(byte world, byte grid, byte layer)
+        {
+            var cells = new short[64 * 64];
+            fixed (short* output = cells)
+                GiWorld.QueryRegion(world, grid, layer, 0, 0, 64, 64, output);
+            return cells;
         }
 
         [Test]

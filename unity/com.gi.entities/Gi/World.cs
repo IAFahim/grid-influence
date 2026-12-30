@@ -883,26 +883,23 @@ public static unsafe partial class World
 
         var pending = w->Pending.Pointer;
         for (var i = w->Pending.Length - 1; i >= 0; i--) RestoreColumns(s, pending + i);
-        w->Pending.Resize(0);
 
         var journal = w->Journal.Pointer;
         for (var j = w->Journal.Length - 1; j >= 0; j--)
         {
             var entry = journal + j;
             var slot = entry->Slot;
-            SnapshotPending(w, s, slot);
             if ((int)s->Mark[slot] != w->MarkEpoch)
             {
-                s->Mark[slot] = (s->Mark[slot] & ~0xFFFFFFFFL) | (uint)w->MarkEpoch;
-                var n = w->Changed.Length;
-                w->Changed.Resize(n + 1);
-                w->Changed.Pointer[n] = slot;
+                SnapshotPending(w, s, slot);
+                MarkChanged(w, s, slot);
             }
 
             RestoreColumns(s, entry);
         }
 
         w->Journal.Resize(0);
+        PruneCancelledSlots(w, s);
         RestoreSchedules(w, s);
         if (recording) ShiftSchedules(s, w->Tick - w->RecordTick);
         RebuildTimed(w);
@@ -911,6 +908,63 @@ public static unsafe partial class World
         for (var i = 0; i < s->Count; i++)
             if (s->Alive[i] == 0 && s->GenFloor.Pointer[i] != uint.MaxValue)
                 s->Free.Push(i);
+    }
+
+    [MethodImpl(Jit.Hot)]
+    private static void PruneCancelledSlots(WorldCtx* w, SourceColumns* s)
+    {
+        var pending = w->Pending.Pointer;
+        var changed = w->Changed.Pointer;
+        var kept = 0;
+        for (var i = 0; i < w->Pending.Length; i++)
+        {
+            var slot = pending[i].Slot;
+            if (CanPrunePending(w, s, pending + i))
+            {
+                s->Mark[slot] = 0;
+                continue;
+            }
+
+            if (kept != i)
+            {
+                pending[kept] = pending[i];
+                changed[kept] = slot;
+                s->Mark[slot] = ((long)kept << 32) | (uint)w->MarkEpoch;
+            }
+
+            kept++;
+        }
+
+        w->Pending.Resize(kept);
+        w->Changed.Resize(kept);
+    }
+
+    [MethodImpl(Jit.Hot)]
+    private static bool CanPrunePending(WorldCtx* w, SourceColumns* s, JournalEntry* pending)
+    {
+        var slot = pending->Slot;
+        if (pending->Alive != s->Alive[slot]) return false;
+        if (pending->Alive == 0) return true;
+
+        var x = s->X[slot];
+        var y = s->Y[slot];
+        if (*(int*)&x != *(int*)&pending->X || *(int*)&y != *(int*)&pending->Y ||
+            pending->Gen != s->Gen[slot] || pending->Stamp != s->Stamp[slot] ||
+            pending->Layer != s->Layer[slot] || pending->Gain != s->Gain[slot] ||
+            pending->Angle != s->Angle[slot] || pending->Scale != s->Scale[slot])
+            return false;
+
+        var entry = EntryOf(s, slot);
+        var target = TargetOf(w, &entry);
+        for (var gi = 0; gi < w->GridCount; gi++)
+        {
+            var g = w->Grids + gi;
+            if (g->ScaleQ8 == 0) continue;
+            var key = KeyOf(w, g, &entry, in target);
+            if (!Same(RecordOf(g, slot), in key)) return false;
+        }
+
+        return true;
     }
 
     [MethodImpl(Jit.Hot)]
