@@ -1,0 +1,136 @@
+name: GI40 signed Area hosted correctness (validation only)
+
+on:
+  push:
+    branches: [dot/gi40-area-validation]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: gi40-area-validation
+  cancel-in-progress: false
+
+jobs:
+  correctness:
+    if: >-
+      github.repository == 'IAFahim/grid-influence' &&
+      github.repository_id == '1369050503' &&
+      github.repository_owner == 'IAFahim' &&
+      github.actor == 'IAFahim' && github.triggering_actor == 'IAFahim' &&
+      github.event_name == 'push' && github.ref == 'refs/heads/dot/gi40-area-validation' &&
+      github.event.created == true && github.event.deleted == false &&
+      github.event.forced == false &&
+      github.event.before == '0000000000000000000000000000000000000000' &&
+      github.event.after == github.sha && github.event.sender.login == 'IAFahim' &&
+      github.run_attempt == 1
+    runs-on: ubuntu-latest
+    timeout-minutes: 75
+    env:
+      GIT_CONFIG_COUNT: '1'
+      GIT_CONFIG_KEY_0: core.autocrlf
+      GIT_CONFIG_VALUE_0: 'false'
+      DOTNET_CLI_TELEMETRY_OPTOUT: '1'
+      DOTNET_NOLOGO: '1'
+    steps:
+      - name: Confirm exact first owner push
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$GITHUB_REPOSITORY" = IAFahim/grid-influence &&
+             "$GITHUB_REPOSITORY_ID" = 1369050503 &&
+             "$GITHUB_REPOSITORY_OWNER" = IAFahim &&
+             "$GITHUB_ACTOR" = IAFahim && "$GITHUB_TRIGGERING_ACTOR" = IAFahim &&
+             "$GITHUB_EVENT_NAME" = push &&
+             "$GITHUB_REF" = refs/heads/dot/gi40-area-validation &&
+             "$GITHUB_RUN_ATTEMPT" = 1 && "$GITHUB_SHA" =~ ^[a-f0-9]{40}$ ]]
+          python3 -B - "$GITHUB_EVENT_PATH" "$GITHUB_SHA" <<'PY'
+          import json, sys
+          with open(sys.argv[1], encoding="utf-8") as f:
+              e = json.load(f)
+          if not (e["created"] is True and e["deleted"] is False and e["forced"] is False
+                  and e["before"] == "0"*40 and e["after"] == sys.argv[2]
+                  and e["ref"] == "refs/heads/dot/gi40-area-validation"
+                  and e["repository"]["full_name"] == "IAFahim/grid-influence"
+                  and str(e["repository"]["id"]) == "1369050503"
+                  and e["repository"]["owner"]["login"] == "IAFahim"
+                  and e["sender"]["login"] == "IAFahim"):
+              raise SystemExit("Unexpected owner-branch creation payload")
+          PY
+          tip="$(git ls-remote --heads https://github.com/IAFahim/grid-influence.git "$GITHUB_REF")"
+          [[ "$tip" = "$(printf '%s\t%s' "$GITHUB_SHA" "$GITHUB_REF")" ]]
+
+      - name: Checkout exact validation controller
+        uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd
+        with:
+          ref: ${{ github.sha }}
+          path: gi40-controller
+          fetch-depth: 2
+          persist-credentials: false
+
+      - name: Validate immutable controller before executing it
+        working-directory: gi40-controller
+        shell: bash
+        run: |
+          set -euo pipefail
+          base=4d65bfa6b5d76873a2d712f33251ad5c7dc2a64b
+          [[ "$(git rev-list --parents -n 1 HEAD)" = "$GITHUB_SHA $base" &&
+             "$(git rev-parse 'HEAD^1^{tree}')" = 5e3d15642bcaab7bc32578a3d62b8e2cb6f75775 &&
+             -z "$(git status --porcelain --untracked-files=all)" ]]
+          expected="$(printf '%s\n' .github/workflows/gi40-area-validation.yml \
+            eng/gi40-validation/SmallAreaReceiptTests.cs eng/gi40-validation/area-band.patch \
+            eng/gi40-validation/validate.sh eng/gi40-validation/verify.py | LC_ALL=C sort)"
+          [[ "$(git diff-tree --no-commit-id --name-only -r HEAD | LC_ALL=C sort)" = "$expected" ]]
+          for f in .github/workflows/gi40-area-validation.yml eng/gi40-validation/{SmallAreaReceiptTests.cs,area-band.patch,validate.sh,verify.py}; do
+            [[ -f "$f" && ! -L "$f" ]]
+            mode="$(git ls-tree HEAD "$f" | cut -d' ' -f1)"
+            if [[ "$f" = eng/gi40-validation/validate.sh ]]; then
+              [[ "$mode" = 100755 ]]
+            else
+              [[ "$mode" = 100644 ]]
+            fi
+          done
+          sha256sum --check --strict <<'SUMS'
+          7e46da2c5e72d2aa6181f12d0159275d5a57800f0762753b2582a298cea41561  eng/gi40-validation/area-band.patch
+          556e9de9c403df297951514df803ed2956386214f2a6edba11ac0a6c167b2ea4  eng/gi40-validation/SmallAreaReceiptTests.cs
+          c39bd4c5bbe14d649947d72fb391c5e272ade54258e2d65c0231280029cbf491  eng/gi40-validation/validate.sh
+          cc0cd3a20c9ac27c50918970129396dd48e3ef6b894cbaec552d980354b6e807  eng/gi40-validation/verify.py
+          SUMS
+          bash -n eng/gi40-validation/validate.sh
+          python3 -B -c 'import ast,pathlib; ast.parse(pathlib.Path("eng/gi40-validation/verify.py").read_text())'
+
+      - name: Checkout exact accepted stock
+        uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd
+        with:
+          ref: 4d65bfa6b5d76873a2d712f33251ad5c7dc2a64b
+          path: gi40-stock
+          persist-credentials: false
+
+      - name: Checkout exact accepted base for ephemeral candidate
+        uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd
+        with:
+          ref: 4d65bfa6b5d76873a2d712f33251ad5c7dc2a64b
+          path: gi40-candidate
+          persist-credentials: false
+
+      - name: Install the existing official SDK band
+        uses: actions/setup-dotnet@c2fa09f4bde5ebb9d1777cf28262a3eb3db3ced7
+        with:
+          dotnet-version: 10.0.x
+        env:
+          DOTNET_INSTALL_DIR: ${{ runner.temp }}/dotnet
+
+      - name: Match exact sources and actual hosted correctness
+        shell: bash
+        env:
+          GI40_RUNNER_KIND: ${{ runner.environment }}
+        run: bash gi40-controller/eng/gi40-validation/validate.sh
+
+      - name: Preserve raw evidence and explicit qualification boundary
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: gi40-area-validation-${{ github.sha }}
+          path: ${{ runner.temp }}/gi40-area-validation
+          if-no-files-found: error
+          retention-days: 7

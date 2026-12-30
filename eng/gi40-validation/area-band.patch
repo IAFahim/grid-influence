@@ -1,0 +1,154 @@
+--- a/src/Gi/Sense.cs
++++ b/src/Gi/Sense.cs
+@@ -697,19 +697,21 @@
+         var lo = stackalloc int[TileBake.TileSize];
+         var hi = stackalloc int[TileBake.TileSize];
+         var sum = 0L;
++        var radiusSquared = disk.R * disk.R;
+         for (var ty = disk.Y0 >> TileBake.TileBits; ty <= disk.Y1 >> TileBake.TileBits; ty++)
+         {
+             var tileY = ty << TileBake.TileBits;
+             var rowLo = Math.Max(tileY, disk.Y0);
+             var rows = Math.Min(tileY + TileBake.TileSize - 1, disk.Y1) - rowLo + 1;
++            var band = new AreaBand(disk, ty, radiusSquared);
+             var spans = false;
+             for (var tx = disk.X0 >> TileBake.TileBits; tx <= disk.X1 >> TileBake.TileBits; tx++)
+             {
+-                if (Outside(disk, tx, ty)) continue;
++                if (AreaOutside(disk, band, tx)) continue;
+                 var set = ld->SetOf(ty * tps + tx);
+                 if (set == null) continue;
+                 var tile = ty * tps + tx;
+-                if (Inside(disk, tx, ty))
++                if (AreaInside(disk, band, tx))
+                 {
+                     sum += ld->SummaryOf(tile)->Sum;
+                     continue;
+@@ -733,6 +735,50 @@
+         }
+         total = WorldArea(sum, g->ScaleQ8);
+         return complete;
++    }
++
++    private readonly struct AreaBand
++    {
++        public readonly long NearBudget, FarBudget;
++        public readonly bool ContainsCenterY, FullY;
++        [MethodImpl(Jit.Inline)]
++        public AreaBand(in Circle c, int ty, long radiusSquared)
++        {
++            var y0 = ty << TileBake.TileBits;
++            var y1 = y0 + TileBake.TileSize - 1;
++            var yLow = ((long)y0 << 8) + 128;
++            var yHigh = ((long)y1 << 8) + 128;
++            var near = Math.Max(0L, Math.Max(yLow - c.Py, c.Py - yHigh));
++            var far = Math.Max(c.Py - yLow, yHigh - c.Py);
++            NearBudget = radiusSquared - near * near;
++            FarBudget = radiusSquared - far * far;
++            ContainsCenterY = c.Cy >= y0 && c.Cy <= y1;
++            FullY = y0 >= c.Y0 && y1 <= c.Y1;
++        }
++    }
++
++    [MethodImpl(Jit.Inline)]
++    private static bool AreaOutside(in Circle c, in AreaBand band, int tx)
++    {
++        var x0 = tx << TileBake.TileBits;
++        var x1 = x0 + TileBake.TileSize - 1;
++        if (band.ContainsCenterY && c.Cx >= x0 && c.Cx <= x1) return false;
++        var xLow = ((long)x0 << 8) + 128;
++        var xHigh = ((long)x1 << 8) + 128;
++        var near = Math.Max(0L, Math.Max(xLow - c.Px, c.Px - xHigh));
++        return near * near > band.NearBudget;
++    }
++
++    [MethodImpl(Jit.Inline)]
++    private static bool AreaInside(in Circle c, in AreaBand band, int tx)
++    {
++        var x0 = tx << TileBake.TileBits;
++        var x1 = x0 + TileBake.TileSize - 1;
++        if (!band.FullY || x0 < c.X0 || x1 > c.X1) return false;
++        var xLow = ((long)x0 << 8) + 128;
++        var xHigh = ((long)x1 << 8) + 128;
++        var far = Math.Max(c.Px - xLow, xHigh - c.Px);
++        return far * far <= band.FarBudget;
+     }
+ 
+     [MethodImpl(Jit.Hot)]
+--- a/unity/com.gi.entities/Gi/Sense.cs
++++ b/unity/com.gi.entities/Gi/Sense.cs
+@@ -697,19 +697,21 @@
+         var lo = stackalloc int[TileBake.TileSize];
+         var hi = stackalloc int[TileBake.TileSize];
+         var sum = 0L;
++        var radiusSquared = disk.R * disk.R;
+         for (var ty = disk.Y0 >> TileBake.TileBits; ty <= disk.Y1 >> TileBake.TileBits; ty++)
+         {
+             var tileY = ty << TileBake.TileBits;
+             var rowLo = Math.Max(tileY, disk.Y0);
+             var rows = Math.Min(tileY + TileBake.TileSize - 1, disk.Y1) - rowLo + 1;
++            var band = new AreaBand(disk, ty, radiusSquared);
+             var spans = false;
+             for (var tx = disk.X0 >> TileBake.TileBits; tx <= disk.X1 >> TileBake.TileBits; tx++)
+             {
+-                if (Outside(disk, tx, ty)) continue;
++                if (AreaOutside(disk, band, tx)) continue;
+                 var set = ld->SetOf(ty * tps + tx);
+                 if (set == null) continue;
+                 var tile = ty * tps + tx;
+-                if (Inside(disk, tx, ty))
++                if (AreaInside(disk, band, tx))
+                 {
+                     sum += ld->SummaryOf(tile)->Sum;
+                     continue;
+@@ -733,6 +735,50 @@
+         }
+         total = WorldArea(sum, g->ScaleQ8);
+         return complete;
++    }
++
++    private readonly struct AreaBand
++    {
++        public readonly long NearBudget, FarBudget;
++        public readonly bool ContainsCenterY, FullY;
++        [MethodImpl(Jit.Inline)]
++        public AreaBand(in Circle c, int ty, long radiusSquared)
++        {
++            var y0 = ty << TileBake.TileBits;
++            var y1 = y0 + TileBake.TileSize - 1;
++            var yLow = ((long)y0 << 8) + 128;
++            var yHigh = ((long)y1 << 8) + 128;
++            var near = Math.Max(0L, Math.Max(yLow - c.Py, c.Py - yHigh));
++            var far = Math.Max(c.Py - yLow, yHigh - c.Py);
++            NearBudget = radiusSquared - near * near;
++            FarBudget = radiusSquared - far * far;
++            ContainsCenterY = c.Cy >= y0 && c.Cy <= y1;
++            FullY = y0 >= c.Y0 && y1 <= c.Y1;
++        }
++    }
++
++    [MethodImpl(Jit.Inline)]
++    private static bool AreaOutside(in Circle c, in AreaBand band, int tx)
++    {
++        var x0 = tx << TileBake.TileBits;
++        var x1 = x0 + TileBake.TileSize - 1;
++        if (band.ContainsCenterY && c.Cx >= x0 && c.Cx <= x1) return false;
++        var xLow = ((long)x0 << 8) + 128;
++        var xHigh = ((long)x1 << 8) + 128;
++        var near = Math.Max(0L, Math.Max(xLow - c.Px, c.Px - xHigh));
++        return near * near > band.NearBudget;
++    }
++
++    [MethodImpl(Jit.Inline)]
++    private static bool AreaInside(in Circle c, in AreaBand band, int tx)
++    {
++        var x0 = tx << TileBake.TileBits;
++        var x1 = x0 + TileBake.TileSize - 1;
++        if (!band.FullY || x0 < c.X0 || x1 > c.X1) return false;
++        var xLow = ((long)x0 << 8) + 128;
++        var xHigh = ((long)x1 << 8) + 128;
++        var far = Math.Max(c.Px - xLow, xHigh - c.Px);
++        return far * far <= band.FarBudget;
+     }
+ 
+     [MethodImpl(Jit.Hot)]
