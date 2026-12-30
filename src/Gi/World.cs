@@ -547,21 +547,36 @@ public static unsafe partial class World
     }
 
     [MethodImpl(Jit.Hot)]
-    private static bool LiveSourcesFitOn(WorldCtx* w, int scaleQ8)
+    private static bool SourcesFitOn(WorldCtx* w, int scaleQ8)
     {
         var s = &w->Sources;
         for (var i = 0; i < s->Count; i++)
-        {
-            if (s->Alive[i] == 0) continue;
+            if (s->Alive[i] != 0 && !SourceFitsOn(w, s->Stamp[i], s->Scale[i], scaleQ8))
+                return false;
 
-            var v = StampCatalog.Get(w, s->Stamp[i]);
-            var sampling = ((long)scaleQ8 * s->Scale[i]) >> 8;
-            if (!ValidationRules.IsFootprint((v->Width * sampling + 255) >> 8) ||
-                !ValidationRules.IsFootprint((v->Height * sampling + 255) >> 8))
+        return SnapshotsFitOn(w, w->Pending, scaleQ8) && SnapshotsFitOn(w, w->Journal, scaleQ8);
+    }
+
+    [MethodImpl(Jit.Hot)]
+    private static bool SnapshotsFitOn(WorldCtx* w, NativeBuffer<JournalEntry> entries, int scaleQ8)
+    {
+        for (var i = 0; i < entries.Length; i++)
+        {
+            var entry = entries.Pointer + i;
+            if (entry->Alive != 0 && !SourceFitsOn(w, entry->Stamp, entry->Scale, scaleQ8))
                 return false;
         }
 
         return true;
+    }
+
+    [MethodImpl(Jit.Inline)]
+    private static bool SourceFitsOn(WorldCtx* w, byte stamp, ushort scale, int scaleQ8)
+    {
+        var v = StampCatalog.Get(w, stamp);
+        var sampling = ((long)scaleQ8 * scale) >> 8;
+        return ValidationRules.IsFootprint((v->Width * sampling + 255) >> 8) &&
+               ValidationRules.IsFootprint((v->Height * sampling + 255) >> 8);
     }
 
     [MethodImpl(Jit.Hot)]
@@ -577,8 +592,8 @@ public static unsafe partial class World
         var w = GetContext(world);
         if (w == null) throw new ArgumentOutOfRangeException(nameof(world));
         if (w->GridCount >= MaxGrids) throw new InvalidOperationException("Grid limit reached.");
-        if (!LiveSourcesFitOn(w, scaleQ8))
-            throw new InvalidOperationException("A live source's stamp would cover more cells on this grid than Place allows; remove it or add the grid first.");
+        if (!SourcesFitOn(w, scaleQ8))
+            throw new InvalidOperationException("A live or rewindable source's stamp would cover more cells on this grid than Place allows; use a coarser grid or remove the source, commit the removal and discard its checkpoint.");
 
         var id = (byte)w->GridCount++;
         var g = w->Grids + id;
