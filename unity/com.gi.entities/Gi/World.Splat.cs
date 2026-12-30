@@ -37,6 +37,7 @@ public static unsafe partial class World
     [MethodImpl(Jit.Hot)]
     private static int SplatCells(GiRoot* root, WorldCtx* w, byte layer, float* xs, float* ys, int count, byte stamp, sbyte gain)
     {
+        if (count == 0) return 0;
         var clamped = (sbyte)Math.Clamp((int)gain, -MaxGain, MaxGain);
         if (clamped == 0) return CountFinite(xs, ys, count);
 
