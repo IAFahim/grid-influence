@@ -16,6 +16,7 @@ namespace Gi.Entities
         private readonly ulong[] _accumulators;
         private readonly int[] _changed;
         private int _since;
+        private bool _frozen;
 
         public GiTileHashes(byte world, ReadOnlySpan<byte> grids, ReadOnlySpan<byte> layers)
         {
@@ -70,8 +71,11 @@ namespace Gi.Entities
             for (var l = 0; l < _layers.Length && l < destination.Length; l++) destination[l] = Layer(l);
         }
 
+        internal void Freeze() => _frozen = true;
+
         public void Update()
         {
+            if (_frozen) throw new ObjectDisposedException(nameof(GiTileHashes));
             var tick = GiWorld.Tick(_world);
             for (var g = 0; g < _grids.Length; g++)
             for (var l = 0; l < _layers.Length; l++) Refresh(g, l);
