@@ -57,6 +57,43 @@ namespace Gi.Entities.Editor.Tests
         }
 
         [Test]
+        public void AValidQuantizedBoundaryScaleKeepsTheRealStudioPreview()
+        {
+            var worlds = GiLiveWorlds.Count();
+            var stamp = Stamp(GiStampShape.Box);
+            stamp.Width = 256;
+            stamp.Height = 3;
+            stamp.Value = 10;
+            var window = EditorWindow.CreateInstance<GiStampStudioWindow>();
+            try
+            {
+                Assert.That(GiStampEditor.Check(stamp), Is.Empty);
+                window.Edit(stamp);
+                Assert.That(window.Preview.HasStamp, Is.True);
+                window.SetPose(0f, 0f, 0f, 2f);
+                var hash = window.LastHash;
+                var bounds = window.LastBounds;
+                Assert.That(hash, Is.Not.EqualTo(0ul));
+                Assert.That(bounds.Empty, Is.False);
+                Assert.That(window.TemporaryStamps, Is.EqualTo(1));
+
+                window.SetPose(0f, 0f, 0f, 2.001f);
+                Assert.That(window.Preview.HasStamp, Is.True);
+                Assert.That(window.TemporaryStamps, Is.EqualTo(1));
+                Assert.That(window.LastHash, Is.EqualTo(hash));
+                Assert.That((window.LastBounds.MinX, window.LastBounds.MinY, window.LastBounds.MaxX, window.LastBounds.MaxY),
+                    Is.EqualTo((bounds.MinX, bounds.MinY, bounds.MaxX, bounds.MaxY)));
+            }
+            finally
+            {
+                Object.DestroyImmediate(window);
+                Object.DestroyImmediate(stamp);
+            }
+
+            Assert.That(GiLiveWorlds.Count(), Is.EqualTo(worlds));
+        }
+
+        [Test]
         public void EditingAnotherStampKeepsAtMostOneTemporaryStamp()
         {
             var worlds = GiLiveWorlds.Count();
