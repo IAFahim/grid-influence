@@ -602,8 +602,22 @@ before reading command payloads, writing
   (position, stamp, layer, gain, angle, scale, liveness, and — only when the source was alive at
   the checkpoint — the generation, so a removed source revives with its exact checkpoint id while
   a rolled-back place's id stays stale and, because a dead slot keeps the highest generation
-  issued, is never reissued), and marks the slot once on the changed list with a fresh
-  `Pending` snapshot. The next `Process` sweeps each restored slot against its
+  issued, is never reissued), and marks the slot once on the changed list. An already-marked
+  slot retains its original `Pending` baseline; a journal-only slot takes a new one before
+  restoration. After both restorations a slot is cancelled if both states are dead, or
+  the restored live columns exactly match the baseline (including position bits and
+  generation) and every active grid's deposited record equals the actual sweep target.
+  This preserves immediate unmarked position and heading changes in a cancelled window,
+  but never loses a recorded sub-anchor, sub-turn, or generation change with equal fields.
+  A cancelled slot has no sweep to publish, so `Rewind` drops its paired entries and clears
+  its mark, compacting the other `Pending` and `Changed` entries in place and updating each
+  shifted mark's pending index. The native buffers are distinct and aligned, owned by the
+  exclusive world writer. The pointers are obtained after the journal's last append; compaction
+  copies complete, non-overlapping entries toward lower indices, then shrinks their lengths,
+  with no allocation. The grid record comparison follows the same sized-by-slot aligned records
+  as the sweep. Other baselines remain paired with their marks until `Process`,
+  including live sources awaiting a newly added grid. Another write or `Record` before that tick
+  therefore uses the same applied baseline. The next `Process` sweeps each restored slot against its
   deposited record and emits the net withdraw-and-deposit pair for the whole rewound span,
   exactly like ordinary mutations. The free-slot ring cannot be replayed positionally (journal
   order is first-mutation order, not free-event order), so `Rewind` rebuilds it canonically —
