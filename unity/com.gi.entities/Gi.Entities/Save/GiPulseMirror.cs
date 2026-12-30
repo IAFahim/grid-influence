@@ -37,7 +37,7 @@ namespace Gi.Entities
             if (Entries->Length <= PruneAbove) return;
 
             for (var i = Entries->Length - 1; i >= 0; i--)
-                if (Entries->ElementAt(i).EndTick <= tick)
+                if (unchecked(Entries->ElementAt(i).EndTick - tick) <= 0)
                     Entries->RemoveAtSwapBack(i);
         }
     }
