@@ -11,6 +11,7 @@ internal static partial class ReadMode
     public static bool Transient;
     [Unity.Scripting.LifecycleManagement.AutoStaticsCleanup]
     public static bool Mirror;
+    [Unity.Scripting.LifecycleManagement.AutoStaticsCleanup]
     public static bool AreaColumn;
 }
 
