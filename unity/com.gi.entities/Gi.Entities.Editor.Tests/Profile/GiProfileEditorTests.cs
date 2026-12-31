@@ -43,6 +43,42 @@ namespace Gi.Entities.Editor.Tests
         }
 
         [Test]
+        public void AValidSaturatedNegativeSumLayerShowsItsSignedThumbnail()
+        {
+            var profile = GiAuthoredProfile.FromScenario(new GiScenarioProfile(
+                new[] { new GiScenarioGrid(5, 0, 0, 32) },
+                new[] { GiScenarioLayer.Persistent(8, 16), GiScenarioLayer.Sum(0, 64, -1, 0, 0) },
+                new[] { GiScenarioStamp.Rectangle(GiScenarioShape.Box, 3, 3, -100) }), _made);
+            Assert.That(profile.Check(), Is.Empty);
+            var worlds = GiLiveWorlds.Count();
+            var overview = new GiProfileOverview();
+            try
+            {
+                overview.Show(profile);
+                Assert.That(overview.HasMap, Is.True);
+                Assert.That(overview.ThumbnailCount, Is.EqualTo(2));
+                var textures = overview.Query<Image>().ToList().Select(image => image.image).OfType<Texture2D>().ToArray();
+                Assert.That(textures.Length, Is.EqualTo(3));
+                var thumbnails = textures.Where(texture => texture.width == GiProfileThumbnails.Side &&
+                    texture.height == GiProfileThumbnails.Side).ToArray();
+                Assert.That(thumbnails.Length, Is.EqualTo(2));
+                var pixels = thumbnails[1].GetPixels32();
+                Assert.That(pixels.Any(pixel => pixel.b > pixel.r && pixel.b > pixel.g), Is.True);
+                Assert.That(pixels.Any(pixel => pixel.r == 255 && pixel.g == 255 && pixel.b == 255), Is.True);
+                Assert.That(GiProfileThumbnails.TryRender(profile.ToSpec(), out var layers, out var error), Is.True, error);
+                Assert.That(layers[1], Does.Contain(short.MinValue));
+            }
+            finally
+            {
+                var empty = ScriptableObject.CreateInstance<GiProfile>();
+                try { overview.Show(empty); }
+                finally { Object.DestroyImmediate(empty); }
+            }
+
+            Assert.That(GiLiveWorlds.Count(), Is.EqualTo(worlds));
+        }
+
+        [Test]
         public void TheOverviewTellsYouToFixIssuesInsteadOfDrawingThumbnails()
         {
             var profile = Profile();

@@ -92,7 +92,7 @@ namespace Gi.Entities
                 for (var x = x0; x < x1 && x < read; x++)
                 {
                     var value = cells[y * read + x];
-                    if (System.Math.Abs(value) > System.Math.Abs(best)) best = value;
+                    if (System.Math.Abs((int)value) > System.Math.Abs(best)) best = value;
                 }
 
                 thumb[ty * Side + tx] = (short)best;
