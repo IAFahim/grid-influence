@@ -1499,6 +1499,42 @@ every changed cell in its tile, including when other emitters also write into it
   aligned `int` cells and two stack buffers of `int` lanes. The sweep has exclusive access
   until it finishes, and publishing follows it.
 
+### Crowd sweep
+
+When a grid's changed list holds at least 4,096 sources, `SweepChanged` samples 512 of them. If the
+sampled anchor-only box moves scale to at least 16 per tile of their bounding rectangle, the sweep
+looks at each layer by itself. A layer with at least 4,096 qualifying moves, and at least 4 per touched
+tile, has them handled in tile order. Moves are not pooled across layers. A move qualifies when only
+the anchor changed, the box is unturned and at most 15 cells long on each axis after scaling, both
+placements lie inside the grid, the anchor moved by at most 8 cells on each axis, and the cells of the
+old and new placement together span at most 16 x 16. Every other changed source, and every other layer,
+goes through the ordinary sweep.
+
+One pass counts moves by the tile of their old placement. The next pass writes `(slot, old anchor)`
+into that order and stores the new anchor in the source's record. The moves of one tile are then drawn
+into a 64 x 64 `int` canvas that covers the tile with an 8-cell margin before it and 24 cells after it,
+as one signed difference per row, and the canvas is added to the integer planes it overlaps. The lane
+arithmetic is `RoundQ16(value * wx * wy) * gain`, the same as the band emitters, and integer addition
+commutes, so the planes hold the same cells whichever path ran. The sampling decides only the order of
+the work. `BulkSweepTests` forces the path for every qualifying move in the generated streams and
+compares it with the interpreter, and compares crowds swept both ways cell by cell.
+
+- **Bounds.** A qualifying old placement starts inside its tile, so its canvas column and row are in
+  `[8, 40)`. The new placement starts at most 8 cells away, in `[0, 48)`, and a drawn row writes at most
+  16 lanes from the lower of the two, so every write is inside `[0, 64)`. Rows have the same bound. The
+  canvas is flushed at least every 2^18 moves. One move adds at most `2 * 128 * 16` to a cell, so a cell
+  stays below 2^30. The flush reads and writes aligned groups of 8 columns inside one tile row, and a
+  tile it reaches is inside the grid because both placements are.
+- **Folding.** The flush charges `BoundI` with the largest magnitude it adds to that tile, before the
+  first write. The bound therefore still covers every cell of the plane, and a charge past the limit
+  folds the plane first, as in the ordinary sweep.
+- **Lifetime and aliasing.** `Moves` and `MoveEnds` belong to the world, keep their capacity between
+  frames and are freed with it. A million moves keep 12 MB. The canvas is a stack block aligned to 64
+  bytes. Set, plane and rectangle pointers are derived for one tile after any growth. The layer tag in
+  the upper 8 bits of a changed slot exists only during the sweep, and slots are below 2^24.
+- **Alignment and concurrency.** Vector accesses use unaligned loads and stores on naturally aligned
+  `int` cells. The sweep runs on the world's exclusive owner.
+
 - **Lifetime**: the world arena (255 `WorldCtx`), shared zero page, revision array, revision
   floor, heap-call counter, allocator hooks, measuring flag, and world count are the nine fields
   of one blittable `GiRoot`; `Runtime.Root` is the only static field in the assembly, so no static

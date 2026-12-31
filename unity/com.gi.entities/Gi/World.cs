@@ -301,6 +301,9 @@ internal unsafe struct WorldCtx
     public NativeBuffer<ScheduleRecord> ScheduleJournal;
     public NativeBuffer<TimedEntry> TimedList;
     public NativeBuffer<int> TimedDue;
+    public NativeBuffer<SweepMove> Moves;
+    public NativeBuffer<int> MoveEnds;
+    public int BulkFloor;
     public int Tick;
     public int MarkEpoch;
     public int RecordEpoch;
@@ -387,6 +390,8 @@ public static unsafe partial class World
         w->ScheduleJournal.Free();
         w->TimedList.Free();
         w->TimedDue.Free();
+        w->Moves.Free();
+        w->MoveEnds.Free();
         w->Kernels.Release();
         StampCatalog.Release(w);
         *w = default;
@@ -641,6 +646,13 @@ public static unsafe partial class World
     {
         var w = GetContext(world);
         if (w != null) w->Kernels.InsertsDisabled = true;
+    }
+
+    [MethodImpl(Jit.Hot)]
+    internal static void ConfigureBulkFloor(byte world, int moves)
+    {
+        var w = GetContext(world);
+        if (w != null) w->BulkFloor = moves;
     }
 
     [MethodImpl(Jit.Hot)]
