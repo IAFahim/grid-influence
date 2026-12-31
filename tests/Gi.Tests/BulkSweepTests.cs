@@ -1,0 +1,165 @@
+using Xunit;
+using Xunit.Sdk;
+
+namespace Gi.Tests;
+
+public sealed class BulkSweepTests
+{
+    private const int StreamSeedBase = 2_400_000;
+
+    [Theory]
+    [InlineData(0, 700)]
+    [InlineData(1, 60)]
+    [InlineData(2, 12)]
+    public void StreamsMatchTheInterpreterWhenEveryBoxMoveIsBulk(int profile, int streams)
+    {
+        var chosen = profile == 0 ? StreamProfile.Gate : profile == 1 ? StreamProfile.Kinds : StreamProfile.Heavy;
+        for (var i = 0; i < streams; i++)
+        {
+            var seed = StreamSeedBase + profile * 10_000 + i;
+            var setup = StreamGenerator.Generate(seed, (PrecisionMode)(i % (profile == 0 ? 3 : 5)), chosen);
+            var mismatch = StreamRunner.TryRun(setup, setup.Commands, bulkFloor: 1);
+            if (mismatch != null) throw new XunitException($"seed {seed}: {mismatch.Message}");
+        }
+    }
+
+    [Theory]
+    [InlineData(1L, 0)]
+    [InlineData(4_100L, 1)]
+    public void FoldedPlanesStayExactWhenEveryBoxMoveIsBulk(long limitI, int variant)
+    {
+        for (var i = 0; i < 120; i++)
+        {
+            var seed = StreamSeedBase + 50_000 + variant * 1_000 + i;
+            var setup = StreamGenerator.Generate(seed, (PrecisionMode)(i % 3), StreamProfile.Gate);
+            var mismatch = StreamRunner.TryRun(setup, setup.Commands, fold: (limitI, 1L << 42), bulkFloor: 1);
+            if (mismatch != null) throw new XunitException($"seed {seed}: {mismatch.Message}");
+        }
+    }
+
+    [Theory]
+    [InlineData(8, 256, 1)]
+    [InlineData(0, 256, 1)]
+    [InlineData(2, 256, 2)]
+    [InlineData(8, 200, 2)]
+    [InlineData(8, 77, 1)]
+    public unsafe void BulkAndSingleSweepsPublishTheSameFieldEveryFrame(int phaseBits, int scale, int grids)
+    {
+        const int power = 8;
+        const int size = 1 << power;
+        const int movers = 9_000;
+        Assert.True(Layer.Precision.TryCreate(phaseBits, 16, out var precision));
+        var bulk = new Crowd(power, precision, movers, scale / 256f, grids, 1);
+        var single = new Crowd(power, precision, movers, scale / 256f, grids, int.MaxValue);
+        try
+        {
+            var expected = new short[size * size];
+            var actual = new short[size * size];
+            var expectedTiles = new int[64];
+            var actualTiles = new int[64];
+            for (var frame = 0; frame < 24; frame++)
+            {
+                bulk.Step(frame);
+                single.Step(frame);
+                for (byte grid = 0; grid < grids; grid++)
+                for (byte layer = 0; layer < 3; layer++)
+                {
+                    single.Read(grid, layer, expected);
+                    bulk.Read(grid, layer, actual);
+                    Assert.True(expected.AsSpan().SequenceEqual(actual), $"frame {frame} grid {grid} layer {layer}");
+                    Assert.Equal(World.LayerHash(single.World, grid, layer), World.LayerHash(bulk.World, grid, layer));
+                    Assert.True(bulk.BoundsCoverTheirCells(grid, layer), $"frame {frame} grid {grid} layer {layer}");
+                    int changed;
+                    fixed (int* tiles = expectedTiles) changed = World.ChangedTiles(single.World, grid, layer, tiles);
+                    fixed (int* tiles = actualTiles) Assert.Equal(changed, World.ChangedTiles(bulk.World, grid, layer, tiles));
+                    Assert.Equal(expectedTiles.AsSpan(0, Math.Min(changed, 64)).ToArray(),
+                        actualTiles.AsSpan(0, Math.Min(changed, 64)).ToArray());
+                }
+            }
+        }
+        finally
+        {
+            World.Free(bulk.World);
+            World.Free(single.World);
+        }
+    }
+
+    private sealed class Crowd
+    {
+        public readonly byte World;
+        private readonly World.SourceId[] _ids;
+        private readonly Random _random = new(811);
+        private readonly int _size;
+        private readonly float[] _xs;
+        private readonly float[] _ys;
+
+        public Crowd(int power, Layer.Precision precision, int movers, float scale, int grids, int bulkFloor)
+        {
+            _size = 1 << power;
+            World = Gi.World.New();
+            Gi.World.ConfigureBulkFloor(World, bulkFloor);
+            Grid.New(World, power, 0f, 0f, _size);
+            if (grids > 1) Grid.New(World, power - 1, -8f, 8f, _size);
+            var first = Layer.New(World, precision);
+            var second = Layer.New(World, Layer.Precision.Exact);
+            Layer.Sum(World, first, 1, second, -1, 0);
+            byte[] stamps =
+            [
+                Stamp.Box(World, 8, 8, 16), Stamp.Box(World, 1, 1, 127), Stamp.Box(World, 15, 3, -40),
+                Stamp.Box(World, 3, 15, 5), Stamp.Box(World, 24, 24, 2), Stamp.Tent(World, 9, 9, 30)
+            ];
+            _ids = new World.SourceId[movers];
+            _xs = new float[movers];
+            _ys = new float[movers];
+            for (var i = 0; i < movers; i++)
+            {
+                _xs[i] = _random.NextSingle() * (_size + 8) - 4;
+                _ys[i] = _random.NextSingle() * (_size + 8) - 4;
+                var gain = (sbyte)(i % 7 == 0 ? 0 : i % 3 == 0 ? -1 - i % 16 : 1 + i % 16);
+                _ids[i] = Gi.World.Place(World, i % 5 == 0 ? second : first, _xs[i], _ys[i], stamps[i % stamps.Length], gain);
+                if (i % 4 == 0) Gi.World.Scale(World, _ids[i], scale);
+            }
+
+            Gi.World.Process(World);
+        }
+
+        public void Step(int frame)
+        {
+            for (var i = 0; i < _ids.Length; i++)
+            {
+                if ((i + frame) % 5 == 0) continue;
+                var reach = i % 97 == 0 ? 40f : i % 11 == 0 ? 9f : 0.7f;
+                _xs[i] = Math.Clamp(_xs[i] + (_random.NextSingle() * 2f - 1f) * reach, -4f, _size + 4f);
+                _ys[i] = Math.Clamp(_ys[i] + (_random.NextSingle() * 2f - 1f) * reach, -4f, _size + 4f);
+                Gi.World.Move(World, _ids[i], _xs[i], _ys[i]);
+                if (i % 501 == frame) Gi.World.SetGain(World, _ids[i], (sbyte)(frame % 16 - 8));
+                if (i % 503 == frame) Gi.World.Turn(World, _ids[i], frame * 15f);
+            }
+
+            Gi.World.Process(World);
+        }
+
+        public unsafe bool BoundsCoverTheirCells(byte grid, byte layer)
+        {
+            var g = Gi.World.GetContext(World)->Grids + grid;
+            var data = g->Layers + layer;
+            if (data->Derived != 0) return true;
+            for (var tile = 0; tile < g->TileCount; tile++)
+            {
+                var set = data->SetOf(tile);
+                if (set == null) continue;
+                var cells = data->Store.Cells(*set).I;
+                for (var i = 0; i < Gi.World.Cells; i++)
+                    if (Math.Abs((long)cells[i]) > set->BoundI)
+                        return false;
+            }
+
+            return true;
+        }
+
+        public unsafe void Read(byte grid, byte layer, short[] cells)
+        {
+            fixed (short* target = cells) Gi.World.QueryRegion(World, grid, layer, 0, 0, _size, _size, target);
+        }
+    }
+}

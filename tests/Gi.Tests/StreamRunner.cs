@@ -8,6 +8,7 @@ internal sealed unsafe class StreamRunner
     private readonly int[] _actualTiles = new int[MaxTiles];
     private readonly List<World.SourceId> _attemptIds = [];
     private readonly BugInjection? _bug;
+    private readonly int _bulkFloor;
     private readonly short[] _columnActual = new short[MaxColumn];
     private readonly World.SourceId[] _columnExcludes = new World.SourceId[MaxColumn];
     private readonly short[] _columnExpected = new short[MaxColumn];
@@ -44,8 +45,10 @@ internal sealed unsafe class StreamRunner
         Action<byte, int, byte, byte, short[]>? onPage,
         (long I, long Q40)? fold,
         bool uncached,
-        long convolveCost)
+        long convolveCost,
+        int bulkFloor)
     {
+        _bulkFloor = bulkFloor;
         _setup = setup;
         _commands = commands;
         _bug = bug;
@@ -62,9 +65,10 @@ internal sealed unsafe class StreamRunner
         Action<byte, int, byte, byte, short[]>? onPage = null,
         (long I, long Q40)? fold = null,
         bool uncached = false,
-        long convolveCost = 0)
+        long convolveCost = 0,
+        int bulkFloor = 0)
     {
-        new StreamRunner(setup, commands, bug, onPage, fold, uncached, convolveCost).Execute();
+        new StreamRunner(setup, commands, bug, onPage, fold, uncached, convolveCost, bulkFloor).Execute();
     }
 
     public static StreamMismatch? TryRun(
@@ -74,11 +78,12 @@ internal sealed unsafe class StreamRunner
         Action<byte, int, byte, byte, short[]>? onPage = null,
         (long I, long Q40)? fold = null,
         bool uncached = false,
-        long convolveCost = 0)
+        long convolveCost = 0,
+        int bulkFloor = 0)
     {
         try
         {
-            Run(setup, commands, bug, onPage, fold, uncached, convolveCost);
+            Run(setup, commands, bug, onPage, fold, uncached, convolveCost, bulkFloor);
             return null;
         }
         catch (StreamMismatch mismatch)
@@ -92,6 +97,7 @@ internal sealed unsafe class StreamRunner
         _world = World.New();
         if (_fold is { } fold) World.ConfigureFoldLimits(_world, fold.I, fold.Q40);
         if (_uncached) World.DisableKernelInserts(_world);
+        if (_bulkFloor != 0) World.ConfigureBulkFloor(_world, _bulkFloor);
         _rw = new ReferenceWorld(_world);
         _stamps = new byte[_setup.Stamps.Length];
         var maxCells = 1;

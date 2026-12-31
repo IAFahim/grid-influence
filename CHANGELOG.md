@@ -35,6 +35,12 @@
   1448² cells) get a copy: frame W's 2048² layer got slower with one (reads 3.7 to 5.3 ms,
   `Process` about 1.7 ms more), so larger grids keep reading the tile pages and cost nothing.
 
+* **Crowds of moving boxes are swept in tile order.** When at least 4,096 sources changed and the
+  moving boxes average 16 or more per tile, `Process` groups them by tile and adds each tile's sum
+  once, instead of touching the tile planes in source order. Pages, hashes and changed tiles are the
+  same. A world that moves a million boxes keeps 12 MB more memory. Smaller or sparser changes use
+  the ordinary sweep.
+
 * **Process pieces.** `World.BeginProcess(world, pieces)`, `World.ProcessPiece(world, piece)` and
   `World.FinishProcess(world)` split one `Process` so a host can run tile publishes and fused
   transient box tiles on its own threads. The result is byte-identical to `Process` (pages,

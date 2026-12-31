@@ -120,6 +120,9 @@ public static unsafe partial class World
         var s = &w->Sources;
         var slots = w->Changed.Pointer;
         var count = w->Changed.Length;
+#if NET && ENABLE_CORECLR
+        if (count >= (w->BulkFloor == 0 ? BulkFloor : w->BulkFloor)) count = SweepBulk(root, w, slots, count);
+#endif
         for (var i = 0; i < count; i++)
         {
 #if NET && ENABLE_CORECLR

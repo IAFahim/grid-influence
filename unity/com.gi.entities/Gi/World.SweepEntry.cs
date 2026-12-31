@@ -11,6 +11,13 @@ internal struct SweepEntry
     public uint Shape;
 }
 
+internal struct SweepMove
+{
+    public int Slot;
+    public int Ax;
+    public int Ay;
+}
+
 public static unsafe partial class World
 {
     [MethodImpl(Jit.Inline)]
