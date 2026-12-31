@@ -401,7 +401,8 @@ public static unsafe partial class World
                 (Vector256.Load(to) + Vector256.Load(from)).Store(to);
             }
 
-            IncludeRect(ld->Rects.Pointer + DirtyIndex(root, g, ld, tile), left, top, right, bottom);
+            var dirty = DirtyIndex(root, g, ld, tile);
+            IncludeRect(ld->Rects.Pointer + dirty, left, top, right, bottom);
         }
 
         for (var y = rect.Y0; y < rect.Y1; y++)

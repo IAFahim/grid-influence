@@ -1503,10 +1503,12 @@ every changed cell in its tile, including when other emitters also write into it
 
 When a grid's changed list holds at least 4,096 sources, `SweepChanged` samples 512 of them. If the
 sampled anchor-only box moves scale to at least 16 per tile of their bounding rectangle, the sweep
-handles those moves in tile order. A move qualifies when only the anchor changed, the box is unturned,
-both placements lie inside the grid, the anchor moved by at most 8 cells on each axis, and both
-placements fit 16 x 16 cells. Every other changed source, and every layer with fewer than 4 qualifying
-moves per touched tile, goes through the ordinary sweep.
+looks at each layer by itself. A layer with at least 4,096 qualifying moves, and at least 4 per touched
+tile, has them handled in tile order. Moves are not pooled across layers. A move qualifies when only
+the anchor changed, the box is unturned and at most 15 cells long on each axis after scaling, both
+placements lie inside the grid, the anchor moved by at most 8 cells on each axis, and the cells of the
+old and new placement together span at most 16 x 16. Every other changed source, and every other layer,
+goes through the ordinary sweep.
 
 One pass counts moves by the tile of their old placement. The next pass writes `(slot, old anchor)`
 into that order and stores the new anchor in the source's record. The moves of one tile are then drawn

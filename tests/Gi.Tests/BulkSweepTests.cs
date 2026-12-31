@@ -85,6 +85,47 @@ public sealed class BulkSweepTests
     }
 
     [Fact]
+    public void ACrowdThatReachesMoreTilesThanItsFirstFramePublishesThemAll()
+    {
+        const int side = 4;
+        const int stack = 256;
+        const int size = 256;
+        var world = World.New();
+        try
+        {
+            Grid.New(world, 8, 0f, 0f, size);
+            var layer = Layer.New(world);
+            var box = Stamp.Box(world, 4, 4, 1);
+            var ids = new World.SourceId[side * side * stack];
+            for (var i = 0; i < ids.Length; i++) ids[i] = World.Place(world, layer, At(i % side, 0), At(i / side % side, 0), box, 1);
+            World.Process(world);
+            for (var step = 7; step <= 14; step += 7)
+            {
+                for (var i = 0; i < ids.Length; i++)
+                    World.Move(world, ids[i], At(i % side, step), At(i / side % side, step));
+                World.Process(world);
+                for (var y = 0; y < size; y++)
+                for (var x = 0; x < size; x++)
+                    Assert.Equal(Covered(x, step) && Covered(y, step) ? stack : 0, World.Query(world, 0, layer, x, y));
+            }
+        }
+        finally
+        {
+            World.Free(world);
+        }
+
+        return;
+
+        static float At(int column, int step) => 30f + 32f * column + step;
+
+        static bool Covered(int cell, int step)
+        {
+            var offset = cell - 28 - step;
+            return offset >= 0 && offset < 32 * side && offset % 32 < 4;
+        }
+    }
+
+    [Fact]
     public unsafe void AStackMovedOntoAnEmptyTileChargesItsWholeHeight()
     {
         const int height = 300;
@@ -128,7 +169,7 @@ public sealed class BulkSweepTests
             Grid.New(World, power, 0f, 0f, _size);
             if (grids > 1) Grid.New(World, power - 1, -8f, 8f, _size);
             var first = Layer.New(World, precision);
-            var second = Layer.New(World, Layer.Precision.Exact);
+            var second = Layer.New(World);
             Layer.Sum(World, first, 1, second, -1, 0);
             byte[] stamps =
             [
