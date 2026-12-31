@@ -609,6 +609,8 @@ baseline needs its own `--gate --update`):
 
 For a separate exact stress baseline, use `--frames B1-area64 --precision exact --warmup 8 --measure 4`.
 It adds one radius-64 disk read per source excluding itself to B1 and is not part of `--frames all`.
+Add `--areas column` to read them with one `SenseAreaColumn` call and a scratch block of
+`World.AreaScratchLength(world, count, reach)` `ulong`s; the answers are the same.
 It reports a checked final state, live source count, and measured engine allocation/free calls. Other
 frames can opt into the same receipt with `--state checked`. For a full-population W receipt, use
 `--warmup 110`; before the 100-frame timed-source startup settles, W can end a frame below its

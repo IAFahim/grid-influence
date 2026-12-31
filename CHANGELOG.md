@@ -35,6 +35,12 @@
   1448² cells) get a copy: frame W's 2048² layer got slower with one (reads 3.7 to 5.3 ms,
   `Process` about 1.7 ms more), so larger grids keep reading the tile pages and cost nothing.
 
+* **`World.SenseAreaColumn` takes an optional scratch block.** `World.AreaScratchLength(world, count,
+  reach)` gives its length. Large batches then read in tile order from running row sums and return
+  exactly what the overload without scratch returns. On a shared cloud Xeon, a million radius-64 reads
+  that each exclude their own source went from about 11,400 to 500 ns each. Small batches use the
+  ordinary read. `--frames B1-area64 --areas column` measures it.
+
 * **Crowds of moving boxes are swept in tile order.** When at least 4,096 sources changed and the
   moving boxes average 16 or more per tile, `Process` groups them by tile and adds each tile's sum
   once, instead of touching the tile planes in source order. Pages, hashes and changed tiles are the

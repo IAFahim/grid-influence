@@ -74,6 +74,16 @@ public static unsafe partial class World
         return ColumnStatus(root, world, layer, count, xs == null || ys == null || reaches == null || totals == null, SenseAreaColumnCore(root, world, layer, xs, ys, reaches, excludes, count, totals, whole), whole);
     }
     [MethodImpl(Jit.Hot)]
+    public static ReadStatus SenseAreaColumn(byte world, byte layer, float* xs, float* ys, float* reaches, SourceId* excludes, int count, long* totals, ulong* whole, ulong* scratch, long scratchLength)
+    {
+        fixed (GiRoot* root = &Runtime.Root) return SenseAreaColumn(root, world, layer, xs, ys, reaches, excludes, count, totals, whole, scratch, scratchLength);
+    }
+    [MethodImpl(Jit.Hot)]
+    internal static ReadStatus SenseAreaColumn(GiRoot* root, byte world, byte layer, float* xs, float* ys, float* reaches, SourceId* excludes, int count, long* totals, ulong* whole, ulong* scratch, long scratchLength)
+    {
+        return ColumnStatus(root, world, layer, count, xs == null || ys == null || reaches == null || totals == null, SenseAreaColumnCore(root, world, layer, xs, ys, reaches, excludes, count, totals, whole, scratch, scratchLength), whole);
+    }
+    [MethodImpl(Jit.Hot)]
     public static ReadStatus SenseMaxColumn(byte world, byte layer, float* xs, float* ys, float* reaches, int count, short* values, float* bestXs, float* bestYs, ulong* whole)
     {
         fixed (GiRoot* root = &Runtime.Root) return SenseMaxColumn(root, world, layer, xs, ys, reaches, count, values, bestXs, bestYs, whole);

@@ -88,6 +88,7 @@ internal static class AreaTiming
         }
 
         ExclusionTiming(world, layer, box, rng);
+        ok &= ColumnTiming(world, layer, rng);
         PlaceTiming(world, box);
         World.Free(world);
         return ok ? 0 : 1;
@@ -187,6 +188,50 @@ internal static class AreaTiming
             Console.WriteLine(
                 $"exclusion r={reach,3}: area {plain,7:F1} -> {excluded,7:F1} ns; point {point:F1} -> {pointExcluded:F1}; gradient {gradient:F1} -> {gradientExcluded:F1} ({guard & 1})");
         }
+    }
+
+    private static unsafe bool ColumnTiming(byte world, byte layer, Random rng)
+    {
+        var ok = true;
+        foreach (var reads in new[] { 100, 1_000, 10_000, 100_000 })
+        foreach (var reach in new[] { 4f, 16f, 64f, 160f })
+        {
+            var xs = new float[reads];
+            var ys = new float[reads];
+            var reaches = new float[reads];
+            for (var i = 0; i < reads; i++)
+            {
+                xs[i] = (float)(rng.NextDouble() * 1024.0);
+                ys[i] = (float)(rng.NextDouble() * 1024.0);
+                reaches[i] = reach;
+            }
+
+            var single = new long[reads];
+            var batched = new long[reads];
+            var scratch = new ulong[World.AreaScratchLength(world, reads, reach)];
+            var bestSingle = double.MaxValue;
+            var bestBatched = double.MaxValue;
+            fixed (float* px = xs, py = ys, pr = reaches)
+            fixed (long* ps = single, pb = batched)
+            fixed (ulong* pw = scratch)
+            {
+                for (var pass = 0; pass < 6; pass++)
+                {
+                    var started = Stopwatch.GetTimestamp();
+                    World.SenseAreaColumn(world, layer, px, py, pr, null, reads, ps, null);
+                    var middle = Stopwatch.GetTimestamp();
+                    World.SenseAreaColumn(world, layer, px, py, pr, null, reads, pb, null, pw, scratch.Length);
+                    var finished = Stopwatch.GetTimestamp();
+                    bestSingle = Math.Min(bestSingle, Stopwatch.GetElapsedTime(started, middle).TotalNanoseconds / reads);
+                    bestBatched = Math.Min(bestBatched, Stopwatch.GetElapsedTime(middle, finished).TotalNanoseconds / reads);
+                }
+            }
+
+            ok &= single.AsSpan().SequenceEqual(batched);
+            Console.WriteLine($"area column n={reads,6} r={reach,3}: {bestSingle,7:F1} -> {bestBatched,7:F1} ns each");
+        }
+
+        return ok;
     }
 
     private static unsafe void PlaceTiming(byte world, byte box)
