@@ -8,6 +8,13 @@ public sealed class BulkSweepTests
 {
     private const int StreamSeedBase = 2_400_000;
 
+    private static bool HasBulkSweep =>
+#if GI_NETSTANDARD
+        false;
+#else
+        Vector256.IsHardwareAccelerated;
+#endif
+
     [Theory]
     [InlineData(0, 700)]
     [InlineData(1, 60)]
@@ -62,7 +69,7 @@ public sealed class BulkSweepTests
             {
                 bulk.Step(frame);
                 single.Step(frame);
-                Assert.Equal(Vector256.IsHardwareAccelerated, BulkMoves(bulk.World) != 0);
+                Assert.Equal(HasBulkSweep, BulkMoves(bulk.World) != 0);
                 Assert.Equal(0, BulkMoves(single.World));
                 for (byte grid = 0; grid < grids; grid++)
                 for (byte layer = 0; layer < 3; layer++)
@@ -99,7 +106,7 @@ public sealed class BulkSweepTests
         var single = MovedOnce(movers, side, restored, int.MaxValue);
         try
         {
-            Assert.Equal(dense && Vector256.IsHardwareAccelerated ? movers : 0, BulkMoves(chosen));
+            Assert.Equal(dense && HasBulkSweep ? movers : 0, BulkMoves(chosen));
             Assert.Equal(0, BulkMoves(single));
             Assert.Equal(World.LayerHash(single, 0, 0), World.LayerHash(chosen, 0, 0));
         }
@@ -156,7 +163,7 @@ public sealed class BulkSweepTests
                 for (var i = 0; i < ids.Length; i++)
                     World.Move(world, ids[i], At(i % side, step), At(i / side % side, step));
                 World.Process(world);
-                Assert.Equal(Vector256.IsHardwareAccelerated ? ids.Length : 0, BulkMoves(world));
+                Assert.Equal(HasBulkSweep ? ids.Length : 0, BulkMoves(world));
                 for (var y = 0; y < size; y++)
                 for (var x = 0; x < size; x++)
                     Assert.Equal(Covered(x, step) && Covered(y, step) ? stack : 0, World.Query(world, 0, layer, x, y));
@@ -225,7 +232,7 @@ public sealed class BulkSweepTests
             if (grids > 1) Grid.New(World, power - 1, -8f, 8f, _size);
             var first = Layer.New(World, precision);
             var second = Layer.New(World);
-            Layer.Sum(World, first, 1, second, -1, 0);
+            Layer.Sum(World, first, 1, second, -1);
             byte[] stamps =
             [
                 Stamp.Box(World, 8, 8, 16), Stamp.Box(World, 1, 1, 127), Stamp.Box(World, 15, 3, -40),
