@@ -84,6 +84,33 @@ public sealed class BulkSweepTests
         }
     }
 
+    [Fact]
+    public unsafe void AStackMovedOntoAnEmptyTileChargesItsWholeHeight()
+    {
+        const int height = 300;
+        var world = World.New();
+        try
+        {
+            World.ConfigureBulkFloor(world, 1);
+            Grid.New(world, 6, 0f, 0f, 64f);
+            var layer = Layer.New(world);
+            var box = Stamp.Box(world, 4, 4, 10);
+            var ids = new World.SourceId[height];
+            for (var i = 0; i < height; i++) ids[i] = World.Place(world, layer, 28f, 10f, box, 2);
+            World.Process(world);
+            for (var i = 0; i < height; i++) World.Move(world, ids[i], 35f, 10f);
+            World.Process(world);
+
+            Assert.Equal(height * 20, World.Query(world, 0, layer, 35, 10));
+            var set = World.GetContext(world)->Grids->Layers[layer].SetOf(1);
+            Assert.True(set->BoundI >= height * 20, $"bound {set->BoundI}");
+        }
+        finally
+        {
+            World.Free(world);
+        }
+    }
+
     private sealed class Crowd
     {
         public readonly byte World;
