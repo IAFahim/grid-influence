@@ -104,7 +104,7 @@ for name in ("Gi", "Gi.Validation", "Gi.Corpus", "GiBenchmarks"):
         lifecycle_policy(dest, "Runtime.cs", "Runtime", ["Root"], "NoAutoStaticsCleanup")
     if name == "GiBenchmarks":
         lifecycle_policy(dest, "FrameHarness.cs", "ReadMode",
-                         ["Fused", "View", "Transient", "Mirror"], "AutoStaticsCleanup")
+                         ["Fused", "View", "Transient", "Mirror", "AreaColumn"], "AutoStaticsCleanup")
         lifecycle_policy(dest, "FramePieces.cs", "FramePieces",
                          ["_workers", "_threads", "_generation", "_world", "_count", "_next", "_busy"],
                          "AutoStaticsCleanup")
