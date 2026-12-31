@@ -1,3 +1,4 @@
+using System.Runtime.Intrinsics;
 using Xunit;
 using Xunit.Sdk;
 
@@ -61,6 +62,8 @@ public sealed class BulkSweepTests
             {
                 bulk.Step(frame);
                 single.Step(frame);
+                Assert.Equal(Vector256.IsHardwareAccelerated, BulkMoves(bulk.World) != 0);
+                Assert.Equal(0, BulkMoves(single.World));
                 for (byte grid = 0; grid < grids; grid++)
                 for (byte layer = 0; layer < 3; layer++)
                 {
@@ -84,6 +87,55 @@ public sealed class BulkSweepTests
         }
     }
 
+    [Theory]
+    [InlineData(4_096, 4, true, false)]
+    [InlineData(4_095, 4, false, false)]
+    [InlineData(4_096, 16, true, false)]
+    [InlineData(4_096, 17, false, false)]
+    [InlineData(4_096, 4, true, true)]
+    public void OnlyADenseCrowdIsSweptInBulkByDefault(int movers, int side, bool dense, bool restored)
+    {
+        var chosen = MovedOnce(movers, side, restored, 0);
+        var single = MovedOnce(movers, side, restored, int.MaxValue);
+        try
+        {
+            Assert.Equal(dense && Vector256.IsHardwareAccelerated ? movers : 0, BulkMoves(chosen));
+            Assert.Equal(0, BulkMoves(single));
+            Assert.Equal(World.LayerHash(single, 0, 0), World.LayerHash(chosen, 0, 0));
+        }
+        finally
+        {
+            World.Free(chosen);
+            World.Free(single);
+        }
+    }
+
+    private static byte MovedOnce(int movers, int side, bool restored, int bulkFloor)
+    {
+        var world = World.New();
+        Grid.New(world, 10, 0f, 0f, 1024f);
+        var layer = Layer.New(world);
+        var box = Stamp.Box(world, 6, 6, 3);
+        var ids = new World.SourceId[movers];
+        for (var i = 0; i < movers; i++) ids[i] = World.Place(world, layer, At(i % side), At(i / side % side), box, 1);
+        World.Process(world);
+        if (restored)
+        {
+            var bytes = new byte[World.SnapshotSize(world)];
+            Assert.True(World.TrySnapshot(world, bytes, out var written));
+            World.Free(world);
+            world = World.New();
+            Assert.True(World.TryRestore(world, bytes.AsSpan(0, written)));
+        }
+
+        World.ConfigureBulkFloor(world, bulkFloor);
+        for (var i = 0; i < movers; i++) World.Move(world, ids[i], At(i % side) + 5f, At(i / side % side) + 2f);
+        World.Process(world);
+        return world;
+
+        static float At(int tile) => 32f * tile + 28f;
+    }
+
     [Fact]
     public void ACrowdThatReachesMoreTilesThanItsFirstFramePublishesThemAll()
     {
@@ -104,6 +156,7 @@ public sealed class BulkSweepTests
                 for (var i = 0; i < ids.Length; i++)
                     World.Move(world, ids[i], At(i % side, step), At(i / side % side, step));
                 World.Process(world);
+                Assert.Equal(Vector256.IsHardwareAccelerated ? ids.Length : 0, BulkMoves(world));
                 for (var y = 0; y < size; y++)
                 for (var x = 0; x < size; x++)
                     Assert.Equal(Covered(x, step) && Covered(y, step) ? stack : 0, World.Query(world, 0, layer, x, y));
@@ -151,6 +204,8 @@ public sealed class BulkSweepTests
             World.Free(world);
         }
     }
+
+    private static unsafe int BulkMoves(byte world) => World.GetContext(world)->Moves.Length;
 
     private sealed class Crowd
     {
