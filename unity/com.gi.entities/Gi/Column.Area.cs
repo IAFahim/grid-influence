@@ -31,8 +31,10 @@ public static unsafe partial class World
     private const int AreaPanelBits = 4;
     private const int AreaPanel = 1 << AreaPanelBits;
     private const int AreaKeyShift = 32;
+#if NET && ENABLE_CORECLR
     private const int AreaColumnAhead = 24;
     private const int AreaSourceAhead = 12;
+#endif
 
     [MethodImpl(Jit.Hot)]
     public static long AreaScratchLength(byte world, int count, float reach)
