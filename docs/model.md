@@ -1535,6 +1535,33 @@ compares it with the interpreter, and compares crowds swept both ways cell by ce
 - **Alignment and concurrency.** Vector accesses use unaligned loads and stores on naturally aligned
   `int` cells. The sweep runs on the world's exclusive owner.
 
+### Batched disk reads
+
+`SenseAreaColumn` with a scratch block returns what the overload without one returns: the same totals,
+`whole` bits and status. `AreaScratchLength(world, count, reach)` gives the length in `ulong`s, for the
+longest reach in the column. A null, short or unneeded scratch only selects the slower path, and so do
+batches with fewer than 16,384 disk rows in all.
+
+The reads are radix-sorted by grid, by panel of 16 tile columns, by tile row and by tile column. For
+each panel a ring of tile rows holds exclusive row prefix sums of the published cells. One disk row then
+costs two lookups instead of a scan of its ragged ends. The ring advances with the tile row, so a tile is
+summed once per panel that needs it. A tile row whose new prefix tiles would cost more than its reads
+save uses the ordinary read, still in tile order. So do reads shorter than one cell or longer than 180
+cells. The own source of a read is removed in closed form when it is an unturned box that lies inside
+the disk and the grid, and no page under it comes within the box's peak of the `short` range. All other
+sources use the ordinary exclusion.
+
+- **Bounds.** For a radius of at most 180 cells the squared radius and `(root + 1)^2` stay below 2^31,
+  and the `float` root is corrected by integer comparison to the exact floor. A disk row holds at most
+  361 cells, so 46 vector steps keep each `int` lane below 2^30. A prefix covers at most 16,384 cells and
+  stays below 2^29. The ring has a power of two of at least `2k + 1` tile rows for a disk that reaches
+  `k` tiles, so a live row is never overwritten. Column `size` of the grid is stored as one extra tile
+  column, and the clipped span ends at most there. `AreaColumnTests` puts a guard word after the scratch.
+- **Lifetime and aliasing.** The scratch belongs to the caller, holds nothing between calls, and must
+  not overlap the other columns. The call allocates nothing. No pointer into it leaves the call.
+- **Alignment and concurrency.** The scratch needs `ulong` alignment, and vector accesses are unaligned.
+  The read writes only its outputs and its scratch, so concurrent reads need disjoint scratch blocks.
+
 - **Lifetime**: the world arena (255 `WorldCtx`), shared zero page, revision array, revision
   floor, heap-call counter, allocator hooks, measuring flag, and world count are the nine fields
   of one blittable `GiRoot`; `Runtime.Root` is the only static field in the assembly, so no static

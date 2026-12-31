@@ -188,12 +188,16 @@ internal sealed unsafe class FrameLegacy(int entities, int power, ulong seed, bo
     private static readonly string[] StageNames = ["sync", "process", "point", "gradient", "changed"];
     private static readonly string[] AreaStages = [.. StageNames, "area_exclude_self"];
     private long* _areas;
+    private ulong* _areaScratch;
+    private long _areaScratchLength;
+    private ulong* _areaWhole;
     private ulong* _changed;
     private ulong* _gradientWhole;
     private float* _gradientX;
     private float* _gradientY;
     private long _hits;
     private int _last = -1;
+    private float* _reaches;
     private short* _values;
     private ulong* _whole;
 
@@ -224,6 +228,8 @@ internal sealed unsafe class FrameLegacy(int entities, int power, ulong seed, bo
 
     public override string Name => area64 ? "B1-area64" : "B1";
 
+    public override string Variant => area64 && ReadMode.AreaColumn ? "areas=column" : "";
+
     public override int Movers => Entities;
 
     public override string[] Stages => area64 ? AreaStages : StageNames;
@@ -241,7 +247,13 @@ internal sealed unsafe class FrameLegacy(int entities, int power, ulong seed, bo
         _whole = Arena.Alloc<ulong>((Entities + 63) >> 6);
         _gradientWhole = Arena.Alloc<ulong>((Entities + 63) >> 6);
         _changed = Arena.Alloc<ulong>((Entities + 63) >> 6);
-        if (area64) _areas = Arena.Alloc<long>(Entities);
+        if (!area64) return;
+        _areas = Arena.Alloc<long>(Entities);
+        _areaWhole = Arena.Alloc<ulong>((Entities + 63) >> 6);
+        _reaches = Arena.Alloc<float>(Entities);
+        new Span<float>(_reaches, Entities).Fill(64f);
+        _areaScratchLength = Gi.World.AreaScratchLength(WorldId, Entities, 64f);
+        _areaScratch = Arena.Alloc<ulong>(_areaScratchLength);
     }
 
     [MethodImpl((System.Runtime.CompilerServices.MethodImplOptions)512)]
@@ -266,8 +278,12 @@ internal sealed unsafe class FrameLegacy(int entities, int power, ulong seed, bo
         marks[5] = Stopwatch.GetTimestamp();
         if (area64)
         {
-            for (var i = 0; i < Entities; i++)
-                ok &= Gi.World.TrySenseArea(WorldId, BaseLayer, px[i], py[i], 64f, Ids[i], out _areas[i]);
+            if (ReadMode.AreaColumn)
+                ok &= Gi.World.SenseAreaColumn(WorldId, BaseLayer, px, py, _reaches, Ids, Entities, _areas, _areaWhole,
+                    _areaScratch, _areaScratchLength) == Gi.World.ReadStatus.Complete;
+            else
+                for (var i = 0; i < Entities; i++)
+                    ok &= Gi.World.TrySenseArea(WorldId, BaseLayer, px[i], py[i], 64f, Ids[i], out _areas[i]);
             marks[6] = Stopwatch.GetTimestamp();
         }
 

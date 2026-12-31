@@ -9,10 +9,12 @@ internal static class ReadMode
     public static bool View;
     public static bool Transient;
     public static bool Mirror;
+    public static bool AreaColumn;
 }
 
 internal sealed class FrameOptions
 {
+    public bool AreaColumn;
     public bool Cell;
     public bool CheckState;
     public int Entities = 1_000_000;
@@ -91,6 +93,7 @@ internal static class FrameHarness
         ReadMode.View = options.View;
         ReadMode.Transient = options.Transient;
         ReadMode.Mirror = options.Mirror;
+        ReadMode.AreaColumn = options.AreaColumn;
         var precision = options.Cell ? "cell" : "exact";
         Console.Out.Write(Header(options, precision,
             receipts.ToString().Split('\n', StringSplitOptions.RemoveEmptyEntries).Length));
@@ -153,7 +156,7 @@ internal static class FrameHarness
         if (args.Length < 2)
         {
             error =
-                "usage: --frames <B1|B1-area64|B2|B4|C|W|all|verify> [--precision exact|cell] [--measure N] [--warmup N] [--entities N] [--seed N] [--jit-ms N] [--pieces threads] [--state checked] [--mirror on|off]";
+                "usage: --frames <B1|B1-area64|B2|B4|C|W|all|verify> [--precision exact|cell] [--measure N] [--warmup N] [--entities N] [--seed N] [--jit-ms N] [--pieces threads] [--state checked] [--mirror on|off] [--areas single|column]";
             return false;
         }
 
@@ -207,6 +210,9 @@ internal static class FrameHarness
                     break;
                 case "--mirror" when value is "on" or "off":
                     options.Mirror = value == "on";
+                    break;
+                case "--areas" when value is "single" or "column":
+                    options.AreaColumn = value == "column";
                     break;
                 case "--reads" when value is "fused" or "separate" or "view":
                     options.Fused = value == "fused";
