@@ -74,7 +74,7 @@ public static unsafe partial class World
     [MethodImpl(Jit.Inline)]
     private static int AreaTileReach(long radiusQ8)
     {
-        return (int)(((radiusQ8 + 127) >> 8) + TileBake.TileSize - 1) >> TileBake.TileBits;
+        return (int)(((radiusQ8 + 128) >> 8) + TileBake.TileSize - 1) >> TileBake.TileBits;
     }
 
     [MethodImpl(Jit.Inline)]
