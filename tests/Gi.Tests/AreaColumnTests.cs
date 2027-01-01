@@ -97,6 +97,23 @@ public sealed unsafe class AreaColumnTests : IDisposable
         Assert.Equal(World.AreaScratchLength(_world, 100, 180f), World.AreaScratchLength(_world, 100, 4000f));
     }
 
+    [Theory]
+    [InlineData(32, 38_990L, 86_186L)]
+    [InlineData(64, 86_186L, 94_394L)]
+    [InlineData(96, 94_394L, 205_202L)]
+    [InlineData(128, 205_202L, 221_618L)]
+    [InlineData(160, 221_618L, 238_034L)]
+    public void ScratchLengthCoversInclusiveHalfCellTileBoundaries(int cells, long before, long boundary)
+    {
+        Grid.New(_world, 10, 0f, 0f, 1024f);
+        const int count = 1;
+        const float q8 = 1f / 256f;
+        var reach = cells + 0.5f;
+        Assert.Equal(before, World.AreaScratchLength(_world, count, reach - q8));
+        Assert.Equal(boundary, World.AreaScratchLength(_world, count, reach + q8));
+        Assert.Equal(boundary, World.AreaScratchLength(_world, count, reach));
+    }
+
     private World.SourceId[] _ids = [];
     private float[] _xs = [];
     private float[] _ys = [];

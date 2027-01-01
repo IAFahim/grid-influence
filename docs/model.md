@@ -1554,7 +1554,12 @@ sources use the ordinary exclusion.
 - **Bounds.** For a radius of at most 180 cells the squared radius and `(root + 1)^2` stay below 2^31,
   and the `float` root is corrected by integer comparison to the exact floor. A disk row holds at most
   361 cells, so 46 vector steps keep each `int` lane below 2^30. A prefix covers at most 16,384 cells and
-  stays below 2^29. The ring has a power of two of at least `2k + 1` tile rows for a disk that reaches
+  stays below 2^29. The maximum negative-axis cell offset at a cell boundary is
+  `floor((radiusQ8 + 128) / 256)`, and the positive-axis maximum is `floor((radiusQ8 + 127) / 256)`.
+  The required tile reach `k` is the ceiling of the larger offset divided by 32. At radius
+  `32n + 0.5` cells, a query on a tile boundary can include the centre in tile `n + 1` on its
+  negative side, exactly at the radius. Scratch sizing, panel admission and the ring all use that bound.
+  The ring has a power of two of at least `2k + 1` tile rows for a disk that reaches
   `k` tiles, so a live row is never overwritten. Column `size` of the grid is stored as one extra tile
   column, and the clipped span ends at most there. `AreaColumnTests` puts a guard word after the scratch.
 - **Lifetime and aliasing.** The scratch belongs to the caller, holds nothing between calls, and must
