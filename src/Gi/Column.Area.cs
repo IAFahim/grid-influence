@@ -56,7 +56,8 @@ public static unsafe partial class World
             band = Math.Max(band, AreaBandWords(AreaTileReach(radius)));
         }
 
-        return 2L * count + band;
+        var side = DenseAreaSide(w, count);
+        return side == 0 ? 2L * count + band : DenseAreaPrefix(count, side) + Math.Max(DenseAreaRanks(count), band);
     }
 
     [MethodImpl(Jit.Hot)]
@@ -97,8 +98,15 @@ public static unsafe partial class World
     {
         var w = GetContext(root, world);
         if (w == null || layer >= w->LayerCount || xs == null || ys == null || reaches == null || totals == null ||
-            scratch == null || scratchLength < 2L * count || AreaRows(w, reaches, count) < AreaRowFloor)
+            scratch == null)
             return SenseAreaColumnCore(root, world, layer, xs, ys, reaches, excludes, count, totals, whole);
+
+        var side = DenseAreaSide(w, count);
+        var dense = side != 0 && scratchLength >= DenseAreaPrefix(count, side) + DenseAreaRanks(count);
+        if ((!dense && scratchLength < 2L * count) || AreaRows(w, reaches, count) < AreaRowFloor)
+            return SenseAreaColumnCore(root, world, layer, xs, ys, reaches, excludes, count, totals, whole);
+        if (dense)
+            return SenseDenseAreaCore(root, w, world, layer, xs, ys, reaches, excludes, count, totals, whole, scratch, scratchLength, side);
 
         ClearBits(whole, count);
         var caps = stackalloc long[MaxGrids];
@@ -106,6 +114,7 @@ public static unsafe partial class World
         var complete = true;
         var order = scratch;
         var ordered = 0;
+        var bandWords = scratchLength - 2L * count;
         for (var i = 0; i < count; i++)
         {
             if (!PickDisk(w, xs[i], ys[i], reaches[i], out var gi, out _, out var disk))
@@ -121,7 +130,7 @@ public static unsafe partial class World
         }
 
         SortAreaOrder(order, scratch + count, ordered);
-        var bandWords = scratchLength - 2L * count;
+
         for (var from = 0; from < ordered;)
         {
             var panel = order[from] >> (AreaKeyShift + AreaPanelBits + AreaTileBits);
@@ -143,6 +152,155 @@ public static unsafe partial class World
     {
         return ((uint)grid << (2 * AreaTileBits)) | ((uint)(tileX >> AreaPanelBits) << (AreaPanelBits + AreaTileBits)) |
                ((uint)tileY << AreaPanelBits) | (uint)(tileX & (AreaPanel - 1));
+    }
+
+    [MethodImpl(Jit.Inline)]
+    private static int DenseAreaSide(WorldCtx* w, int count)
+    {
+        var side = w->GridCount == 1 ? w->Grids->TilesPerSide : 0;
+        return side >= AreaPanel && side <= 128 && count >= 4 * side * side ? side : 0;
+    }
+
+    [MethodImpl(Jit.Inline)]
+    private static long DenseAreaIndices(int count) => (count + 1L) >> 1;
+
+    [MethodImpl(Jit.Inline)]
+    private static long DenseAreaRanks(int count) => (count + 3L) >> 2;
+
+    [MethodImpl(Jit.Inline)]
+    private static long DenseAreaPrefix(int count, int side) => DenseAreaIndices(count) + side * side / 2;
+
+    [MethodImpl(Jit.Hot)]
+    private static bool SenseDenseAreaCore(GiRoot* root, WorldCtx* w, byte world, byte layer, float* xs, float* ys,
+        float* reaches, SourceId* excludes, int count, long* totals, ulong* whole, ulong* scratch, long scratchLength, int side)
+    {
+        ClearBits(whole, count);
+        var indices = (uint*)scratch;
+        var ends = (int*)(scratch + DenseAreaIndices(count));
+        var storage = scratch + DenseAreaPrefix(count, side);
+        var complete = DenseAreaOrder(w->Grids, xs, ys, reaches, totals, count, indices, ends, (ushort*)storage, out var cap);
+        var bandWords = scratchLength - DenseAreaPrefix(count, side);
+        while (cap >= AreaReachFloorQ8 && AreaBandWords(AreaTileReach(cap)) > bandWords) cap >>= 1;
+        var panelSize = side * AreaPanel;
+        var from = 0;
+        for (var panel = 0; panel < side / AreaPanel; panel++)
+        {
+            var offsets = ends + panel * panelSize;
+            var to = offsets[panelSize - 1];
+            if (to != from)
+            {
+                complete &= SenseDenseAreaPanel(root, w, world, layer, w->Grids, indices, offsets, from, to, panel,
+                    cap, xs, ys, reaches, excludes, totals, whole, storage);
+            }
+
+            from = to;
+        }
+
+        return complete;
+    }
+
+    [MethodImpl(Jit.Hot)]
+    private static bool DenseAreaOrder(GridCtx* g, float* xs, float* ys, float* reaches, long* totals, int count,
+        uint* sorted, int* bins, ushort* ranks, out long cap)
+    {
+        var side = g->TilesPerSide;
+        var length = side * side;
+        new Span<int>(bins, length).Clear();
+        var complete = true;
+        cap = 0;
+        for (var i = 0; i < count; i++)
+        {
+            if (!float.IsFinite(reaches[i]) || g->ScaleQ8 == 0)
+            {
+                ranks[i] = ushort.MaxValue;
+                totals[i] = 0;
+                complete = false;
+                continue;
+            }
+
+            var x = CellQ8(xs[i], g->OriginX, g->ScaleQ8);
+            var y = CellQ8(ys[i], g->OriginY, g->ScaleQ8);
+            var radius = ReachQ8(reaches[i], g->ScaleQ8);
+            if (!Contains(g, x, y) || radius > (long)ValidationRules.MaxReachCells << 8)
+            {
+                ranks[i] = ushort.MaxValue;
+                totals[i] = 0;
+                complete = false;
+                continue;
+            }
+
+            if (radius <= AreaReachCapQ8) cap = Math.Max(cap, radius);
+            var tx = (int)(x >> (8 + TileBake.TileBits));
+            var ty = (int)(y >> (8 + TileBake.TileBits));
+            var rank = ((tx >> AreaPanelBits) * side + ty) * AreaPanel + (tx & (AreaPanel - 1));
+            ranks[i] = (ushort)rank;
+            bins[rank]++;
+        }
+
+        var offset = 0;
+        for (var i = 0; i < length; i++)
+        {
+            var n = bins[i];
+            bins[i] = offset;
+            offset += n;
+        }
+
+        for (var i = 0; i < count; i++)
+        {
+            var rank = ranks[i];
+            if (rank != ushort.MaxValue) sorted[bins[rank]++] = (uint)i;
+        }
+
+        return complete;
+    }
+
+    [MethodImpl(Jit.Hot)]
+    private static bool SenseDenseAreaPanel(GiRoot* root, WorldCtx* w, byte world, byte layer, GridCtx* g,
+        uint* indices, int* ends, int start, int end, int panel, long cap, float* xs, float* ys, float* reaches,
+        SourceId* excludes, long* totals, ulong* whole, ulong* storage)
+    {
+        var firstColumn = AreaPanel;
+        var lastColumn = 0;
+        var previous = start;
+        var length = g->TilesPerSide * AreaPanel;
+        for (var i = 0; i < length; i++)
+        {
+            var next = ends[i];
+            if (next != previous)
+            {
+                var column = i & (AreaPanel - 1);
+                firstColumn = Math.Min(firstColumn, column);
+                lastColumn = Math.Max(lastColumn, column);
+            }
+
+            previous = next;
+        }
+
+        var tileReach = AreaTileReach(cap);
+        var band = PrepareAreaBand(g, layer, panel * AreaPanel, firstColumn, lastColumn, tileReach, storage);
+        var complete = true;
+        var from = start;
+        for (var row = 0; row < g->TilesPerSide && from < end; row++)
+        {
+            var to = ends[(row + 1) * AreaPanel - 1];
+            if (to == from) continue;
+            var banded = FillAreaBand(&band, row, to - from, cap, tileReach);
+            for (var i = from; i < to; i++)
+            {
+#if NET
+                if (Sse.IsSupported) PrefetchAreaRead(w, g, indices + start, i - start, end - start, xs, ys, reaches, excludes, totals);
+#endif
+                var index = indices[i];
+                var filled = AreaRead(w, g, layer, banded ? &band : null, cap, xs[index], ys[index], reaches[index],
+                    excludes == null ? default : excludes[index], root, world, out totals[index]);
+                complete &= filled;
+                if (filled && whole != null) whole[index >> 6] |= 1ul << (int)(index & 63);
+            }
+
+            from = to;
+        }
+
+        return complete;
     }
 
     [MethodImpl(Jit.Hot)]
@@ -187,7 +345,6 @@ public static unsafe partial class World
         long cap, float* xs, float* ys, float* reaches, SourceId* excludes, long* totals, ulong* whole, ulong* storage)
     {
         var tileReach = AreaTileReach(cap);
-        var rows = AreaBandRows(tileReach);
         var firstPanelTile = ((int)(order[0] >> (AreaKeyShift + AreaPanelBits + AreaTileBits)) &
                               ((1 << (AreaTileBits - AreaPanelBits)) - 1)) << AreaPanelBits;
         var firstColumn = AreaPanel;
@@ -199,36 +356,14 @@ public static unsafe partial class World
             lastColumn = Math.Max(lastColumn, column);
         }
 
-        var band = new AreaBand
-        {
-            Cells = (int*)storage,
-            Layer = g->Layers + layer,
-            TilesPerSide = g->TilesPerSide,
-            FirstColumn = Math.Max(firstPanelTile + firstColumn - tileReach, 0),
-            RowMask = rows - 1,
-            RowCells = rows * TileBake.TileSize
-        };
-        band.Columns = Math.Min(firstPanelTile + lastColumn + tileReach, g->TilesPerSide - 1) - band.FirstColumn + 1;
-        band.Extents = (short*)(storage + (band.Columns + 1L) * rows * (Cells / 2));
+        var band = PrepareAreaBand(g, layer, firstPanelTile, firstColumn, lastColumn, tileReach, storage);
         var complete = true;
         for (var from = 0; from < count;)
         {
             var row = AreaRow(order[from]);
             var to = from + 1;
             while (to < count && AreaRow(order[to]) == row) to++;
-            var banded = false;
-            if (cap >= AreaReachFloorQ8)
-            {
-                var first = Math.Max(band.Filled, Math.Max(row - tileReach, 0));
-                var end = Math.Min(row + tileReach + 1, g->TilesPerSide);
-                var fill = Math.Max(end - first, 0) * (long)band.Columns * Cells;
-                banded = (to - from) * (2 * (cap >> 8) + 1) * AreaCellsPerRow >= fill;
-                if (banded)
-                {
-                    for (var tile = first; tile < end; tile++) FillAreaRow(&band, tile);
-                    band.Filled = Math.Max(band.Filled, end);
-                }
-            }
+            var banded = FillAreaBand(&band, row, to - from, cap, tileReach);
 
             for (var i = from; i < to; i++)
             {
@@ -246,6 +381,38 @@ public static unsafe partial class World
         }
 
         return complete;
+    }
+
+    [MethodImpl(Jit.Inline)]
+    private static AreaBand PrepareAreaBand(GridCtx* g, byte layer, int firstPanelTile, int firstColumn, int lastColumn,
+        int tileReach, ulong* storage)
+    {
+        var rows = AreaBandRows(tileReach);
+        var band = new AreaBand
+        {
+            Cells = (int*)storage,
+            Layer = g->Layers + layer,
+            TilesPerSide = g->TilesPerSide,
+            FirstColumn = Math.Max(firstPanelTile + firstColumn - tileReach, 0),
+            RowMask = rows - 1,
+            RowCells = rows * TileBake.TileSize
+        };
+        band.Columns = Math.Min(firstPanelTile + lastColumn + tileReach, g->TilesPerSide - 1) - band.FirstColumn + 1;
+        band.Extents = (short*)(storage + (band.Columns + 1L) * rows * (Cells / 2));
+        return band;
+    }
+
+    [MethodImpl(Jit.Inline)]
+    private static bool FillAreaBand(AreaBand* band, int row, int count, long cap, int tileReach)
+    {
+        if (cap < AreaReachFloorQ8) return false;
+        var first = Math.Max(band->Filled, Math.Max(row - tileReach, 0));
+        var end = Math.Min(row + tileReach + 1, band->TilesPerSide);
+        var fill = Math.Max(end - first, 0) * (long)band->Columns * Cells;
+        if (count * (2 * (cap >> 8) + 1) * AreaCellsPerRow < fill) return false;
+        for (var tile = first; tile < end; tile++) FillAreaRow(band, tile);
+        band->Filled = Math.Max(band->Filled, end);
+        return true;
     }
 
     [MethodImpl(Jit.Inline)]
@@ -476,18 +643,33 @@ public static unsafe partial class World
     private static void PrefetchAreaRead(WorldCtx* w, GridCtx* g, ulong* order, int at, int count, float* xs, float* ys,
         float* reaches, SourceId* excludes, long* totals)
     {
-        if (at + AreaColumnAhead < count)
-        {
-            var index = (uint)order[at + AreaColumnAhead];
-            Sse.Prefetch0(xs + index);
-            Sse.Prefetch0(ys + index);
-            Sse.Prefetch0(reaches + index);
-            Sse.Prefetch0(totals + index);
-            if (excludes != null) Sse.Prefetch0(excludes + index);
-        }
+        if (count - at > AreaColumnAhead) PrefetchAreaColumns((uint)order[at + AreaColumnAhead], xs, ys, reaches, excludes, totals);
+        if (excludes != null && count - at > AreaSourceAhead)
+            PrefetchAreaSource(w, g, excludes[(uint)order[at + AreaSourceAhead]].Slot);
+    }
 
-        if (excludes == null || at + AreaSourceAhead >= count) return;
-        var slot = excludes[(uint)order[at + AreaSourceAhead]].Slot;
+    [MethodImpl(Jit.Inline)]
+    private static void PrefetchAreaRead(WorldCtx* w, GridCtx* g, uint* order, int at, int count, float* xs, float* ys,
+        float* reaches, SourceId* excludes, long* totals)
+    {
+        if (count - at > AreaColumnAhead) PrefetchAreaColumns(order[at + AreaColumnAhead], xs, ys, reaches, excludes, totals);
+        if (excludes != null && count - at > AreaSourceAhead)
+            PrefetchAreaSource(w, g, excludes[order[at + AreaSourceAhead]].Slot);
+    }
+
+    [MethodImpl(Jit.Inline)]
+    private static void PrefetchAreaColumns(uint index, float* xs, float* ys, float* reaches, SourceId* excludes, long* totals)
+    {
+        Sse.Prefetch0(xs + index);
+        Sse.Prefetch0(ys + index);
+        Sse.Prefetch0(reaches + index);
+        Sse.Prefetch0(totals + index);
+        if (excludes != null) Sse.Prefetch0(excludes + index);
+    }
+
+    [MethodImpl(Jit.Inline)]
+    private static void PrefetchAreaSource(WorldCtx* w, GridCtx* g, uint slot)
+    {
         if (slot >= (uint)w->Sources.Count) return;
         Sse.Prefetch0(Unsafe.AsPointer(ref w->Sources.Mark[(int)slot]));
         Sse.Prefetch0(Unsafe.AsPointer(ref w->Sources.Gen[(int)slot]));

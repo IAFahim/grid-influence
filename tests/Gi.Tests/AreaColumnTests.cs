@@ -61,6 +61,49 @@ public sealed unsafe class AreaColumnTests : IDisposable
         }
     }
 
+    [Theory]
+    [InlineData(9, -1)]
+    [InlineData(9, 0)]
+    [InlineData(9, 1)]
+    [InlineData(11, 1)]
+    [InlineData(12, 1)]
+    public void DenseSingleGridOrderMatchesSingleReadsAtScratchAndCountBoundaries(int power, int extra)
+    {
+        const float ox = -32f;
+        const float oy = 16f;
+        var size = 1 << power;
+        var side = size / 32;
+        var count = 4 * side * side + extra;
+        Grid.New(_world, power, ox, oy, size / 2f);
+        var layer = Layer.New(_world);
+        var box = Stamp.Box(_world, 8, 8, 16);
+        var own = World.Place(_world, layer, ox + size / 4f, oy + size / 4f, box, -7);
+        World.Place(_world, layer, ox + 0.25f, oy + 0.25f, box, 4);
+        World.Place(_world, layer, ox + size / 2f - 0.25f, oy + size / 2f - 0.25f, box, -4);
+        World.Process(_world);
+        var xs = new float[count];
+        var ys = new float[count];
+        var reaches = new float[count];
+        var excludes = new World.SourceId[count];
+        var reach = power == 9 ? 4f : 1f;
+        for (var i = 0; i < count; i++)
+        {
+            var tile = (i * 73) % (side * side);
+            xs[i] = ox + (tile % side) * 16f + (i & 3) * 0.125f;
+            var tileRow = tile / side;
+            ys[i] = oy + tileRow * 16f + ((i >> 2) & 3) * 0.125f;
+            reaches[i] = i % 31 == 0 ? float.NaN : i % 13 == 0 ? -1f : reach;
+            if (i % 37 == 0) xs[i] = float.NaN;
+            if (i % 41 == 0) ys[i] = oy + size / 2f;
+            if ((i & 1) == 0) excludes[i] = own;
+        }
+
+        AssertMatches(layer, xs, ys, reaches, excludes, World.AreaScratchLength(_world, count, reach), count);
+        var histogram = 2L * count + side * side / 2;
+        AssertMatches(layer, xs, ys, reaches, excludes, histogram - 1, count);
+        AssertMatches(layer, xs, ys, reaches, excludes, histogram, count);
+    }
+
     [Fact]
     public void ClusteredReadsOverAnEmptyWorldMatchSingleReads()
     {
