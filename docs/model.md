@@ -1568,6 +1568,23 @@ sources use the ordinary exclusion.
   The ring has a power of two of at least `2k + 1` tile rows for a disk that reaches
   `k` tiles, so a live row is never overwritten. Column `size` of the grid is stored as one extra tile
   column, and the clipped span ends at most there. `AreaColumnTests` puts a guard word after the scratch.
+- **Dense one-grid ordering.** With one grid of 16 to 128 tiles per side and at least four
+  input rows per tile, partition scratch (in `ulong` words) into `ceil(count/2)` for sorted
+  `uint` indices, `side*side/2` for cumulative `int` ends, and a shared tail of
+  `max(ceil(count/4), bandWords)` for `ushort` ranks or the prefix ring. The rank
+  `(panel * side + tileY) * 16 + columnWithinPanel` bijects tiles to 0 through 16,383
+  at most. The invalid rank is 65,535. The original one-grid disk admission depends only on
+  finite reach, nonzero scale, centre containment and maximum reach; clipping and full span
+  bounds remain in the ordinary reader. A first pass records every rank and counts each
+  admitted read. The prefix counts give disjoint cursor ranges whose total is at most count.
+  Scatter indices in input order, incrementing only the corresponding cursor. After scatter,
+  the cursor at a rank is the exclusive end of its range; consecutive differences recover
+  occupancy, each panel's columns, and each row's range with exactly the original stable order.
+  Rank storage is now dead and the band may overwrite it without touching live indices or ends.
+  Each partition starts on a word boundary even for odd count; the band cap is reduced to what
+  the remaining tail fits. A null or shorter-than-ranks scratch or a noneligible shape falls
+  back to the preexisting radix or scalar route. No retained state, output aliasing or allocator
+  use is introduced.
 - **Lifetime and aliasing.** The scratch belongs to the caller, holds nothing between calls, and must
   not overlap the other columns. The call allocates nothing. No pointer into it leaves the call.
 - **Alignment and concurrency.** The scratch needs `ulong` alignment, and vector accesses are unaligned.
