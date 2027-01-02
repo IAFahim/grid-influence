@@ -90,7 +90,8 @@ public sealed unsafe class AreaColumnTests : IDisposable
         {
             var tile = (i * 73) % (side * side);
             xs[i] = ox + (tile % side) * 16f + (i & 3) * 0.125f;
-            ys[i] = oy + (tile / side) * 16f + ((i >> 2) & 3) * 0.125f;
+            var tileRow = tile / side;
+            ys[i] = oy + tileRow * 16f + ((i >> 2) & 3) * 0.125f;
             reaches[i] = i % 31 == 0 ? float.NaN : i % 13 == 0 ? -1f : reach;
             if (i % 37 == 0) xs[i] = float.NaN;
             if (i % 41 == 0) ys[i] = oy + size / 2f;

@@ -1544,13 +1544,23 @@ compares it with the interpreter, and compares crowds swept both ways cell by ce
 ### Batched disk reads
 
 `SenseAreaColumn` with a scratch block returns what the overload without one returns: the same totals,
-`whole` bits and status. `AreaScratchLength(world, count, reach)` gives the length in `ulong`s, for the
-longest reach in the column. A null, short or unneeded scratch only selects the slower path, and so do
-batches with fewer than 16,384 disk rows in all.
+`whole` bits and status. `AreaScratchLength(world, count, reach)` recommends a length in `ulong`s for the
+current grid layout, input count and longest finite reach in the column. It returns zero for a nonlive
+world, nonpositive count or nonfinite reach. The general layout uses `2*count + bandWords`, where
+`bandWords` is the largest prefix-ring requirement across grids for the reach capped at 180 cells
+(only nonzero-scale grids and radii of at least one cell); the dense layout is below.
+A block sized by the former recommendation can still be used. Pass the actual available length in
+`ulong`s, not a new recommendation for a larger block.
 
-The reads are radix-sorted by grid, by panel of 16 tile columns, by tile row and by tile column. For
-each panel a ring of tile rows holds exclusive row prefix sums of the published cells. One disk row then
-costs two lookups instead of a scan of its ragged ends. The ring advances with the tile row, so a tile is
+The sorted paths require scratch and an estimated disk-row count (`AreaRows`) of at least 16,384:
+`count * (2*radiusCells + 1)`, using the largest reach (starting at zero) and largest grid scale,
+quantized down to whole cells and capped at 180 cells. This estimate is not the sum of individual
+disk rows. Null scratch or a smaller estimate selects the ordinary read.
+
+The general path uses radix sorting by grid, by panel of 16 tile columns, by tile row and by tile column;
+the dense one-grid path gives the same stable order by counting ranks. For each panel a ring of tile rows
+holds exclusive row prefix sums of the published cells. One disk row then costs two lookups instead of
+a scan of its ragged ends. The ring advances with the tile row, so a tile is
 summed once per panel that needs it. A tile row whose new prefix tiles would cost more than its reads
 save uses the ordinary read, still in tile order. So do reads shorter than one cell or longer than 180
 cells. The own source of a read is removed in closed form when it is an unturned box that lies inside
@@ -1568,9 +1578,9 @@ sources use the ordinary exclusion.
   The ring has a power of two of at least `2k + 1` tile rows for a disk that reaches
   `k` tiles, so a live row is never overwritten. Column `size` of the grid is stored as one extra tile
   column, and the clipped span ends at most there. `AreaColumnTests` puts a guard word after the scratch.
-- **Dense one-grid ordering.** With one grid of 16 to 128 tiles per side and at least four
-  input rows per tile, partition scratch (in `ulong` words) into `ceil(count/2)` for sorted
-  `uint` indices, `side*side/2` for cumulative `int` ends, and a shared tail of
+- **Dense one-grid ordering.** With one grid of 16, 32, 64 or 128 tiles per side and a total input count
+  of at least `4*side*side` (not a minimum occupancy per tile), partition scratch (in `ulong` words)
+  into `ceil(count/2)` for sorted `uint` indices, `side*side/2` for cumulative `int` ends, and a shared tail of
   `max(ceil(count/4), bandWords)` for `ushort` ranks or the prefix ring. The rank
   `(panel * side + tileY) * 16 + columnWithinPanel` bijects tiles to 0 through 16,383
   at most. The invalid rank is 65,535. The original one-grid disk admission depends only on
@@ -1581,12 +1591,15 @@ sources use the ordinary exclusion.
   the cursor at a rank is the exclusive end of its range; consecutive differences recover
   occupancy, each panel's columns, and each row's range with exactly the original stable order.
   Rank storage is now dead and the band may overwrite it without touching live indices or ends.
-  Each partition starts on a word boundary even for odd count; the band cap is reduced to what
-  the remaining tail fits. A null or shorter-than-ranks scratch or a noneligible shape falls
-  back to the preexisting radix or scalar route. No retained state, output aliasing or allocator
-  use is introduced.
-- **Lifetime and aliasing.** The scratch belongs to the caller, holds nothing between calls, and must
-  not overlap the other columns. The call allocates nothing. No pointer into it leaves the call.
+  Each partition starts on a word boundary even for odd count. Dense ordering requires at least
+  `ceil(count/2) + side*side/2 + ceil(count/4)` words; if the grid or available length does not admit it,
+  radix ordering requires `2*count` words, otherwise reads are ordinary. In either sorted path the
+  band cap is reduced to fit the remaining storage, and reads outside that cap use the ordinary reader.
+  No retained state, output aliasing or allocator use is introduced.
+- **Lifetime and aliasing.** The scratch belongs to the caller, has unspecified contents between calls,
+  and need not be cleared before reuse. It must not overlap the other columns. Different counts, reaches
+  or grid layouts may select a smaller band or another path, without changing the results. The call
+  allocates nothing. No pointer into it leaves the call.
 - **Alignment and concurrency.** The scratch needs `ulong` alignment, and vector accesses are unaligned.
   The read writes only its outputs and its scratch, so concurrent reads need disjoint scratch blocks.
 
@@ -2049,10 +2062,11 @@ sources use the ordinary exclusion.
   `Covers`/`Tick`/`TrySense*` read resolved pages, page sums, page maxima, tile sum stores,
   pyramid slots, changed lists, tile epochs, source columns, and deposited records only, and
   may run concurrently with each other,
-  never with mutation or process. Sensing writes nothing outside its own stack frame: each call
-  stackallocs its scratch (span rows, under 9 KB of per-tile arrays for an excluded area,
-  a single cell for an excluded point), so concurrent sensing threads never share scratch. An
-  excluded read's kernel use is a read-only `TryFindTaps`; a miss recomputes the excluded
+  never with mutation or process. Apart from output columns, ordinary sensing uses only its own stack
+  scratch (span rows, under 9 KB of per-tile arrays for an excluded area, a single cell for an excluded
+  point); batched disk reads with caller-supplied scratch also write that block. Concurrent readers
+  must have disjoint writable buffers. An excluded read's kernel use is a read-only `TryFindTaps`;
+  a miss recomputes the excluded
   contribution from the stamp through `BoxAt`, `EmitRaster` or the smooth weights into that
   same stack scratch, so no read reaches the cache's entries, taps, canvas, or insert budget,
   and any number of concurrent exclusion readers observe only resolved pages.
