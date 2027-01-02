@@ -1198,7 +1198,7 @@ Frames, as built on `main` (one engine, no transient layers):
   `SenseGradientColumn`, `ChangedMask`. Stages: sync, process, point, gradient, changed.
 - `B2` — the same 1M sources, no reads; 1 mover and 200 movers (distinct sources, 0.5 × 0.25 shift,
   `Move` then `Process`). `B4` — the same sources, `Process` only.
-- `C` — emulated with 1M persistent 4×4 boxes on a 1024² grid, synced in Morton order every frame
+- `C` — 1M 4×4 boxes on a 1024² grid, synced (default) or splatted (`--layer transient`) in Morton order every frame
   (0.1 cell per frame), `Process`, value and gradient for every agent, 1,000 `TrySenseArea` at r = 16.
   The arrays are re-sorted by Morton key every 128 frames; the re-sort is timed apart and amortized
   (`resort.p50_ms_with_resort`).
@@ -1229,6 +1229,12 @@ permutation, and for every frame at 20k sources — two identical runs give iden
 allocate 0 B, every read is complete, the driver's positions equal `TryGetSourceSpec` for every source, `W`
 ends with exactly its entity count of live sources, and the field of every layer equals a fresh world built from the final
 sources.
+
+The B1-area64 preflight checks both single reads and the scratch column against removing each source
+and processing before a plain read. It checks both precisions and both movement phases. The 257-source
+column on a 256² grid issues 33,153 disk rows, above the 16,384-row cutoff; it must write the band after
+the two ordering buffers and set exactly 257 success bits. The mask and scratch are cleared before each
+phase. A timed B1-area64 run also repeats the deterministic rebuild check in the selected read mode.
 
 Unsafe proof for the harness buffers. Lifetime: `FrameArena` owns every native block; blocks are allocated
 in `Setup` and freed by the scenario's `Dispose`, and no pointer outlives its scenario. Gi receives the

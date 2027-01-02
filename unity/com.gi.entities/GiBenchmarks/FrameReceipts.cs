@@ -7,21 +7,21 @@ internal static unsafe class FrameReceipts
     private const int Power = 8;
     private const int WarmFrames = 8;
 
-    public static int Run(TextWriter log, bool area64 = false, bool cell = false)
+    public static int Run(TextWriter log, bool area64 = false, bool cell = false, bool areaColumn = false)
     {
-        var saved = (ReadMode.Fused, ReadMode.View, ReadMode.Transient);
+        var saved = (ReadMode.Fused, ReadMode.View, ReadMode.Transient, ReadMode.AreaColumn);
         try
         {
             (ReadMode.Fused, ReadMode.View, ReadMode.Transient) = (false, false, false);
-            return RunCore(log, area64, cell);
+            return RunCore(log, area64, cell, areaColumn);
         }
         finally
         {
-            (ReadMode.Fused, ReadMode.View, ReadMode.Transient) = saved;
+            (ReadMode.Fused, ReadMode.View, ReadMode.Transient, ReadMode.AreaColumn) = saved;
         }
     }
 
-    private static int RunCore(TextWriter log, bool area64, bool cell)
+    private static int RunCore(TextWriter log, bool area64, bool cell, bool areaColumn)
     {
         var failures = 0;
 
@@ -52,8 +52,13 @@ internal static unsafe class FrameReceipts
             Scenario(() => new FrameCrowd(Entities, Power, 7, true), 140, log));
         Check("frames-w-cell-deterministic-and-matches-rebuild",
             Scenario(() => new FrameWorld(Entities, Power, 7, true), 130, log));
+        ReadMode.AreaColumn = false;
         Check("frames-b1-area64-exact-exclusion-matches-removal", FrameLegacy.AreasMatchRemoval(false));
         Check("frames-b1-area64-cell-exclusion-matches-removal", FrameLegacy.AreasMatchRemoval(true));
+        ReadMode.AreaColumn = true;
+        Check("frames-b1-area64-column-exact-exclusion-matches-removal", FrameLegacy.AreasMatchRemoval(false));
+        Check("frames-b1-area64-column-cell-exclusion-matches-removal", FrameLegacy.AreasMatchRemoval(true));
+        ReadMode.AreaColumn = areaColumn;
         if (area64)
             Check("frames-b1-area64-deterministic-and-matches-rebuild",
                 Scenario(() => new FrameLegacy(1_000, Power, 7, cell, area64: true), 12, log));

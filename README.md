@@ -581,11 +581,11 @@ tile), so an empty world of any size costs zero.
 
 ## The 1 ms frame
 
-Issue #40 asks for a frame of 1,000,000 entities on one core in about a millisecond. The contract
-that replaced "100 ns per entity, worst case, any call pattern" (which is 100 ms per frame, and
-unsatisfiable: a region copy is bounded by its output, an exact disk costs Θ(r), and cost grows with
-call count) is two reference frames, each measured at ≤ max(1 ms, 1.15 × the floor of its stages), plus
-the price list above:
+[Issue #40](https://github.com/IAFahim/grid-influence/issues/40) measures one million entities on
+one thread. Its median targets are **under 100 ns per entity** (100 ms per frame) for C (transient
+Cell) and W (Cell and Exact), and **under 1,000 ns per entity** (1 s) for B1-area64 (Exact,
+`--areas column`). The 1 ms stretch target and machine-specific regression gate are separate.
+There is no bound on an arbitrary number of reads.
 
 * **C, the crowd** — a 1024² transient layer at `PhaseBits` 0, 4×4 boxes, 1M agents submitted in
   spatial order (re-sorted every 128 frames, `Grid.SortByKeys`), each reading its value and gradient,
@@ -607,11 +607,22 @@ baseline needs its own `--gate --update`):
 | **C** crowd, persistent sources (`--layer persistent`) | ≈120 ms | 30 ms | sync 9.0 / process 14 / reads 7.6 ms |
 | **B1** legacy (4096², 1M 8×8 boxes moving 0.5×0.25 cell/frame, random order) | 350 ms | 180 ms | 62.5 % of the sources cross a cell every frame |
 
-For a separate exact stress baseline, use `--frames B1-area64 --precision exact --warmup 8 --measure 4`.
-It adds one radius-64 disk read per source excluding itself to B1 and is not part of `--frames all`.
-Add `--areas column` to read them with one `SenseAreaColumn` call and a scratch block of
-`World.AreaScratchLength(world, count, reach)` `ulong`s; the answers are the same.
-It reports a checked final state, live source count, and measured engine allocation/free calls. Other
+To measure the four issue workloads, pin each process to the same single core and run
+`dotnet run --project benchmarks -c Release --no-build --` with these arguments:
+
+```text
+--frames C --precision cell --layer transient --reads fused --state checked
+--frames W --precision cell --warmup 110 --state checked
+--frames W --precision exact --warmup 110 --state checked
+--frames B1-area64 --precision exact --areas column --warmup 8 --measure 6
+```
+
+C defaults to persistent sources, so select the transient layer explicitly. B1-area64 adds
+one radius-64 disk read per source excluding itself to B1 and is not part of `--frames all`.
+Select `--areas column` for one `SenseAreaColumn` call using
+`World.AreaScratchLength(world, count, reach)` `ulong`s. The default makes separate reads.
+Both routes are checked against removing each source and processing the field before timing.
+B1-area64 reports a checked final state, live source count, and measured engine allocation/free calls. Other
 frames can opt into the same receipt with `--state checked`. For a full-population W receipt, use
 `--warmup 110`; before the 100-frame timed-source startup settles, W can end a frame below its
 nominal live count. This is a benchmark receipt, not a bound on arbitrary call patterns.

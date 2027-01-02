@@ -203,13 +203,21 @@ internal sealed unsafe class FrameLegacy(int entities, int power, ulong seed, bo
 
     internal static bool AreasMatchRemoval(bool cell)
     {
-        using var probe = new FrameLegacy(65, 9, 7, cell, area64: true);
+        using var probe = ReadMode.AreaColumn
+            ? new FrameLegacy(257, 8, 7, cell, area64: true)
+            : new FrameLegacy(65, 9, 7, cell, area64: true);
         probe.Setup();
         var marks = stackalloc long[probe.Stages.Length + 1];
         var world = probe.World;
         for (var frame = 1; frame <= 2; frame++)
         {
+            if (ReadMode.AreaColumn)
+            {
+                new Span<ulong>(probe._areaWhole, (probe.Entities + 63) >> 6).Clear();
+                new Span<ulong>(probe._areaScratch, checked((int)probe._areaScratchLength)).Clear();
+            }
             if (!FrameDriver.Execute(probe, frame, marks, out _) || !probe.VerifyState(frame)) return false;
+            if (ReadMode.AreaColumn && !probe.CompleteBandedAreas()) return false;
             for (var i = 0; i < probe.Entities; i++)
             {
                 var id = probe.Ids[i];
@@ -224,6 +232,17 @@ internal sealed unsafe class FrameLegacy(int entities, int power, ulong seed, bo
         }
 
         return true;
+    }
+
+    private bool CompleteBandedAreas()
+    {
+        for (var i = 0; i < Entities >> 6; i++)
+            if (_areaWhole[i] != ulong.MaxValue) return false;
+        var tail = Entities & 63;
+        if (tail != 0 && _areaWhole[Entities >> 6] != (1ul << tail) - 1) return false;
+        for (var i = 2L * Entities; i < _areaScratchLength; i++)
+            if (_areaScratch[i] != 0) return true;
+        return false;
     }
 
     public override string Name => area64 ? "B1-area64" : "B1";
@@ -490,7 +509,8 @@ internal sealed unsafe class FrameCrowd(int entities, int power, ulong seed, boo
 
     public override string Layout
         =>
-            $"{Entities} agents as persistent boxes {Width}x{Width} on a {Size}x{Size} grid, synced in Morton order every frame " +
+            $"{Entities} agents as {(ReadMode.Transient ? "transient" : "persistent")} boxes {Width}x{Width} on a {Size}x{Size} grid, " +
+            (ReadMode.Transient ? "splatted" : "synced") + " in Morton order every frame " +
             $"({Speed.ToString(CultureInfo.InvariantCulture)} cell/frame), re-sorted every {Interval} frames, " +
             $"value + gradient per agent, {Disks} disk sums at r={Reach.ToString(CultureInfo.InvariantCulture)}";
 
